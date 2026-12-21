@@ -185,9 +185,83 @@ uniquement cosmétique. Sur GitHub Pages, déposer `.well-known/assetlinks.json`
 
 ---
 
+## Hébergement stable (GitHub Pages) puis Play Store
+
+(2026-12-21) — tout est préparé côté dépôt ; il ne manque que le compte
+GitHub (pas à pas dans README.md, section « Hébergement GitHub Pages »).
+
+### 8. URL stable — ce que ça change
+
+- Le tunnel quick (et le HTTP LAN) donne une URL **jetable** : à chaque
+  redémarrage du PC, nouvelle URL → l'APK TWA pointerait vers le vide
+  (§7 : « l'APK n'est pas mis à jour, c'est l'URL qui change »).
+- Avec GitHub Pages, l'URL est **stable** : l'APK se construit une fois,
+  les mises à jour de l'appli coulent seules (service worker resservi au
+  prochain chargement). La PWA s'installe aussi en HTTPS propre —
+  contrairement au HTTP LAN, les fonctions installables du navigateur
+  (et un futur Prompt API) l'exigent.
+- Sous-chemin : l'appli est 100 % chemins relatifs →
+  `https://<user>.github.io/<repo>/index.html` convient tel quel ;
+  `startUrl` du twa-manifeste devient `/<repo>/index.html`.
+
+### 9. Rebuilder le TWA contre l'URL stable
+
+1. `android/twa-manifest.json` : `"host"` → `<user>.github.io`,
+   `"path"` → `/<repo>` (ou `startUrl` → `/<repo>/index.html`),
+   `"appVersionCode"` / `"appVersionName"` cohérents, `"appVersionCode"`
+   +1 à chaque build.
+2. `bubblewrap update --manifest android/twa-manifest.json` (ou ré-init
+   scriptée : `node tools/android-init.js <url> android`, mot de passe
+   keystore via l'env `LUMAPLAN_KS_PW`).
+3. Build AAB (JDK 17 — junction `C:\Users\cecil\jdk17` pour apksigner)
+   → téléversement Play Console.
+
+### 10. `assetlinks.json` — vérification du domaine
+
+Le fichier est **déjà au dépôt** (`.well-known/assetlinks.json`,
+empreinte SHA-256 du keystore `android`, calculée le 2026-12-21 :
+`EF:DF:…:B5:26`). Chrome l'attend à la **racine du domaine** :
+
+- **Sous-chemin `<user>.github.io/<repo>`** : l'origine vérifiée est
+  `https://<user>.github.io` → il faut un **second dépôt
+  `<user>.github.io`** contenant `.well-known/assetlinks.json` — le
+  chemin `/<repo>/.well-known/…` du dépôt de l'appli est trop profond.
+- **Domaine perso** (recommandé pour le Play Store, ex. `lightonset.fr`,
+  ~12-15 €/an chez OVH/Gandi/CF Registrar) : CNAME `lightonset.fr` →
+  `<user>.github.io` + Pages custom domain → `.well-known/assetlinks.json`
+  du dépôt répond à la racine ✓, un seul dépôt suffit.
+- ⚠ **Play App Signing** : une fois activé, Google détient la clé de
+  signature finale — remplacer l'empreinte du fichier par celle de
+  l'**app signing key** (Play Console → Setup → App signing), pas la
+  clé d'upload.
+
+### 11. Checklist Play Store (résumé opérationnel)
+
+- [ ] Compte développeur Google Play (**25 € une seule fois**).
+- [ ] AAB signé (keystore `android` — **sauvegarde hors PC** : sans lui,
+  aucune mise à jour possible).
+- [ ] `versionCode` +1 à chaque téléversement (§7).
+- [ ] Captures téléphone ≥ 2 : `icons/screenshot-*-169.png` (ignorées par
+  git, régénérables via `tools/crop-169.ps1`) ou captures 390×844 dsf2
+  de `tools/shot-dev.js` (`phone-*.png`).
+- [ ] Icône 512×512 (`icons/icon-512.png` — déjà là) + **feature
+  graphic 1024×500** (à produire).
+- [ ] Fiches : titres/descriptions courtes et longues (§3), politique de
+  confidentialité (URL simple — aucune donnée ne quitte l'appareil ; la
+  sync Firebase est une configuration *optionnelle* de l'utilisateur,
+  vers sa propre base).
+- [ ] Data safety : « aucune donnée collectée » (déclarer la sync si
+  retenue par la fiche).
+- [ ] ⚠ Nouveaux comptes personnels : **test fermé ~12 testeurs ×
+  14 jours** avant l'accès production (§4).
+- [ ] **Play App Signing** activé à la première publication (§5), puis
+  assetlinks avec l'app signing key (§10).
+
+---
+
 ## Notes
 
-- **Hors-ligne** : le cache `lumaplan-v22` sert la coquille complète ; les
+- **Hors-ligne** : le cache `lightonset-vNN` sert la coquille complète ; les
   scènes vivent dans `localStorage`, donc rien ne dépend du réseau.
 - **Thèmes** : la meta `theme-color` est mise à jour à chaque changement de
   thème (la barre système Android suit Nuit/Atelier/Jour).

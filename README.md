@@ -1246,6 +1246,46 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       blob), CSV positions. Verte au premier run ; **reg12 — 40/40** ;
       sw **v40**.
 
+33. **Nommage des exports — « lightonset-« remplace « lumaplan-«**
+    (2026-12-21) — l'exemple donné par le vidéaste pour « re-vérifier les
+    erreurs » : à l'export JPG, le fichier se nommait `lumaplan-…` —
+    l'ancien nom du projet, alors que l'appli s'appelle **Light on set**.
+    - **`dlName(suffixe)`** (ui.js) : point de vérité unique des noms de
+      fichiers exportés — `lightonset-<scène><suffixe>`. Les dix
+      téléchargements passent par lui : PNG plan, JPG plan, PNG radar,
+      JSON scène et les cinq CSV (positions ×2, bilan, shot list,
+      matériel — qui n'avaient aucun préfixe ; schéma unifié du coup).
+    - Les clés `localStorage` (`lumaplans:v1`, `:sync`, `:theme`) restent
+      nom de projet (internes) ; le **CACHE du service worker passe à
+      `lightonset-v41`** (puis v42 au chantier suivant).
+    - probe-fiche : regex alignée (`/^lightonset-.+\.png$/`) — seule sonde
+      à assertion de préfixe complet ; probe-export (assertions en
+      suffixe) et probe-fiche **vertes**, noms vérifiés dans les sorties.
+
+34. **Multi-appareils — cibles tactiles, probe-responsive et shot-dev**
+    (2026-12-21) — demande : « optimise au mieux l'appli pour qu'elle
+    tourne sur PC, téléphone et tablette ».
+    - **Audit** — `tools/shot-dev.js` : sept captures via
+      `Emulation.setDeviceMetricsOverride` (PC 1680×1000, tablette
+      820×1180 et 1180×820, téléphone 390×844 — `tools/shot-dev-*.png`,
+      ignorées par git) ; `tools/probe-responsive.js` (**41e sonde**,
+      port 9400) mesure les quatre viewports : débordement horizontal,
+      tabbar, toolbar, troncature de textes, cibles tactiles, canvas,
+      modales hub Export et Dossier.
+    - **Base** — la structure terrain était déjà saine : 0 débordement,
+      0 troncature, tabbar 55 px, modales ajustées partout, pinch et pan
+      du canvas déjà là (D6). Seul défaut mesuré : **cibles tactiles à
+      21-26 px** (boutons de toolbar, toggles, onglets de vue `pv-tab`,
+      onglets de palette `palTabs`).
+    - **Correctif** — CSS additif (PC 1680×1000 inchangé) : bloc
+      `@media (max-width: 1200px)` (couvre aussi la tablette paysage) —
+      `.tb-btn`/toggles/scene-name 40 px, mbtn/pv-tab/palTabs/selects/
+      saisies 38 px, range 28 px ; rows mobiles 50→56 px et tiroirs
+      palette/inspecteur à `top: 56px` pour absorber les boutons.
+    - probe-responsive **verte au 3e run** (1er : base ; 2e : palTabs
+      nommés via le mapping enrichi texte+parent) ; **reg13 — 41/41** ;
+      sw **v42**.
+
 ---
 
 ## Structure du projet
@@ -1379,6 +1419,13 @@ tools/
                       en 3D, zones d'impression ciblées, ratio 17:9,
                       focusDist lien sujet↔caméra, occluder cyclorama,
                       balayage console (7 modales, vues, thèmes)
+  probe-responsive.js sonde CDP : layout multi-appareils — 4 viewports
+                      émulés (PC 1680×1000, tablette 820×1180 et
+                      1180×820, téléphone 390×844) : débordement, tabbar,
+                      toolbar, troncature, cibles tactiles ≥ 38 px,
+                      modales hub/dossier
+  shot-dev.js         captures d'audit multi-appareils — 7 PNG via
+                      Emulation.setDeviceMetricsOverride (shot-dev-*.png)
   android-init.js     init Bubblewrap scriptée (prompt injecté, hors TTY) :
                       node tools/android-init.js <manifestUrl> android —
                       mot de passe keystore via la variable d'environnement
@@ -1429,6 +1476,33 @@ links, fiches Play Console, mises à jour) : **README-ANDROID.md**.
 (re-init avec la bonne URL + `assetlinks.json`), compte Play Console (25 $)
 et la période de test fermé (12 testeurs / 14 jours).
 
+## Hébergement GitHub Pages — préparé, en attente du compte
+
+(2026-12-21) — le projet est sous git (commits de référence et chantiers
+du jour) ; il ne manque que le compte GitHub. Une fois l'hébergement en
+place, l'URL devient stable : PWA installable + hors-ligne sur téléphone
+et tablette, et l'APK TWA se construit une fois pour toutes (voir
+README-ANDROID.md, section « Hébergement stable »).
+
+1. **Compte + dépôt** : créer un compte github.com, puis un dépôt
+   **public** (ex. `lumapplan`) — vide, sans README.
+2. **Pousser** (depuis la racine du projet) :
+   `git remote add origin https://github.com/<user>/<repo>.git` puis
+   `git push -u origin main`
+3. **Activer Pages** : Settings → Pages → *Deploy from a branch* →
+   branche `main`, dossier `/ (root)` → Save.
+4. **URL** : `https://<user>.github.io/<repo>/` — l'appli est 100 %
+   chemins relatifs (manifeste `./index.html`, icônes relatives) → le
+   sous-chemin `/<repo>/` fonctionne tel quel. `.nojekyll` est fourni
+   (Jekyll muet, `assetlinks.json` servi tel quel).
+5. **Mises à jour** : commit + push ; le service worker (cache
+   `lightonset-vNN`) se ressert au prochain chargement de page.
+6. **TWA / Play** : `startUrl` du manifeste Bubblewrap devient
+   `/<repo>/index.html` ; `assetlinks.json` (déjà au dépôt, empreinte
+   SHA-256 du keystore) est vérifié à la **racine du domaine** — soit un
+   second dépôt `<user>.github.io`, soit un domaine perso. Détails dans
+   README-ANDROID.md.
+
 ## Test automatisé
 
 ```
@@ -1467,6 +1541,7 @@ node tools/probe-exposition.js                          # exposition selon profi
 node tools/probe-audit.js                               # audit points a→l (CDP)
 node tools/probe-sync.js                                # sync Firebase PC ⇄ téléphone (CDP + mock RTDB)
 node tools/probe-regard.js                              # audit regard extérieur (CDP + vm)
+node tools/probe-responsive.js                          # layout multi-appareils, 4 viewports émulés (CDP)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
 ```
 

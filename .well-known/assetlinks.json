@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "fr.lumapset.lightonset",
+      "sha256_cert_fingerprints": [
+        "EF:DF:6E:6F:A4:73:FE:B3:44:08:81:9F:A8:EA:7C:DE:9F:6C:95:11:7B:17:6B:C5:89:9E:6A:82:E2:E2:B5:26"
+      ]
+    }
+  }
+]
