@@ -1239,7 +1239,7 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     - **JPG** (`dlPlanJPG`) — `grabPlanPNG` paramétré (fmt, qualité) ;
       le canvas est peint opaque par `renderPlan` (#0e1013) →
       `toDataURL("image/jpeg", 0.92)` direct, sans composition. Fichier
-      `lumaplan-<scène>.jpg` : 120 Ko contre 1 Mo pour le PNG du plan sur
+      `lightonset-<scène>.jpg` : 120 Ko contre 1 Mo pour le PNG du plan sur
       la scène de test — **8,6× plus léger** pour un envoi rapide.
     - **probe-export** — phase 6 ajoutée : btnExport ouvre modalExport
       (7 boutons), JPG (nom + taille du dataURL), JSON (`{` en tête du

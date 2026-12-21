@@ -834,7 +834,7 @@ const UI = (() => {
     $("btnExpPngPlan").onclick = dlPlanPNG;
     $("btnExpPngRadar").onclick = dlRadarPNG;
     $("btnExpJson").onclick = exportJSON;
-    $("btnExpCsvPos").onclick = () => dlCSV(sceneSlug() + "-positions.csv", posCSVRows(positionRows()));
+    $("btnExpCsvPos").onclick = () => dlCSV(dlName("-positions.csv"), posCSVRows(positionRows()));
     $("btnImport").onclick = () => $("fileImport").click();
     $("fileImport").addEventListener("change", importJSON);
     els.sceneName.addEventListener("change", () => {
@@ -950,6 +950,10 @@ const UI = (() => {
   }
   const sceneSlug = () => (S.name.toLowerCase().replace(/[^\w\-]+/gi, "-")
     .replace(/^-+|-+$/g, "") || "scene");
+  /* Nom des fichiers exportés (2026-12-21, chantier nommage) : préfixe
+     « lightonset- » — le nom de l'appli (avant : « lumaplan- », l'ancien
+     nom du projet) — + slug de la scène + suffixe de type. */
+  const dlName = sfx => "lightonset-" + sceneSlug() + sfx;
   function dlText(name, text, mime) {
     /* BOM U+FEFF : compatible Excel FR (séparateur « ; ») */
     dlBlob(name, new Blob(["﻿" + text], { type: (mime || "text/csv") + ";charset=utf-8" }));
@@ -987,7 +991,7 @@ const UI = (() => {
     const img = grabPlanPNG();
     if (!img) return;
     const a = document.createElement("a");
-    a.download = "lumaplan-" + sceneSlug() + ".png";
+    a.download = dlName(".png");
     a.href = img;
     window.__lastPng = { name: a.download, len: a.href.length };
     a.click();
@@ -1003,7 +1007,7 @@ const UI = (() => {
     const img = grabPlanPNG("image/jpeg", 0.92);
     if (!img) return;
     const a = document.createElement("a");
-    a.download = "lumaplan-" + sceneSlug() + ".jpg";
+    a.download = dlName(".jpg");
     a.href = img;
     window.__lastJpg = { name: a.download, len: img.length };
     a.click();
@@ -1022,7 +1026,7 @@ const UI = (() => {
     const img = grabRadarPNG();
     if (!img) return;
     const a = document.createElement("a");
-    a.download = "lumaplan-" + sceneSlug() + "-radar.png";
+    a.download = dlName("-radar.png");
     a.href = img;
     window.__lastRadarPng = { name: a.download, len: a.href.length };
     a.click();
@@ -1033,7 +1037,7 @@ const UI = (() => {
   /* ── Export / Import / Partage ── */
   function exportJSON() {
     /* (#16) même slug que les PNG/CSV : sceneSlug() */
-    dlBlob("lumaplan-" + sceneSlug() + ".json",
+    dlBlob(dlName(".json"),
       new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }));
   }
   function importJSON(ev) {
@@ -1489,7 +1493,7 @@ const UI = (() => {
       + '<span class="hint">PDF : « Imprimer » puis « Enregistrer au format PDF ».</span></div>'
       + bilanContentHTML(B);
     $("btnBilanPrint").onclick = printBilan;
-    $("btnBilanCsv").onclick = () => dlCSV(sceneSlug() + "-bilan.csv", bilanCSVRows(B));
+    $("btnBilanCsv").onclick = () => dlCSV(dlName("-bilan.csv"), bilanCSVRows(B));
   }
 
   /* ══════════ Shot list (§5.5, 2026-12-20) ══════════
@@ -1563,7 +1567,7 @@ const UI = (() => {
       renderShotsModal();
     };
     $("btnShotPrint").onclick = printShotList;
-    $("btnShotCsv").onclick = () => dlCSV(sceneSlug() + "-shotlist.csv", shotsCSVRows());
+    $("btnShotCsv").onclick = () => dlCSV(dlName("-shotlist.csv"), shotsCSVRows());
   }
 
   /* Shot list : table et lignes CSV partagées (impression #shotPrint,
@@ -1735,7 +1739,7 @@ const UI = (() => {
       requestRender();
       if (!img) return;
       const a = document.createElement("a");
-      a.download = "lumaplan-" + sceneSlug() + ".png";
+      a.download = dlName(".png");
       a.href = img;
       window.__lastPng = { name: a.download, len: a.href.length };
       a.click();
@@ -1903,7 +1907,7 @@ const UI = (() => {
       + '<span class="hint" id="matProg">' + nOn + " / " + checkable.length + " lignes cochées</span></div>"
       + matHTML();
     $("btnMatPrint").onclick = printMat;
-    $("btnMatCsv").onclick = () => dlCSV(sceneSlug() + "-materiel.csv", matCSVRows());
+    $("btnMatCsv").onclick = () => dlCSV(dlName("-materiel.csv"), matCSVRows());
     $("btnMatReset").onclick = () => { S.packed = {}; saveNow(); renderMaterielModal(); };
     body.onchange = ev => {
       const t = ev.target;
@@ -2178,7 +2182,7 @@ const UI = (() => {
     $("btnDossierPdf").onclick = printDossier;
     $("btnDossierPlan").onclick = dlPlanPNG;
     $("btnDossierRadar").onclick = dlRadarPNG;
-    $("btnDossierCsv").onclick = () => dlCSV(sceneSlug() + "-positions.csv", posCSVRows(positionRows()));
+    $("btnDossierCsv").onclick = () => dlCSV(dlName("-positions.csv"), posCSVRows(positionRows()));
   }
 
   /* ══════════ Inspecteur ══════════ */

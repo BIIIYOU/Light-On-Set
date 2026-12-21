@@ -8,7 +8,7 @@
    Phase B  (CDP)    : « 🖨 Imprimer la fiche » (window.print mocké) →
                        #fichePrint peuplé (titre, scène, 510 W, image).
    Phase C  (CDP)    : « ⬇ PNG du plan » → window.__lastPng
-                       (nom lumaplan-*.png + longueur data URL).
+                       (nom lightonset-*.png + longueur data URL).
    Erreurs page : Log.enable (level error).
    Port 9373, profil .chrome-probefsiche. */
 "use strict";
@@ -191,7 +191,7 @@ async function main() {
     pA.angKey === "314° · 2,4 m" && pA.hasAng === true &&
     pA.hasTot && pA.hasGear && pA.hasFurn && pA.hasCam && pA.hasPrint && pA.hasPng &&
     pB.printCalled === 1 && pB.hasTitle && pB.hasScene && pB.has510 && pB.hasNu && pB.imgOk &&
-    pC.png && /^lumaplan-.+\.png$/.test(pC.png.name) && pC.png.len > 5000 &&
+    pC.png && /^lightonset-.+\.png$/.test(pC.png.name) && pC.png.len > 5000 &&
     pageErrors.length === 0;
   console.log(ok ? "== OK : fiche équipe (démo, modale, impression, PNG)" : "== ÉCHEC");
   ch.kill();
