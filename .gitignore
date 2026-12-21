@@ -1,0 +1,29 @@
+# Artefacts et profils des sondes CDP (audit 2026-12-20)
+tools/.chrome-*/
+tools/out-*.txt
+tools/shot-*.png
+tools/.serve.log
+node_modules/# Tunnel cloudflared (binaire 56 Mo + log) — outil de test local
+tools/.cloudflared/
+
+# TWA Android — artefacts de build et secrets (le keystore reste sur le PC ;
+# le projet app/ se régénère via bubblewrap update)
+android/.gradle/
+android/app/
+android/build/
+android/*.apk
+android/*.aab
+android/*.idsig
+android/build.log
+android/build2.log
+android/manifest-checksum.txt
+
+# Instantané de l'app de l'ère reg6 (artefact, profil Chrome imbriqué)
+tools/.reg6app/
+
+# Keystore Android — secret, reste sur le PC (jamais dans le dépôt)
+android/*.keystore
+
+# Captures 16:9 non référencées (variante -169 des screenshots PWA,
+# régénérables via tools/shot-themes.js)
+icons/screenshot-*-169.png

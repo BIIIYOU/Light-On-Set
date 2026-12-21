@@ -1,0 +1,1505 @@
+# Light on set — plan de lumière pour plateau vidéo
+
+Application qui schématise **en vue de dessus** le placement des éléments d'une séquence
+vidéo (interview, plateau TV, podcast…) : sujet, mobilier, caméras, trépieds, réflecteurs
+et lumières — avec le **rendu des ombres et de l'éclairage en direct** sur le sujet, selon
+la puissance, la hauteur et la position de chaque lumière. Une **vue 3D de face** prend
+l'écran principal, des **repères d'angles et de distances** autour du sujet aident à placer
+chaque élément, et chaque caméra se règle comme une vraie caméra (capteur réel, monture,
+objectif, ratio, ISO, ouverture, obturateur) avec **mesure d'exposition**. Un sujet relié
+à une caméra donne un **aperçu cadré comme cette caméra** : même ratio, même focale,
+même distance.
+
+Aucune installation : c'est du HTML/JS local. S'installe aussi en **PWA** sur PC et
+téléphone (icône, plein écran, hors-ligne).
+
+---
+
+## Lancer l'application
+
+- **Double-clic sur `index.html`** (Chrome, Edge, Firefox) — c'est tout.
+- Ou via un serveur (recommandé pour installer la PWA) :
+  ```
+  node tools/serve.js        →  http://127.0.0.1:8123
+  ```
+  Le serveur écoute aussi en **LAN** : le téléphone sur le même Wi-Fi
+  ouvre `http://<IP du PC>:8123` (les adresses LAN sont affichées au
+  démarrage). Et un tunnel quick (`tools/.cloudflared/cloudflared.exe
+  tunnel --url http://127.0.0.1:8123 --no-autoupdate`) donne une URL
+  **HTTPS** joignable de partout : c'est celle qu'on ouvre sur le
+  téléphone pour installer la PWA en version complète (icône, plein
+  écran, hors-ligne) — voir README-ANDROID.md, Voie A.
+
+## Installer sur PC / téléphone (PWA)
+
+- **Chrome/Edge desktop** : icône d'installation dans la barre d'adresse, ou menu →
+  « Installer Light on set ».
+- **Android / iOS** : menu du navigateur → « Ajouter à l'écran d'accueil ».
+- L'app fonctionne alors hors-ligne (les scènes restent dans le navigateur).
+
+---
+
+## Ce que fait l'application
+
+### La bibliothèque (colonne de gauche)
+- **Sujets** : interviewé, second intervenant — **visage paramétrable** : **homme ou
+  femme**, **lunettes** (verres + reflets), 10 coiffures (court, mi-long, long, carré,
+  pixie, boucles, afro, chignon, queue-de-cheval, ras), **couleur des cheveux libre**
+  (10 teintes + pipette), barbe (4 régimes), **teinte de peau et couleur des vêtements
+  libres**. **Position** : debout ou **assis** sur les 5 assises à hauteur d'assise
+  réelle (chaise 0,45 m, tabouret 0,46 m, tabouret de bar 0,75 m, canapé 0,42 m,
+  fauteuil 0,45 m) — les yeux se recalculent ; **objets portés** : micro à main,
+  micro perche, micro cravate, guitare acoustique, guitare électrique, violon,
+  violoncelle, saxophone, harmonica — dessinés en plan, en 3D et dans l'aperçu.
+- **Caméras — 33 modèles réels, triés par marque** (ARRI, Sony, Canon, RED, Blackmagic,
+  Panasonic, DJI, Nikon, Fujifilm), avec **capteurs réels en mm** et **monture optique** :
+  ARRI Alexa 35 (28,25×24,27 — LPL), Alexa Mini LF (36,70×25,54 — LPL), Alexa Mini
+  (28,25×18,92 — PL), Amira ; Sony FX6 / FX3 / FX9 / FX30 / α1 / α7 IV / α7S III /
+  α6700 / ZV-E1 (plein format — E) ; Canon EOS R5 C / R / R6 Mark II / R8 / R7 (RF),
+  C70 (EF), C300 Mark III (PL) ; RED V-RAPTOR 8K VV (40,96×21,60 — PL), Komodo 6K ;
+  BMPCC 6K Pro, URSA Mini Pro 4,6K (EF) ; Panasonic S5II / S5IIx (L), GH6 / GH7
+  (micro 4/3) ; Nikon Z8 (Z), Fujifilm X-H2S (X), DJI Ronin 4D (DL), plateau PTZ,
+  compacte 1 pouce. Le **cône de champ se dessine selon le capteur et l'objectif**,
+  avec le cadre du ratio d'image.
+- **Objectifs — 150 modèles par marque** : ARRI Signature Prime (T1.5) et **Prime MP**,
+  ALFA, Cooke S4/i et **Panchro/i Classic 27→100**, Zeiss Supreme / Super Speed /
+  Loxia / **Batis 25→135**, **Sigma — 40+ objectifs** (Cine 14→105 T1.5, Cine Double
+  Focus, Art primes 16→135, zooms Art 24-70/24-105/100-400/150-600, Sports,
+  E-mount, **L-Mount**), Canon CN-E (T1.3) et Cine Servo 24-290 / 15,5-300, **RF 11**,
+  EF 8, Sony G Master / FE, Angénieux Optimo, Fujinon Premista, Tokina Vista,
+  **Fujifilm XF 16-55/23/33/56**, **Leica DG 12-60**, micro 4/3, Laowa probe,
+  Voigtlander, Viltrox. Les zooms portent leur plage.
+- **Lumières — 90 modèles réels, triés par marque** : **ARRI** (M 18, M 25, M 40,
+  M 56, Maxima 12 — HMI —, SkyPanel S30-C/S60-C/S360, L10-C, L3-C), **Aputure/Amaran**
+  (LS 600d/600x/300d/300x/25, LS 1200d Pro, Storm 1200x, F22c, MC, Amaran 60d/60ds/60xs/600x/300x/200x/100x/100d/200d/300d, P600c/P60x/P300x/P300c/
+  P200x/P150x, Nova P600c/P300c, **Halo 60x→600x — monolights bi-colour 85°**,
+  **Ray 60c→660c — pinspots COB full-color 70° (45° avec réflecteur)**, **Ace 25c**),
+  **Nanlite** (Forza 500/600B2/720B/300/60B/60b, PavoSlim 120c/60c, PavoTube II
+  30c/60c, LitoStar 5), **Nanlux** (Evoke 200/500/900C/1200/2400B), **Astera**
+  (Titan, Titan 2, Helix 40), **Godox** (VL300/VL150, SK400 II, KP300B, ML60B II),
+  **SmallRig** (RM120 — tube RGB 2500-8500 K), **Dedolight** (DLH4, DLH2 Jr,
+  Dedocenter), **Profoto** (B10X, B1X, D2), **Mole** (Mini 250 Jr, Baby 10 Junior,
+  Nova P45), et **tungstène 3200 K** : fresnels 650 Jr / 1K / 2K / 5K, open-face
+  650 / 1K / 2K.
+- **Mobilier — 16 pièces** dont **5 assises** (canapé 2 places, fauteuil, chaise,
+  tabouret, tabouret de bar — hauteur d'assise réelle `seatH`) : tables, table
+  ronde (podcast), bureau, pupitre, bibliothèque, plante, tapis, cyclorama,
+  rideau noir, moniteur.
+- **Matériel — 36 pièces** : **réflecteurs — 17 modèles classés par marque**
+  (Lastolite TriGrip 91 et Disques 5-en-1 110/152, Neewer 80/110/150 + **panneau
+  150×200**, Interfit 110/152, Godox 80/110 + **panneaux 120×180 et 100×150**,
+  parasol 1,01 m, V-flat 44, réflecteur 100×100, Westcott 110), **jusqu'à 5 faces**
+  (argent, blanc, or, noir, diffusion) selon ce que propose chaque modèle — chacun
+  **renvoie vraiment la lumière** avec la teinte de sa face ; drapeau noir (44/22),
+  floppy, soie/scrim/diffusion 120×120 (diffuse la lumière), **trépieds** (dont
+  **magic leg**), **C-stand et combo-stand 12×12**, **boom**, pied de micro,
+  micro-panneau, brique, sac de lest, table roulotte.
+
+Glisser-déposer depuis la bibliothèque, ou clic simple (ajout au centre).
+Caméras et lumières sont **regroupées par marque** avec séparateurs.
+
+### Les lumières
+Chaque lumière se règle :
+- **Modèle** (sélecteur groupé par marque), **intensité** 1–100 %, **CCT** 2700–10000 K,
+  **couleur RVB** pour les modèles full-color (Pavo, Nova, SkyPanel, Titan, Evoke 900C…),
+- **Équipement — 42 modificateurs** : nu, battons (barndoor), réflecteur 60°,
+  **snoot 12°**, **grilles 10°/20°/30°/40°**, softbox 60/90/120/150, strip 30×120,
+  **NSight 30×120**, beauty dish, **dômes 45°/90°/120°/165°/330°**,
+  **famille amaran/Aputure Bowens** — Octa Dome 30/60/90/120, Light Dome 60/90,
+  Light Box 45×45/60×90/30×120, Lantern 65/90, Light Dome Mini SE, Spotlight SE
+  19°/36°, Fresnel 15–45°, Mini Fresnel 15–30°, Réflecteur 45°, Mini Réflecteur
+  25° — lanterne 360°,
+  parapluies argenté et blanc, soie/voile 216,
+- **Gélatines — 12** : CTO ½ / plein, CTB ½ / plein, menthe, Plus-X, vert, rouge,
+  bleu, Deep Red, soie 216,
+- **Hauteur** du pied (0,4–4,5 m), **inclinaison** (0–70°), **faisceau
+  personnalisé** (optiques zoomables — ex. Dedolight DLH4 4,5–48° — et
+  **modificateurs zoomables** — Fresnel 15–45°, Mini Fresnel 15–30° ; sinon le
+  faisceau vient du modificateur ou de l'optic),
+  orientation, allumée/éteinte.
+
+### Caméra et exposition
+Sélectionner une caméra : **modèle** (groupé par marque), repère (« Cam 1 »…),
+**capteur** affiché en mm avec sa **monture**, **objectif** (catalogue groupé par marque
+ou focale libre 8–300 mm), **ratio d'image** (16:9, DCI, 2:3, 3:2, 4:3, 4:5, 1:1,
+2,35:1, 2,39:1, 9:16, 9:21), **champ de vision** calculé en degrés — horizontal ×
+vertical, **diagonal** et **facteur de recadrage** vs plein format — hauteur, support,
+puis **ISO / ouverture / obturateur** et **profil d'image** (Rec.709, HLG,
+S-Cinetone, S-Log3/2, LogC4/3, C-Log3/2, V-Log, B-Log4, REDLog3D, D-Log — le
+profil par défaut suit la marque de la caméra). Une **mesure d'exposition** compare l'éclairement
+du sujet aux réglages : indice **EV** coloré (sous-exposé / correct / surexposé) dans
+l'inspecteur et sous l'aperçu sujet. **La focale suit l'objectif** : sélectionner un
+zoom verrouille sa plage réelle (ex. 18–35 mm pour le Sigma Art 18-35) et le curseur
+de focale se limite à cette plage.
+
+### Relier un sujet à une caméra
+La liaison se fait **dans les deux sens** : depuis l'inspecteur du sujet (section
+« Caméra liée ») **ou depuis l'inspecteur de la caméra** (ligne « Sujet », qui relie et
+affiche le sujet dans l'aperçu). Une fois reliés, **l'aperçu s'adapte au cadrage réel** —
+ratio d'image, focale, distance caméra-sujet (la tête rétrécit au loin, le corps apparaît
+en plan large), lettrebox sombre autour du cadre, marqueur REC et rappel focale · distance ·
+ratio. Chaque changement (focale, ratio, déplacement de la caméra) **recadre l'aperçu
+immédiatement**.
+
+### Profondeur de champ
+Caméra reliée à un sujet : **mise au point** sur le sujet, **hyperfocale**, **limites
+nette/proche** calculées depuis la focale, l'ouverture et le capteur — et dans l'aperçu
+cadré, **le flou progresse précisément selon la distance** : ce qui dépasse la limite
+lointaine (ou reste devant la limite proche) est défocalisé. La ligne « Profondeur de
+champ » de l'inspecteur affiche hyperfocale et limites.
+
+### L'aperçu suit l'angle de la caméra (3D)
+Déplacer la caméra **autour** du sujet fait pivoter la tête dans l'aperçu, comme un
+vrai plateau filmé : **de face**, puis **trois quarts** (les yeux se compressent, le
+lointain disparaît derrière le crâne), puis **profil** (le nez forme sa saillie, une
+seule oreille visible, un seul œil) et **nuque** (plus de traits). Le buste se rétrécit
+en tournant, les cheveux et la barbe suivent, et **les lumières, ombres, rim et
+catchlights pivotent avec la tête** — **le visage ne disparaît plus en orbitant**
+(garde de profondeur sur chaque trait, occiput couvert). **Les objets placés derrière
+le sujet** (cyclorama, plante, mobilier…) **apparaissent dans l'aperçu cadré**,
+projetés comme sur le plateau. L'angle caméra-sujet s'affiche dans le cadre
+(« 50 mm · 2,5 m · 16:9 · 45° »).
+
+### Le visualisateur : ratios et aperçu
+- **Sélecteur de ratio** dans l'en-tête de l'aperçu : change le ratio du cadre de la
+  caméra liée (ou relie la première caméra du plateau si aucune ne l'est).
+- **Aperçu sujet** : le **visage éclairé en direct** — traits réalistes (yeux avec iris
+  et **catchlights** dirigés vers la key, nez, lèvres, oreilles), **coiffure et barbe
+  du sujet**, teintes de cheveux/sourcils cohérentes, dégradés selon la position et la
+  hauteur de chaque lumière, ombre du côté opposé à la key — **qui se dissipe selon la
+  taille apparente des sources** (un COB nu la creuse, une box ou un réflecteur la
+  fond) —, orbites/nez selon l'élévation, liseré de contre (rim), boussole des
+  lumières, statistiques **Key / Fill / Renvoi / Rim, ratio, distance, éclairement**
+  + mesure EV, et **zebres** : au-delà du seuil de brûlage du profil d'image, les
+  pixels concerned sont rayés de bandes diagonales.
+
+### Vue 3D (onglet « 3D »)
+La vue 3D **prend l'écran principal** à la place du plan : élévation de la scène vue du
+sujet, avec nom, éclairement et distance sur chaque élément. **Chaque lumière a une tête
+proportionnée à son modèle** (panneau, barre de tube, ou corps + came + lentille pour
+fresnels/tungstène/flash) **et son modificateur en 3D** : softbox et bandes (rectangles,
+membrane claire allumée), grilles et battants (nervures), dômes et beauté (disques,
+capsules pour lanternes, **octogones pour Octa Dome et Light Dome Mini SE,
+disques cerclés de lentille pour Spotlight SE, Fresnel et Réflecteur**),
+parapluies (éventail),
+snoots (entonnoir). **Les caméras** ont
+leur barillet de focale (avec matte box sur les grands angulaires) et leur ND affiché.
+**Le mobilier se reconnaît par type** : canapé et fauteuil avec accoudoirs, tables et
+bureaux, pupitre à tiroirs, bibliothèque à étagères, plante, moniteur avec dalle
+allumée, cyc et rideau noir. **Quand le sujet est assis, il est sur une chaise en bois**
+(dossier, assise, quatre pieds, traverse). **Le cadran d'angles est reproduit au sol** :
+ellipses de distance 1 → 5 m en perspective, repères 15°, étiquettes 30°, axe 0° = la
+face du sujet, et **ligne de visée** caméra → sujet. **Molette = zoom, glisser =
+déplacement** pour voir tous les éléments (F = recadrer).
+
+### Repères d'angles et distances (touche A)
+Autour du sujet : **cercles de distance 1 → 5 m**, **graduations tous les 15°**,
+**étiquettes précises tous les 30° dans des pastilles** (0° = la face du sujet, en
+ambre), axe d'orientation, **lignes de distance sujet → chaque élément** avec la valeur
+en mètres (la sélection passe en ambre) et **l'angle depuis la face** (« 2,4 m · 30° D »).
+**Cadran rapproché** : les repères 15° et les étiquettes 30° repartent du bord du sujet
+(1,12 m) pour lire précisément les premiers mètres. **En glissant un élément, l'angle
+s'accroche magnétiquement aux multiples de 15°** (à moins de 2,5° près, il se recale
+sur le rayon exact, distance conservée). L'inspecteur de chaque lumière/matériel/caméra
+porte une ligne **« Angle face »** : le curseur place l'élément à l'angle exact —
+« 30° droite », « 0° face »… Le bouton « repères » fait le même chose.
+
+### L'effet d'ombre en direct
+- Chaque lumière **projette les ombres** des sujets, meubles et drapeaux sur le sol
+  (projection 3D → sol selon la hauteur de la source) ; un obstacle entre une lumière
+  et le sujet le plonge dans l'ombre (marqueur ◐ dans les statistiques).
+- **Nappes de lumière** : cônes et taches au sol colorées (CCT × gélatine), intensité
+  proportionnelle à la puissance.
+- **Carte de chaleur** (touche H) : éclairment au sol, cellule par cellule, obstacles
+  compris.
+
+### Les scènes
+- Enregistrement **automatique** (localStorage) + bouton **Scènes** (liste, ouvrir,
+  doubler, exporter, supprimer) ; **Ctrl+S** pour sauvegarder.
+- Les scènes enregistrées avant la mise à jour sont **migrées automatiquement**
+  (anciennes caméras « focale équivalente » → capteur + objectif réels ; champs visage
+  et monture-complétés).
+- **Export / Import JSON**.
+- **Partager** : bouton → lien contenant la scène complète (à envoyer tel quel) ou
+  JSON copiable.
+
+### Raccourcis
+| Touche | Action |
+|---|---|
+| Molette | Zoom (au curseur) — en vue 3D : zoom de la vue |
+| Espace + glisser / clic milieu | Déplacer la vue |
+| F | Recadrer sur le plateau (vue 3D : réinitiale le zoom) |
+| R / Maj+R | Pivoter de ±15° |
+| Flèches / Maj+flèches | Déplacer 0,1 m / 0,5 m |
+| Suppr | Supprimer la sélection |
+| Ctrl+D | Dupliquer |
+| Ctrl+Z / Ctrl+Y | Annuler / rétablir |
+| Ctrl+S | Sauvegarder |
+| G · O · L · H · T · S · A | Grille · ombres · faisceaux · chaleur · étiquettes · aimant · **repères/angles** |
+| Échap | Désélectionner / fermer |
+| Clic droit | Menu de l'élément |
+
+---
+
+## Nouveautés — itération 7
+
+- **Sujet homme/femme + lunettes** : choix dans l'inspecteur, rendu dans le visage
+  projeté et le buste 3D.
+- **Bug orbite corrigé** : le visage du sujet ne disparaît plus quand la caméra fait
+  le tour (garde de profondeur sur chaque trait + occiput couvert).
+- **Objets derrière le sujet** : visibles dans l'aperçu cadré (billboards projetés) ET
+  pris en compte par l'éclairage — occlusion par type d'obstacle (soie traversable,
+  drapeau opaque…) et **test de hauteur du rayon** (un drapeau de 1,7 m ne bloque plus
+  un rayon qui passe à 2 m).
+- **Profondeur de champ** : hyperfocale, limites nette/proche, flou progressif précis
+  dans l'aperçu cadré.
+- **Focale asservie à l'objectif** : les zooms imposent leur plage réelle au curseur.
+- **Catalogue réflecteurs** : 14 modèles par marque, jusqu'à 5 faces, panneaux debout,
+  renvoi réel avec la teinte de la face (or chaud, argent, diffusion…).
+- **Degrés près du sujet** : cadran rapproché (repères 15° dès 1,12 m), accroche
+  magnétique aux 15° en glissant, ligne « Angle face » dans l'inspecteur, étiquette
+  « N m · X° D/G », cadran reproduit au sol en vue 3D avec ligne de visée.
+- **Corrections moteur** : transmission de la lumière remise à niveau (transmission par
+  type + hauteur), un réflecteur ne s'occlute plus lui-même dans son propre renvoi,
+  palette « Matériel » qui écrasait « Mobilier ».
+
+---
+
+## Correctifs — fin d'itération 7
+
+- **Visage : les traits ne disparaissent plus en tournant** — au-delà de ~12° de rotation,
+  le détourage de la tête tombait sur l'ellipse de l'oreille proche (qui reconstruit le
+  tracé du chemin) : calotte, yeux, nez et bouche étaient épinglés hors du clip, et seul
+  le dégradé de peau restait. La silhouette est rétablie avant chaque détourage.
+- **Réflecteurs : plus d'ombre au sol** — un matériel de renvoi (réflecteur, panneau) ne
+  projette plus son ombre portée : elle tombait justement sur la surface qu'il renvoie
+  vers la lumière. L'occlusion reste dans le calcul lumière → visage/sol.
+- **Mesure d'exposition : ISO remise dans le bon sens** — le badge « Expo » annonçait
+  « surexpo » en baissant les ISO ; l'exposition perçue est bien ∝ E·t·ISO/N²
+  (ISO/800, et non 800/ISO).
+
+---
+
+## Nouveautés — itération 8
+
+- **Posture assis / debout** : choix dans l'inspecteur sujet. La hauteur de tête suit
+  (debout = taille − 1,6 × rayon de tête ; assis = yeux à 1,14 m, sommet ~1,35 m sur
+  une assise à 0,45 m) : cadrage aperçu, visée des lumières et buste 3D (avec tabouret)
+  s'adaptent en direct.
+- **Cadrage en direct** : la hauteur de trépied recadre l'aperçu caméra comme une vraie
+  caméra de niveau — sujet bas si trépied haut, sujet haut si trépied bas (position
+  physique projetée dans le cadre, bornes pour garder la tête visible).
+- **Mise au point** : champ « Mise au point » dans l'inspecteur caméra (0 à 20 m,
+  < 0,4 m = « auto · sujet »). Le flou de subjectivité est simulé dans l'aperçu cadré
+  (cercle de confusion réel : f²/N × |D−s| / (D·s), rapporté au capteur) et la ligne
+  ND/DF affiche « MF x,xx m » en manuel.
+- **Buste 3D retravaillé** : bras, col, barbe, ligne de cheveux haute, traits (sourcils,
+  yeux, nez, bouche), tabouret en position assise, ancrage sur la hauteur de tête réelle.
+- **Photométrie Ω** : intensité calculée en E = Φ·gain·cone / (Ω·d²) avec Ω le solide
+  angulaire réel du faisceau (2π(1−cos θ/2)) — calé sur les fiches constructeur
+  (LS 600d nu 100 % : 23 187 lx @ 1 m contre 22 150 annoncés, +4,7 %). Les angles
+  faisceaux de 17 lumières ont été vérifiés/corrigés sur les specs (105-120°).
+- **Gains de modificateurs = rétention de flux** : chaque modificateur ne perd que la
+  fraction réellement bloquée (barndoor 0,92, grille 10° 0,50, soie 0,55, dôme 0,90…) —
+  la punch d'une grille 10° vs un dôme suit maintenant la hiérarchie réelle du matériel.
+- **Portée utile** : l'évaluation affiche la portée 100 lx (reachOf) de chaque lumière.
+- **Distorsion optiques sur le visage** : k1/k2 par bande de focale (grand-angle boulet
+  → téléobjectif coussinet, zoom artistique ≤ 21 mm renforcé) appliqués en warp radial
+  sur le tracé du visage, plus la perspective de rapprochement (le nez gros, les oreilles
+  fines) selon la distance caméra.
+- **Rôles key/fill assumés** : la key est la contribution *frontale* la plus forte
+  (plus la lumière la plus contributeur en contre), le fill la meilleure frontale ≥ 8 %.
+
+---
+
+## Correctifs — fin d'itération 8
+
+- **Faisceau géant en changeant la hauteur de lumière** : la nappe au sol se calcule
+  poolDist = hauteur / tan(inclinaison) — inclinaison ≈ 0 → distance infinie, étirée
+  par les clamps (60 m nappe, 40 m cône) en ellipse géante. Corrigé : nappe et éventail
+  découpés au rectangle de la pièce, longueur bornée à 30 m, intensité atténuée ×0,55
+  quand le pool tombe hors pièce.
+- **Repère d'inclinaison** : marqueur « 0° · lumière droite » sur la barre d'inclinaison
+  de l'inspecteur lumière — l'inclinaison de base (lumière verticale, sur le trépied).
+- **Exposition recalée** : EXPO_REF 1450 → 3224 (cohérent avec la photométrie Ω) et
+  renvoi des réflecteurs ×120 → ×64 (lamberienne ρ·A/(π·d²)) : la démo retombe sur
+  key 63,7 % / rim 47,9 % / fill 22,7 %, ratio 2,80 (1,5 IL), badge « correcte ».
+
+---
+
+## Itération 9 — correctifs et filtre ND
+
+- **Ombre du nez en orbite** : il y avait deux ombres de nez — une suivant le nez,
+  une ancrée au centre du visage ; à mesure que la caméra tournait, la seconde restait
+  décrochée du nez (jusqu'à 0,75 R). Fusion en une seule ombre ancrée sur le bout du
+  nez (projection hx), poussée du côté sombre et vers le bas selon l'élévation de la
+  lumière key.
+- **Profondeur de champ du plan réactive** : la bande verte du plan calculait la
+  distance sujet en dur et restait épinglée quand on réglait la mise au point ; elle
+  suit maintenant `focusDistOf` (manuelle ou sujet), avec un **tick du plan focal**
+  vert sur l'axe caméra.
+- **Filtres ND caméra** : ligne « Filtre ND » dans l'inspecteur caméra (Aucun →
+  ND 2,4 · 8 IL), déduits de l'exposition (1 IL par 0,3 de densité) : badge « Expo »
+  et mesure d'exposition compensés, mention « ND x,x » dans la ligne REC de l'aperçu.
+  Le ND ne change ni la profondeur de champ ni le rendu — il est densément neutre.
+
+---
+
+## Itération 10 — catalogues et vue 3D
+
+### Catalogues enrichis (spécificités constructeur vérifiées)
+
+- **77 lumières** (+14) : Aputure **LS 1200d Pro** et **STORM 1200x** (2 500–10 000 K,
+  faisceau 80°), **Amaran COB 60d / 60d S / 60x S** (65 W bi-color, faisceau 108° nu),
+  **P60x / P150x** (pannes lensed bi-color 45°), **Amaran 300c** (RGBWW), Nanlite
+  **Forza 600B II**, **FS-60B** (faisceau 40°), **FC-60B** (120°), Nanlux **Evoke 2400B**
+  (bi-color 2 700–6 500 K), Godox **KP300B**, Profoto **B1X**. Watts, lm/W, plage CCT et
+  faisceau relevés sur fiches constructeur et revendeurs (Aputure, Nanguang, Nanlux,
+  B&H…) puis **croisés faisceau ↔ lm/W** (E@1 m = Φ·gain/Ω) pour rester cohérents avec
+  la photométrie.
+- **120 objectifs** (+32) : les plus connus manquants — Zeiss Batis 25/40 CF et 85,
+  Sigma Art 105 f/1.4, Canon **RF** 28-70 L, 70-200 L, 15-35 L, 16 f/2.8, 24 f/1.8,
+  35 Macro, 50 L + **EF** 16-35 L III, 85 L f/1.2, 135 L f/2, 100 L Macro, Sony FE
+  135 f/1.8 GM, 85 f/1.8, 24-105 f/4 G, **Nikon Z** 14-24 f/2.8, 24-70 f/2.8, 50 f/1.8,
+  70-200 f/2.8 (nouveau libellé de monture « Z »), Tamron 17-28, 28-75 G2, 70-180,
+  Tokina atx-i 11-20, Laowa Argus 33 f/0.95, Voigtlander 15 Heliar III et 40 Nokton II,
+  Viltrox AF 27/75/85 II.
+- **36 pièces de matériel** (+13) : panneaux 5-en-1 120×180 et 90×120, drapeaux 4×4 et
+  2×2, **full/half scrim**, cadre de diffusion, ombrelle UMB-D, **perches C-stand,
+  combo-stand et magic leg** (nouvelle forme « cstand » avec bras et contrepoids),
+  chats & taquets 4×4, panneau de renvoi 1×1. Chaque pièce a sa hauteur d'occultation
+  et sa **transmission propre** (scrim 0,55, cadre 0,75 — lues par déf, plus en dur).
+
+### Vue 3D retravaillée
+
+- **Chaise en bois** sous le sujet assis (quatre pieds, traverse, dossier à montants).
+- **Têtes de lumière par famille** (panneau / tube / fresnel-tungsten-flash avec came,
+  corps et lentille) et **modificateurs dessinés en 3D** (rectangles de softbox avec
+  membrane allumée, nervures de grilles et battants, disques de dômes, éventails de
+  parapluies, entonnoirs de snoots).
+- **Caméras** avec barillet de focale proportionnel, matte box sur les angulaires et
+  mention ND.
+- **Mobilier par type** : assises avec accoudoirs et coussins, tables/bureaux/pupitres,
+  bibliothèque, plante, moniteur, cyc — hauteurs issues des mêmes tables que l'occultation.
+- **C-stand** rendu en perche (colonne, bras, contrepoids, grip head).
+
+---
+
+## Itération 11 — faisceau, profils d'image et ombres
+
+- **Faisceau corrigé** : le curseur « Faisceau » s'affichait pour toutes les
+  lumières et écrasait le faisceau du modificateur — un 60d équipé d'un simple
+  bol de réflexion n'a rien à régler. Désormais **le modificateur à faisceau
+  défini prime** (bol 60°, snoot 12°, grilles…), sinon l'optic du luminaire ; le
+  **curseur n'apparaît que pour les optiques zoomables** (Dedolight **DLH4**
+  4,5–48°, clampé dans la plage réelle) ; **battons : narrowing ×0,75** (champ
+  déclaré jusque-là jamais lu).
+- **Champ de vision sans aplats bleus** : le wedge de FOV du plan était teinté
+  d'aplats translucides qui faussaient la colorimétrie des lumières installées —
+  bords et cadre pointillé seulement.
+- **Bouton « Allumée » stable** : allumer/éteindre une lumière ajoutait ou
+  retirait une ligne sous l'aperçu, et l'inspecteur en flex glissait de 18 px —
+  **hauteur réservée** au contenu maximum (4 lignes + ratio + expo) pour que
+  plus rien ne bouge.
+- **Profils d'image + zebres** (par caméra) : 13 profils (Rec.709, HLG,
+  S-Cinetone, S-Log3/2, LogC4/3, C-Log3/2, V-Log, B-Log4, REDLog3D, D-Log),
+  **profil par défaut selon la marque** (ARRI → LogC3, Sony → S-Log3…). Chaque
+  profil porte sa **latitude** (IL avant brûlage) et son **seuil de zebres**.
+  Dans l'aperçu, au-delà du genou (latitude − 2,2 IL) le **gain double par IL** —
+  l'aperçu continue de brûler là où l'ambiante est plafonnée — et les pixels
+  au-delà du seuil du profil sont rayés de **bandes diagonales contrastées**
+  (façon ARRI). Migration des scènes existantes (profil de la marque).
+- **Dissipation des ombres du sujet** : la dureté d'ombre est **géométrique** —
+  taille angulaire apparente de la source vue de la tête
+  θ = 2·atan(taille/2 / distance), normalisée de 2° (nette, soleil/COB nu) à
+  24° (entièrètement dissoute). Chaque source contribue sa dureté ; la **moyenne
+  pondérée par contribution** éclaircit l'ombre du côté sombre (densité et
+  pénombre) et élargit l'ombre du nez. Un snoot à 3 m la creuse, une box 90, un
+  Octa Dome ou un réflecteur 1,1 m la dissout.
+- **Aputure Octa Dome 60** : 25e modificateur — octogonal 60 cm monture Bowens,
+  tissu de diffusion 1,5 stop + panneau interne (fiche constructeur/Thomann) :
+  faisceau 150°, rétention 0,45, taille apparente 0,60 m ; dessiné en octogone
+  sur le plan et en 3D.
+
+---
+
+## Itération 12 — famille de modificateurs amaran/Aputure
+
+Inscription au catalogue des **17 modificateurs Bowens amaran/Aputure** manquants
+(specs constructeur help.amarancreators.com, décembre 2026) — de 25 à
+**42 modificateurs** :
+
+- **Octa Dome 30/90/120** : même famille que l'Octa Dome 60 (it11) — octogonaux
+  one-snap, tissu 1,5 stop + baffle interne + grille ; faisceau 150°, rétention
+  0,45, tailles apparentes 0,30/0,90/1,20 m.
+- **Light Dome 60/90** : paraboliques 16 côtés (60,5×60,5×40 / 92,5×92,5×59) —
+  paroi plus profonde que l'octa : faisceau directionnel 125–130°, double
+  diffusion 0,45.
+- **Light Box 45×45 / 60×90 / 30×120** : rectangulaires one-snap — toile de
+  diffusion avant, rétention 0,85 ; le 30×120 se comporte en strip (70°).
+- **Lantern 65/90** : sphères réfléchissantes Velcro — ~340°, rétention 0,95.
+- **Light Dome Mini SE** : octabox compacte (diffusion Ø 44,5) pour 150c/300c.
+- **Optiques Bowens** : **Spotlight SE 19°/36°** (lentille + shutters 4 feuillets
+  internes, porte-gobos M, ≤ 300 W), **Fresnel 15–45°** et **Mini Fresnel 15–30°**
+  (lentilles verre Ø 24,5/12 cm, **curseur de zoom** — champ `mod.zoom`, comme
+  les optiques zoomables des têtes), **Réflecteur 45°** et **Mini Réflecteur 25°**
+  (paraboles facettées).
+- **Dessins plan et 3D** : octogones étendus à tout Octa Dome et au Mini SE,
+  rectangles Light Box (30×120 au format strip), capsules lanterne étendues,
+  disques cerclés de lentille pour les optiques.
+
+*Périmètre : ce lot porte sur les **modificateurs** — les lumières amaran 2026
+qui les reçoivent en montage natif (Ray 60c/120c/360c/660c, Halo 60x/100x/200x/
+300x/600x) ne sont pas encore listées au catalogue des lumières ; les fixings
+Bowens se montent sur les fresnels, flash et tungstène existants.*
+
+---
+
+## Itération 13 — le lot de nuit du 20 décembre 2026
+
+Six chantiers en une nuit, tous sondés au pixel (outils `tools/`) :
+
+1. **Faisceau** — audit des mouvements de hauteur/inclinaison signalés par
+   l'utilisateur : la géométrie de rendu est saine (H20 réfutée), ce sont les
+   **specs photométriques** qui commandaient. Specs réelles amaran 2026
+   relevées (Ray : pinspot COB 70°, 45° avec le réflecteur fourni, ~64 lm/W ;
+   Halo : monolight bi-colour 85°, 81-88 lm/W) ; écarts E@1m contre mesures
+   constructeur ≤ 1,3 % (`verify-catalogs.js`).
+2. **Catalogues** — 77 → **90 lumières** (Ray 60c→660c, Halo 60x→600x,
+   Ace 25c, LS 300d, Amaran 200d/300d), 19 → **33 caméras** (FX30/FX9/A7 IV/
+   A6700/ZV-E1, Amira, R/R6 II/R7/R8, S5IIx, GH7, Z8, X-H2S), 120 → **150
+   optiques** (Signature Prime MP ×8, Panchro/i Classic ×5, Batis ×4, Art 135,
+   Sigma L-Mount ×3, XF ×4, Leica DG 12-60…).
+3. **Sujet assis + objets portés** — 5 assises avec **hauteur d'assise réelle**
+   (`seatH` : chaise 0,45 / tabouret 0,46 / bar 0,75 / canapé 0,42 / fauteuil
+   0,45) — les yeux se recalculent `seatH + stature − 1,03` ; **9 objets
+   portés** (micro main, perche, cravate, 2 guitares, violon, violoncelle,
+   saxophone, harmonica) dessinés en plan, 3D et aperçu (gros plan et corps) ;
+   assises dessinées en 3D (tabouret 3 pieds, canapé avec accoudoirs).
+4. **Dessins matériels** — trépieds 3D détaillés (jambes en deux tronçons,
+   verrous, entretoises, embouts, moyeu, tête + poignée de pan) pour lumière
+   ET matériel ; **magic leg**, **C-stand/combo** (bras + disques contrepoids),
+   **boom** (colonne deux étages, pince + micro), **pied de micro** distingués ;
+   **tissus ressuscités** — la branche 3D « flag » était morte depuis un
+   refactoring de forme (drapeau, floppy, soie, cadre diffusion redessinés avec
+   pied trois jambes) ; hauteurs par famille dans `makeElement` (qui pilotent
+   aussi l'occlusion).
+5. **Design + Android** — **3 thèmes** commutables (Nuit / Atelier bois chaud /
+   Jour clair) sur le chrome, le canvas restant volontairement sombre partout
+   (« écran cinéma ») ; switcher en pastilles dans la topbar, persistance
+   `lumaplans:theme`, script anti-flash au chargement, meta theme-color
+   synchronisée (la barre Android suit le thème) ; manifest renforcé (3 captures
+   Play Store) ; sw v13 ; guide **README-ANDROID.md** (PWA immédiate ou TWA
+   Bubblewrap → Play Store).
+6. **Vérification** — **PROPOSITIONS.md** (panel de modélisation du sujet,
+   objets portés et assises étendus, panel design global, catalogues à venir,
+   idées d'outils, Android) + sondes `probe-beam`, `probe-subject`,
+   `probe-gear`, `shot-themes`, `verify-catalogs` au vert.
+
+---
+
+## Itération 14 — bilan électrique et outils de terrain (2026-12-20)
+
+La suite du lot de nuit, dans l'ordre des idées de PROPOSITIONS.md :
+
+1. **Bilan électrique & checklist plateau** (bouton « ⚡ Bilan ») — table par
+   lumière (alimentation, nominale, intensité, conso = watts × intensité),
+   cartes totales : **secteur 230 V** (ampères, circuits 16 A utilisables à
+   80 % = 2 944 W, 32 A = 5 888 W), **V-mount 98 Wh** (autonomie à fond,
+   batteries pour une journée de 8 h), batteries intégrées, total plateau ;
+   **checklist plateau** dérivée de la scène (matériel, mobilier, caméras)
+   avec avertissement « N pieds sans sac de lest ». Alimentation classée au
+   catalogue : 36 V-mount, 8 batteries intégrées/NP-F, 46 secteur.
+2. **Calculateur de gel** — ligne « CCT filtré » dans l'inspecteur lumière :
+   balayage du locus de Planck (`cctOfRGB`, 1800-12000 K) sur la couleur
+   filtrée → « ≈ 3200 K (−134 mired) · flux 80 % ». Gels CTO/CTB (½ et
+   pleins) **recalibrés** sur le locus : CTO plein 5600→3200 pile.
+3. **Mode client** — touche **C** (ou bouton ⛶) : chrome masqué, plan plein
+   écran, bouton flottant « ✕ Client » pour sortir ; présentation au client
+   sans les inspecteurs.
+4. **Bouton Installer PWA** — visible seulement si le navigateur signale
+   `beforeinstallprompt` (Chrome/Edge, HTTPS).
+5. **Raccourcis manifeste** — appui long sur l'icône : « Nouvelle scène »
+   (?new=1), « Scènes » (?scenes=1), « Bilan » (?bilan=1), câblés au
+   démarrage.
+6. **Rappel 180°** — sous l'obturateur, inspecteur caméra : « 1/(2 × im/s) —
+   1/50 s pour 25 im/s ».
+
+Sondes : `probe-bilan.js` (listes PWR node + bilan contrôlé + gel/CCT) et
+`probe-outils.js` (mode client, Installer, 180°, ?bilan=1) — toutes vertes.
+sw v14.
+
+## Itération 15 — suite du programme « réalise les » (2026-12-20)
+
+Dans l'ordre annoncé après le bilan électrique :
+
+1. **V2 — Bras articulés du sujet** — nouvelle ligne « Bras » dans
+   l'inspecteur sujet : *Le long du corps* ou *Levés, mains devant*. Helper
+   `drawArms` partagé entre l'aperçu corps entier (bodyMode) et la vue 3D :
+   haut du bras en manche de chemise, avant-bras et main en teintes peau ;
+   coudes et poignets replacés selon la pose. Debout ou assis, le sujet tient
+   son geste — la guitare et le micro à main s'ancrent dans la main levée.
+   Le gros plan (bras hors cadre) et le glyphe vu de dessus restent sans bras.
+
+Sonde : `probe-arms.js` (data vm + delta pixels vue 3D et aperçu bodyMode,
+poses bas/levés/guitare, inspecteur) — verte du premier coup. sw v15.
+
+2. **D6 — Tablette terrain** — à 900 px et moins : barre d'onglets basse
+   (📚 Bibliothèque / 🎬 Scènes / 🔍 Inspecteur, cibles 55 px), la
+   statusbar cède sa place, palette et inspecteur deviennent des
+   **tiroirs escamotables** au-dessus du plan plein écran (un seul ouvert
+   à la fois ; re-tap sur l'onglet ou tap sur zone vide = fermeture ; tap
+   sur un élément = l'inspecteur s'ouvre). Gestes sur le plan :
+   **pincer/étirer pour zoomer** (bornes 12-260), deux doigts pour
+   déplacer, un doigt pour paner. Topbar défilante horizontalement.
+
+Sonde : `probe-tablette.js` (Input.dispatchTouchEvent réel, émulation
+834×1112, tiroirs + pinch + pan + modale Scènes) — verte au 3e run
+(deux pièges de sonde : sémantique « points actifs » de touchEnd, tiroir
+ouvert recouvrant le point de tap). sw v16.
+
+3. **V6 — Repères de cadrage corporel** — dans l'aperçu corps entier
+   (bodyMode), quatre lignes pointillées ambrées marquent les repères du
+   corps : **tête, poitrine, taille, genoux** — on voit où tombe le buste
+   dans le cadre 16:9 / 2.39:1 selon la distance caméra. La ligne d'info
+   de l'aperçu ajoute la **taille de plan** déduite de la hauteur visible
+   (`Light.shotSizeOf` : gros plan, tête-épaules, buste, plan taille,
+   américain, plan grand). Masquables par sujet : inspecteur
+   « Repères cadrage » (*Affichés* / *Masqués*).
+
+Sonde : `probe-cadrage.js` (data vm, delta pixels bodyMode on/off,
+shotSizeOf sur 6 hauteurs, inspecteur) — verte au 2e run (1 piège de
+sonde : headFrac mesurée après restauration de la caméra). sw v17.
+
+4. **Objets portés multiples** — `el.carried` passe de chaîne unique à
+   **liste d'ids** : guitare ET micro à main, perche ET harmonica…
+   L'inspecteur sujet remplace le menu déroulant par une **grille de cases
+   à cocher** (les 9 objets). Les anciennes scènes (chaîne) sont migrées au
+   chargement (sanitize : chaîne → tableau, ids valides, uniques). Les
+   quatre rendus suivent la liste : glyphe en plan, aperçu corps entier,
+   gros plan visage, vue 3D.
+
+Sonde : `probe-portes.js` (data vm, migration localStorage avec
+rechargement complet, garbage trié, deltas pixels bodyMode/plan/3D, cases
+à cocher de l'inspecteur) — verte du premier coup. sw v18.
+
+5. **Correctif — cercle blanc sur le visage** (signalé par l'utilisateur) —
+   les dégradés « éclairages » du mode visage additionnaient chaque
+   lumière frontale en `lighter` : la peau déjà claire (R≈233) s'écrêtait
+   en **disque blanc** sur le haut du visage — et le contre-jour (rim,
+   derrière le sujet) peignait un disque frontal de surcroît. Deux
+   corrections : les rims sont exclus des dégradés frontaux (leur rôle est
+   le liseré de bord plus bas), et la composition passe en **`screen`** —
+   la lumière tend vers le blanc sans écrêtage. Même correction pour le
+   lavage lumineux du bodyMode.
+
+Sondes : `debug/face-contribs.js` (vm : contributions et centres des dégradés
+prédits) + `shot-visage.js`, `map-png.ps1`, `sample-png.ps1` (captures et
+cartes RGB/ASCII) — disque FFFFFE confirmé au hotspot prédit de la key,
+fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
+
+6. **Soleil / extérieur** (idée d'outil §5 n° 2) — nouvelle lumière de la
+   marque « Extérieur » : **« Soleil (parallèle) »**. Au lieu de rot/tilt :
+   **azimut + hauteur solaire** (cap où le soleil se trouve). Lumière
+   parallèle : éclairement **constant** (pas de loi inverse du carré — il
+   éclaire tout), ombres en **projection parallèle** (décalage = hauteur ÷
+   tan(altitude)), point solaire virtuel à 4 m pour le visage, **flèche +
+   disque** sur le plan. 100 % ≈ 123 % de la référence : on règle 15-30 %.
+   Les réflecteurs renvoient le soleil via le chemin bounce existant.
+
+   Sonde : `probe-soleil.js` (vm : E constante en 2 points, cap/hauteur →
+   direction, rim 22,9 % az 215 / frontal 64,7 % az 30, ombres parallèles ;
+   CDP : plan, inspecteur Azimut/Hauteur solaire, hauteur 35→70) — verte au
+   3e run (2 pièges de sonde : onglet palette par défaut « Sujets »,
+   assertion rim écrite en valeur frontale). sw v19 (lot §5).
+
+7. **Pratiques visibles** (idée d'outil §5 n° 3) — 4 matériels « Décor »
+   qui **émettent vraiment** : lampe de chevet (800 lm), enseigne néon
+   (350 lm), tube Ledo (2400 lm), guirlande (500 lm). Source ponctuelle
+   isotrope — E = lm/(4π·d²), sans faisceau ni orientation : **petite
+   contribution** au visage (tube à 1,15 m ≈ 4 %), mergée dans `faceInfo`
+   par `practicalContribs` (rôles front/rim, auto-exclusion d'occultation
+   comme les réflecteurs). **Halo** chaud sur le plan, **lueur** à la
+   hauteur d'émission en 3D, case « Allumée » dans l'inspecteur.
+
+   Sonde : `probe-pratiques.js` (vm : 4,2 % / 0,5 % / drapeau qui coupe /
+   éteint ; CDP : halo, palette « Décor », lueur 3D, inspecteur) —
+   **verte du premier coup**.
+
+8. **Shot list — cadrages multi-caméra** (idée d'outil §5 n° 5) —
+   `S.shots` par scène : bouton **« 🎬 Cadrages »** en barre → modale à
+   lignes éditables (nom de prise, caméra, taille de plan, notes),
+   ajouter/supprimer, **« 🖨 Imprimer la liste »** → liste papier régie
+   (`#shotPrint` + `@media print` : seule la liste s'imprime). La taille
+   de plan est **automatique** au choix d'une caméra :
+   `shotSizeOf(2·d·tan(fov/2))`, normalisée sur les entrées affichées
+   (minuscules moteur vs capitales — seul piège du lot, sonde run 3).
+   Enregistré avec la scène (sanitize au chargement).
+   Sonde : `probe-shotlist.js` (vm : sanitize ; CDP : modale, taille
+   auto, impression mockée, persistance après rechargement) — **verte**.
+
+9. **Fiche équipe — tech print** (idée d'outil §5 n° 6) — bouton
+   **« 📋 Fiche »** → modale : **capture du plan** (canvas → data URL
+   PNG), table des lumières (nom, alimentation, **conso effective**
+   W × %, modificateur + gel/soie, hauteur, **angle au sujet**
+   0° = devant + distance), total plateau, caméras/matériel/mobilier
+   dérivés ; **« 🖨 Imprimer la fiche »** → `#fichePrint` (`@media print`
+   partagé avec la shot list), **« ⬇ PNG du plan »** en téléchargement.
+   Sonde : `probe-fiche.js` (vm : démo 510/90 W ; CDP : image, tables,
+   angle 314° · 2,4 m, impression, PNG) — **verte du premier coup**.
+
+10. **Radar de placement** (idée d'outil §5 n° 9) — vue simplifiée pour
+    le téléphone pendant le montage du plateau : **sujet au centre**
+    (orientation incluse), cercles de distance 1-4 m, **lumières**
+    (couleur CCT, halo, trait vers le sujet, nom + intensité),
+    **caméras** (cône de FOV), matériel et mobilier en points gris.
+    Auto-cadré, vue figée (ni sélection ni zoom). Bascule : onglet
+    **« Radar »** des vues, bouton **« 📡 Radar »** en barre, ou
+    **`?radar=1`** (lien partagé — le hash de scène reste `#d=`).
+    Sonde : `probe-radar.js` (delta pixels, onglets, `?radar=1`) +
+    échantillonnage pixels (5 éléments aux positions prédites) —
+    **verte du premier coup**.
+
+11. **Détection chemins/câbles** (idée d'outil §5 n° 10) — **couloir
+    caméra → sujet** de 0,9 m : bande ambre faufilée + axe pointillé sur
+    le plan (et sur le radar). Le matériel **posé au sol** (hauteur ≤ 0,35 m :
+    nappe de câbles, sac de lest, apple-box…) dont un coin ou un milieu de
+    bord croise le couloir porte un **⚠** et une ligne d'avertissement dans
+    la checklist du bilan (« risque de marche : gaffer à plat ou longer le
+    couloir »). Nouveau matériel : **nappe de câbles** (1,20 × 0,18 m,
+    3 cm au sol). Piège : `GEAR_H` à `null` (boom, trépied) — `null > 0,35`
+    est faux, le boom passait au test (sonde run 1).
+    Sonde : `probe-chemins.js` (vm : 0/1/1 + Cam 1 ; CDP : hook 0→1,
+    delta pixels, bilan) — **verte**.
+
+12. **Alimentation batterie / secteur par lumière** (demande utilisateur,
+    2026-12-20) — inspecteur lumière : section **« Lumière — alimentation »**
+    (Auto — défaut du modèle / Secteur 230 V / Batterie). En batterie :
+    **catalogue de 6 batteries** (V-mount 98/150/230 Wh, Gold-mount 150/288 Wh,
+    NP-F 72 Wh) avec **autonomie ≈ Wh × 90 % ÷ W** et poids. Le bilan
+    électrique gagne la classe « batterie externe » (5e carte), l'autonomie
+    par modèle de batterie, la ligne **« Batteries : »** dans la checklist
+    plateau (listing du matériel global, avec le nombre pour 8 h) et un ⚠
+    au-delà de 6 kg de batteries. Fiche équipe alignée (colonne Alim avec le
+    modèle + ligne Batteries). Défauts de classe sans modèle choisi :
+    V-mount → 98 Wh, NP-F → 72 Wh, secteur → Gold-mount 288 Wh.
+    Sonde : `probe-alim.js` (vm : matrice 10/10 + sanitize ; CDP : bilan
+    6 lumières, 5 cartes, checklist, inspecteur, bilan réouvert identique) —
+    **verte** ; `probe-bilan.js` et cdp-test relancés, toujours verts.
+
+13. **Checklist « Matériel à prendre / à ramener »** (demande utilisateur,
+    2026-12-20) — bouton **« 🎒 Matériel »** en barre : checklist consolidée
+    de la scène en 10 sections — Lumières (par modèle), Modification &
+    gélatines (octa + CTO…), Supports & lest (⚠ pieds sans sac de lest),
+    Matériel plateau, Batteries (modèle, autonomie, nombre pour 8 h, poids),
+    Caméras (ND), Objectifs, Accessoires caméra, Mobilier, Portés. Chaque
+    ligne se **coche** (chargement / retour) : état mémorisé dans la scène
+    (`S.packed`, voyage avec le JSON et le lien de partage), progression
+    « X / Y lignes cochées », bouton « Tout décocher » et **impression
+    papier** (#matPrint, cases ☐/☑). Raccourci **`?materiel=1`**. Le
+    regroupement des batteries est partagé avec le bilan électrique
+    (`battGroupsOf`).
+    Sonde : `probe-materiel.js` (vm : sanitize `packed` ; CDP 6 phases —
+    21 lignes / 10 sections / ⚠, cases + persistance localStorage, reset +
+    impression ☑/☐, bilan inchangé après extraction, `?materiel=1`) —
+    **verte** ; probe-alim et cdp-test relancés, toujours verts.
+
+14. **Accessoires caméra** (demande utilisateur, 2026-12-20) — l'inspecteur
+    caméra a une grille **« Accessoires »** : 17 entrées classées (cartes SD
+    V90 / CFexpress B, trépied vidéo à tête fluide, trépied strict, gimbal,
+    slate, micros-cravate / canon / enregistreur 2 pistes, batteries caméra
+    FZ100 / NP-F / secteur + fausse batterie, moniteur 5", matte box,
+    suiveur-focus, plaque quick-release) — **cocher** une entrée l'ajoute à
+    la caméra, décocher la retire. La checklist matériel gagne les sections
+    **Objectifs** (une ligne par focale, avec les repères des caméras qui la
+    montent) et **Accessoires caméra** (regroupés par accessoire, repères +
+    poids total, 2 décimales sous 0,1 kg). La scène démo équipe les deux
+    caméras (CFexpress + trépied + micro + FZ100 / SD + NP-F + gimbal).
+    Sonde : `probe-acc.js` (vm : catalogue + sanitize `acc` ; CDP : chips
+    inspecteur, toggles → `el.acc`, modale matériel contrôlée 3 sections /
+    6 lignes, scène démo 7 accessoires) — **verte** ; probe-materiel mis à
+    jour (21 lignes / 10 sections), probe-alim et cdp-test relancés,
+    toujours verts.
+
+15. **Listes déroulantes, ordre alphabétique, profils d'image** (demandes
+    utilisateur, 2026-12-20) — la row **« Accessoires »** de l'inspecteur
+    caméra passe de la grille de chips à une **liste déroulante**
+    (« Ajouter un accessoire… », 17 entrées groupées par catégorie puis
+    triées) et des lignes **« 2× Trépied vidéo »** avec boutons **− / +** :
+    garder un accessoire en double compte comme **quantité** (2 cartes SD
+    identiques, 3 trépieds…). La checklist suit : poids × quantités,
+    caméras listées sans doublon. **Partout, les listes sont triées par
+    ordre alphabétique** (localeCompare « fr ») : les 5 onglets de palette
+    (séparateurs de catégories supprimés), les groupes de marques
+    (modèles de caméra / de lumière, objectifs, profils), les selects
+    assise, bras, sexe, coiffure, barbe, caméra liée, modificateur,
+    gélatine et batterie, les chips d'objets portés. Catalogue de
+    **profils d'image porté à 21** (ajouts RED Log3G10, DJI D-LogM,
+    GoPro GP-Log, Insta360 I-Log, Fujifilm F-Log2, PQ — toutes caméras
+    hlg) et **« Pas de profil »** en tête de chaque liste de profils :
+    rendu neutre (knee 2,2, gain 1, zébrures coupées).
+    Sonde : `probe-alpha.js` (vm : catalogues triés + 21 profils + ids
+    « Pas de profil » ; CDP : 5 onglets palette, inspecteurs lumière /
+    caméra / sujet, sélection « Pas de profil » puis retour LogC3) —
+    **verte** ; probe-acc réécrit (listes + quantités), probe-materiel,
+    probe-alim et cdp-test relancés, toujours verts.
+
+16. **Jambes et bras articulés** (2026-12-20) — le sujet ne s'arrête plus
+    au buste : en **vue 3D**, deux jambes descendent du bassin au sol
+    (debout), avec chaussures sombres ; assis, cuisses sur l'assise et
+    tibias verticaux — pieds au sol, ou sur le repose-pieds du tabouret
+    de bar (assise ≥ 0,6 m). L'**aperçu corps entier** suit la même
+    règle, et assis, l'étendue du sujet redevient assise + buste +
+    calotte au lieu de la stature pleine. Les bras articulés (point V2)
+    sont recâblés sur cette géométrie dans les deux rendus.
+    Sonde : `probe-jambes.js` (vm : seatH du tabouret de bar ; CDP : 3D
+    debout — jambes symétriques, chaussure, torse chemise ; 3D assis
+    chaise et bar ; bodyMode debout / assis avec delta de pixels — scène
+    dépouillée au sujet + lumières pour que le corps et le trépied de la
+    caméra liée ne dessinent pas par-dessus les échantillons) —
+    **verte** ; probe-subject, probe-arms, probe-cadrage, probe-portes,
+    probe-it10 et cdp-test relancés, toujours verts.
+
+17. **Bras lisibles** (demande utilisateur, 2026-12-20) — « on ne les voit
+    quasiment pas sur le visualisateur » : la manche, de la même teinte que
+    la chemise du buste (20 % plus foncée), disparaissait dedans. Chaque
+    segment est maintenant doublé d'un **liseré sombre** (stroke épaissi
+    tracé dessous), une **casquette d'épaule** détoure le bras du buste, la
+    manche est nettement plus foncée que le torse (shirtL·0,62 contre
+    shirtL), les bras sont légèrement écartés du corps et les mains
+    épaissies et cerclées. Mesuré en 3D : manche (41,61,78) contre buste
+    (67,98,126) — contraste 111 (avant : 58) ; avant-bras peau
+    (194,158,131).
+    Sonde : `probe-arms.js` enrichi d'une phase 4 « visibilité » (scène
+    dépouillée sujet + lumières ; manche ≥ 50 plus sombre que le buste,
+    avant-bras plus clair que la manche, segments distincts) — **verte** ;
+    probe-jambes relancé, toujours vert.
+
+18. **Ombres portées et diffusion** (demande utilisateur, 2026-12-20) —
+    « des ombres énormes autour du bureau ; même le dome light 60 en crée
+    énormément alors que la lumière est diffuse » — mesuré puis corrigé :
+    `Light.floorShadows` ne connaissait la taille de source que via le
+    terme de pénombre (dôme 60 à peine 7 % plus clair qu'un COB nu à
+    géométrie égale). La dureté θ d'it11 (taille angulaire de la source
+    vue de l'occultateur) y est réutilisée : **α × (1 − 0,55·soft)** —
+    dôme, box, lanterne, soie dissipent l'ombre, le COB nu la creuse ; la
+    pénombre élargie suit le même soft. Les hauteurs entrent deux fois :
+    le pied en hauteur rapetisse k (l'ombre du sujet passe de ×6,0 à
+    ×2,8 à 2,6 m) et dObs (distance 3D lumière → sommet de l'élément)
+    module la taille angulaire. Mesuré : α sujet 0,245 au dôme contre
+    0,366 nu, softness 0,55 contre 0,13 ; sol dans l'ombre plus clair
+    (Δ somme RGB +8).
+    Sonde : `probe-ombres.js` (vm : sizes des mods + θ théorique ; CDP :
+    floorShadows bare vs light-dome-60 à 2,0 et 2,6 m, apparié par
+    occultateur ; pixels — jupe de l'ombre du sujet à 15 %, scène
+    dépouillée, faisceaux et labels coupés) — **verte** ; cdp-test,
+    probe-soleil, probe-gear et probe-it11 relancés, toujours verts.
+
+19. **Bouton « Sauver »** (demande utilisateur, 2026-12-20) — « je ne vois
+    pas de bouton sauvegarder » : le persist automatique passe par un
+    debounce de 900 ms (invisible) et Ctrl+S existait sans être visible.
+    Un bouton **💾 Sauver** rejoint la toolbar (avant « Scènes ») :
+    écriture immédiate du localStorage (`saveNow`, sans debounce) + toast
+    « Scène sauvegardée ».
+    Sonde : `probe-save.js` (bouton présent, avant « Scènes », titre
+    Ctrl+S ; nom de scène modifié → clic → marqueur dans le localStorage
+    avant le debounce, toast, restauration) — **verte** ; probe-outils
+    relancé, toujours vert.
+
+20. **Exports multi-formats et dossier technique** (demande utilisateur,
+    2026-12-20) — « exporter le fichier en PDF et autres avec une mise en
+    page sympa… donné à des techniciens vidéo… tous les onglets doivent
+    être exportables dans des formats différents » : chaque onglet s'exporte
+    et un bouton **📄 Dossier** (toolbar, après « Fiche ») génère le
+    document d'installation complet.
+    - **Bilan** : 🖨 PDF (`#bilanPrint`) + ⬇ CSV (consommations par
+      lumière, totaux, autonomies batteries).
+    - **Cadrages** : 🖨 PDF (existant) + ⬇ CSV shot list.
+    - **Matériel** : 🖨 PDF (existant) + ⬇ CSV checklist.
+    - **Fiche équipe** : 🖨 PDF + PNG du plan (existants).
+    - **Dossier** : captures plan + radar, repères (coordonnées mètres,
+      angles), table des positions de tous les éléments (type, X/Y,
+      rotation, hauteur, détails), **mise en place pas à pas** (sujet puis
+      lumières allumées d'abord : pied à X/Y, support le plus proche, tête
+      à la hauteur, visée/angle au sujet, intensité, alimentation,
+      ⚠ chemins câbles), caméras (position, axe, objectif, accessoires,
+      cadrages), alimentation, cadrages, checklist. Sorties : 🖨 PDF,
+      🖼 PNG plan, 🖼 PNG radar, ⬇ CSV positions.
+    - **Radar** : capture PNG (via le Dossier).
+    CSV : BOM UTF-8 + séparateur « ; » (Excel FR). PDF : impression
+    navigateur → « Enregistrer au format PDF » (zones `@media print`,
+    Georgia, tables bordées, pas-à-pas insécables).
+    Sonde : `probe-export.js` (espions `createObjectURL`, clics d'ancre
+    download et `window.print` ; BOM relu en octets car `blob.text()`
+    l'avale ; 12 éléments → 12 lignes de positions, captures plan/radar,
+    0 erreur page) — **verte** ; cdp-test, probe-bilan, probe-shotlist,
+    probe-fiche, probe-materiel, probe-radar, probe-outils et probe-save
+    relancés.
+
+21. **Batteries V-lock caméra** (demande utilisateur, 2026-12-20) —
+    « possibilité d'ajouter les batteries V-lock pour la caméra » :
+    les caméras du catalogue ont désormais une conso corps typique
+    (`watts:` sur les 33 entrées, ex. FX6 13 W, R5C 12 W, VRaptor 75 W)
+    et l'inspecteur caméra propose un menu **Batterie** (« — interne /
+    plaque — » + les 6 batteries amovibles du catalogue). Une batterie
+    choisie affiche la conso, l'autonomie (Wh × 90 % ÷ W), la masse et
+    le type de monture ; elle entre dans le bilan (« Caméras —
+    batteries » : conso + autonomie par caméra, uniquement si au moins
+    une caméra a une batterie), dans la checklist batterie (regroupement
+    par modèle) et dans la ligne matériel (« Caméra X · V-mount 98 Wh
+    ≈ 6,8 h »). Migration des scènes existantes : `battId: ""` par
+    défaut.
+    Sonde : `probe-vlock.js` (scène contrôlée FX6 + LS 600d comme
+    probe-alim ; clic caméra sur le canvas → inspecteur, choix vm-98 →
+    6,8 h, bilan 3 sections avec table caméras, persistance localStorage
+    après debounce, checklist matériel, restauration) — **verte**.
+
+22. **Cohérence visualisateur ↔ vue 3D** (demande utilisateur,
+    2026-12-20) — « la tête du sujet est dans ses épaules, son torse
+    est gigantesque ; la vue 3D et le visualisateur doivent être
+    cohérents » : le buste 3D s'ancreait autrement que l'aperçu —
+    ligne des épaules à 0.5 R sous le centre des yeux (tête enfoncée de
+    la moitié, coins d'épaules à mi-visage) et torse à 1.15 ×
+    shoulders/2 (±2.41 R au lieu de ±1.7 R). Les deux vues partagent
+    désormais la même géométrie, **en unités R** (R = rayon de tête)
+    mise à l'échelle du coefficient d'épaule du sujet
+    **k = shoulders / (2 × headR)** (défaut 2.19) :
+    - ligne des épaules à **0.78 R** sous le centre des yeux (l'aperçu
+      avait les coins d'épaules au même niveau, juste sous le menton) ;
+    - bords du torse à **±0.78k R** (1.70 R par défaut), coins à
+      ±0.39k R, encolure creusée de +0.19 R sous la ligne d'épaules ;
+    - visualisateur : demi-largeur `0.78 × kW × R` — 1.70 R par défaut
+      (inchangé), suit désormais les épaules du sujet ;
+    - bras 3D (`drawArms`, ancrés à ±1.02 × demi-largeur) et cou
+      (bas à headY + 1.1 R) recalés sur la nouvelle géométrie ; jambes,
+      mobilier et objets portés gardent l'ancre métrique (shW).
+    Marqueur géométrique `cv._lp3d3d` (vue 3D), miroir de `cv._lp3d`
+    (aperçu), pour les sondes.
+    Sonde : `probe-3d.js` (marqueur 0.78 R + k3, pixels 3D en scène
+    réduite sujet+lumières — crâne, menton, encolure, demi-largeur à
+    hipY ±3.5 px de bw3, visualisateur, shoulders 0.52 suivi par **les
+    deux** vues, pose assis) — **verte du premier coup** ; `probe-arms`
+    (phase 4) mis à la nouvelle géométrie.
+
+23. **Balance des blancs caméra + tirage du visualisateur** (demande
+    utilisateur, 2026-12-20) — « je dois pouvoir changer la température
+    de couleur de la caméra et le visualisateur change en fonction » :
+    chaque caméra liée à un cadre a sa row **« Balance des blancs »**
+    dans l'inspecteur (auto, puis 2800 à 7500 K — 7 préréglages), avec
+    affichage de la **CCT de la lumière dominante** (plus proche valeur
+    du locus Planck, `cctOfRGB`) et du tirage perçu (chaud / froid /
+    quasi neutre, seuil ±300 K). WB posé → le visualisateur teint **toute
+    l'image** (sujet, avant-plans, fond — avant zebres, cadre et HUD) du
+    tirage perçu = couleur de la lumière dominante ÷ référence WB,
+    normalisée par canal sur son maximum (le « multiply » ne peut
+    qu'assombrir), borné à [0.45, 1] : WB 5600 K sur une lumière 3200 K
+    → tirage chaud (b ×0.55), WB = lumière → neutre, auto (`wbK: 0`,
+    défaut) → aucun tint. Migration des scènes existantes : `wbK: 0`.
+    Sonde : `probe-wb.js` (fabrique + migration sanitize, inspecteur
+    8 options + dominante 3200 K, pixels peau r/b du visualisateur :
+    neutre à 0 et 3200, ×1.73 à 5600 sur 955 pixels stables — seuil
+    r > 60 car la lumière par défaut regarde à côté, visage à ~0.29,
+    persistance, restauration) — **verte**.
+
+24. **Trépied ⇄ réflecteur + hauteur du réflecteur** (demande
+    utilisateur, 2026-12-20) — « je dois pouvoir ajouter un trépied à
+    un réflecteur et inversement… je dois pouvoir changer la hauteur du
+    réflecteur » : les réflecteurs (matériel `bounce`) avaient une
+    hauteur figée — disque 3D rendu à 0.45 + rayon, panneau à sa
+    hauteur produit `ph`, renvoi photométrique à 0.85 m fixe. Désormais :
+    - **hauteur réglable** par réflecteur — disque : centre (0.35–2.8 m,
+      défaut 0.45 + rayon) ; panneau : haut (0.5–3.0 m, défaut `ph`) —
+      lue par le rendu 3D (disque et panneau), l'aperçu (éléments de
+      fond), les occlusions (`topH`) et le point de renvoi
+      (`bounceContribs` : disque → son centre, panneau → sa demi-hauteur) ;
+    - **couplage trépied** — row « Trépied » de l'inspecteur réflecteur
+      (« — Pied intégré — » ou les pieds de la scène : `DATA.STAND_IDS`
+      — C-stand, combo, magic leg, micro-panicaut, pied micro, trépied),
+      et **l'inverse** : row « Réflecteur » dans l'inspecteur du pied.
+      Le montage : les deux références se désignent (`standId`/`holdId`,
+      la migration sanitize répare les références pendues), le disque
+      est ramenée à la position du pied et centré sur sa tête (hauteur
+      bornée 0.35–2.8 m) ; monté, le pied intégré du disque est tué
+      (le pied dessine sa colonne).
+    Migration des scènes existantes : `standId: ""` / `holdId: ""`,
+    hauteur coercée si invalide.
+    Sonde : `probe-tripode.js` (fabrique, sanitize champs absents /
+    orphelins, inspecteur, montage et décrochage **des deux côtés**,
+    persistance, photométrie du renvoi à 0.6 vs 2.2 m — 952.8 contre
+    1531.9 lux) — **verte**.
+
+25. **Exposition du sujet selon le profil d'image** (demande
+    utilisateur, 2026-12-20) — « ton indicateur d'exposition du sujet
+    doit tenir compte des spécificités du profil d'image utilisé… en
+    fonction des caméras et de leur profil d'image » : les deux
+    indicateurs (ligne « Expo · » du panneau de statistiques et mesure
+    d'exposition de l'inspecteur caméra) verdictaient correct /
+    sur / sous-exposé à **±0.5 EV fixe** — la latitude des courbes log
+    était ignorée. Nouveau `Light.exposureBandOf(profil)` :
+    **bande = clamp((stops − 2.2) × 0.3 ; 0.5 ; 1.5)** — même logique
+    que le knee du visualisateur (stops − 2.2) : 709 / S-Cinetone
+    ±0.50 (inchangé), HLG ±0.63, D-Log ±0.84, S-Log2 ±0.99, V-Log
+    ±1.14, S-Log3 ±1.23, LogC4 ±1.29, PQ ±1.50 ; « Pas de profil »
+    retombe sur 709. La ligne « Profil : » de l'inspecteur affiche la
+    bande (« EV correcte ± 1,23 IL »). L'EV reste physique (obturateur
+    × ouverture × ISO × ND) — seule la bande de verdict suit le profil.
+    Sonde : `probe-exposition.js` (11 bandes exactes, verdicts
+    calibrés par ISO à +0.83 et +1.83 EV : 709 surexposé, S-Log3
+    correcte à +0.83 puis surexposée à +1.83, « Pas de profil » = 709
+    avec la ligne masquée, les deux indicateurs d'accord, persistance)
+    — **verte**.
+
+26. **Audit utilisateur points a→l + correctifs Gemini** (liste
+    d'attente, 2026-12-20) — corrections et durcissements divers :
+    - **Modèle de lumière** — le select « Modèle » met à jour
+      `modelId`/`name`/`cct` mais pas `el.defId` (incohérence visible
+      dans le lien `#d=`) : `el.defId = v` ajouté au callback ;
+    - **C-stand** — l'id de test « cstand » ne correspondait jamais à
+      l'entrée catalogue « c-stand » → row « Hauteur » jamais affichée
+      pour ce pied ; corrigé. Libellé «  étiquette » du trépied :
+      espace de trop retiré ;
+    - **Suppression** (`deleteEl`) — les références orphelines sont
+      nettoyées : caméra supprimée → `subj.camId` vidé et cadrages
+      (`S.shots`) de cette caméra filtrés ; pied ou réflecteur
+      supprimé → couplage `standId`/`holdId` de l'autre côté effacé ;
+      sujet prévisualisé supprimé → retour au repli. L'undo applique le
+      même nettoyage (`previewSubjectId`) ;
+    - **Bilan électrique** — `vmH`/`vmDay` partaient d'une batterie
+      fixe de 98 Wh : désormais les **Wh réels** des batteries V-mount
+      affectées aux lumières (`battOf`, catalogue) — autonomie =
+      Σ Wh × 0.9 ÷ W total, et nombre de batteries pour une journée de
+      8 h calculé par lumière ;
+    - **Échappement** — les noms du checklist (bilan et fiche) passent
+      par `esc()` : un `defId` importé piégé ne peut plus injecter de
+      HTML ;
+    - **Alimentation** — `amaran-ace-25c` ajouté à PWR_P (batterie
+      intégrée) ; les Halo restent au secteur (alimentation 230 V
+      intégrée — vérifié, documenté) ;
+    - **Encodage URL de partage** — `btoa(unescape(encodeURIComponent(…)))`
+      (déprécié) remplacé par `TextEncoder`/`TextDecoder` : **mêmes
+      octets**, donc les liens `#d=` existants restent lisibles (le
+      décodage garde le chemin legacy en repli) ;
+    - **Performance du drag** — `pathWarnings` et `floorShadows` se
+      recalcularaient à chaque frame : caches à **signatures**, sans
+      fenêtre temporelle (jamais de valeur périmée) — chemins caméra
+      signés caméras/sujets/matériel, ombres signées lumières + cache
+      par élément (seul l'élément draggé est recalculé, une lumière
+      draggée recalcule tout car toutes les ombres changent) ;
+    - **CSS** — `grid-template-rows: 24px` du media query ≤ 860 px :
+      mort, écrasé par le bloc ≤ 900 px (tabbar D6) qui passe après —
+      retiré ;
+    - **tools/** — `cdp-test.js` dérive ses chemins de `__dirname`
+      (plus d'absolu) ; `android-init.js` prend le mot de passe keystore
+      dans la variable `LUMAPLAN_KS_PW` (plus en clair dans le
+      fichier) ; diagnostics déplacés dans `tools/debug/`
+      (`face-contribs.js`, `crop-169.ps1`, `it8-check*.ps1`,
+      `specs-it8.md`) ; artefacts (`out-*.txt`, `shot-*.png`,
+      `.serve.log`) purgés et `.gitignore` ajouté.
+    Sonde : `probe-audit.js` (33 vérifications : round-trip + compat
+    legacy de l'encodage URL, defId modèle, rows C-stand/Étiquette,
+    deleteEl orphelins et undo, bilan à Wh réels — 0,59 h au lieu des
+    0,29 h de l'ancienne constante —, checklist échappée, `__chemins`
+    qui suit un déplacement sans attente) — **verte**.
+
+27. **Synchronisation Firebase PC ⇄ téléphone** (liste d'attente,
+    item 7, 2026-12-20) — les scènes voyagent entre les deux
+    appareils via une Firebase Realtime Database :
+    - **Module `js/sync.js`** — sans SDK ni build : appels REST bruts
+      (`GET`/`PUT` de `<databaseURL>/sync/<secret>/scenes/<id>.json`,
+      requête CORS simple qui marche aussi depuis `file://`) ;
+      configuration dans `lumaplans:sync` (`db`, `secret`, `on`) ;
+    - **Poussée** — `Scene.persist` est patché : chaque sauvegarde
+      (y compris l'auto-sauvegarde) marque la scène « sale » et une
+      poussée part après 2 s de quietude ; les boutons « ⬆ Pousser
+      maintenant » / « ⬇ Tirer maintenant » forcent l'instantané et le
+      téléchargement ;
+    - **Tirée** — sondage toutes les 15 s + rattrapage au démarrage +
+      bouton « Ouvrir » de la liste des scènes : la scène distante
+      n'est adoptée que si `remote.updatedAt > local.updatedAt`
+      (**Last-Write-Wins** — `persist` pose déjà l'horodatage) ;
+    - **Suppressions** — une scène supprimée d'un côté laisse une
+      pierre tombale `{deleted:1, updatedAt}` : l'autre côté ne la
+      ressuscite pas ;
+    - **Anti-boucle** — la scène distante adoptée passe par `saveStore`
+      (pas `persist`) : elle n'est jamais repoussée ;
+    - **Modale « ☁ Sync »** — bouton de la barre d'outils : URL de la
+      base Firebase + secret d'accès, interrupteur marche/arrêt, état
+      (☁ actif / en pause / non configuré, poussé à, tiré à, ⚠
+      erreurs) et les deux boutons manuels.
+    **Mise en place Firebase** (une fois, ~5 min) : console
+    .firebase.google.com → « Ajouter un projet » → **Build → Realtime
+    Database → Créer une base de données** (région au choix) → onglet
+    **Règles** → coller `{"rules":{".read":true,".write":true}}` →
+    Publier. Le **secret** saisi dans la modale est inséré dans
+    le chemin de l'URL et fait office de code d'accès : ne partage
+    l'URL de la base (avec le secret) qu'avec toi-même. Dans la
+    modale ☁ : coller l'URL de la base + un secret de ton choix,
+    activer — **le même couple sur le PC et le téléphone**.
+    Sonde : `probe-sync.js` (13 vérifications contre un mock RTDB
+    node embarqué : config, poussée à 2 s, tirée par bouton, LWW dans
+    les deux sens, pierre tombale poussée par « Suppr », URL collée
+    avec slash final, zéro erreur page) — **verte**.
+
+28. **Débordement de la barre d'outils → page étirée** (correctif
+    layout découvert à la régression après le bouton ☁ Sync,
+    2026-12-20) — `body` est une grille à colonne **auto**, dont le
+    minimum vaut le min-content des éléments : la barre supérieure
+    `nowrap` (~2069 px avec 14 boutons) **gonflait la colonne au-delà
+    du viewport** et étirait `#main` — le canvas mesurait 61 px de
+    plus selon le nombre de boutons (1444 ↔ 1505), et le latéral
+    droit tombait hors écran sous ~2070 px de large. Correctif :
+    `overflow-x: auto` + `#topbar > * { flex-shrink: 0 }` dans la
+    règle de base de `#topbar` (le même traitement que la branche
+    ≤ 900 px) — un conteneur défilant a un minimum automatique nul :
+    la colonne reste à la largeur du viewport et la barre défile si
+    les boutons débordent (hauteur 54 px inchangée).
+    **Effet de bord rattrapé au passage** — la sonde `probe-jambes`
+    échantillonnait l'entre-jambes assis sur `yShin = floorY −
+    0,225·scaleY` (hauteur du canvas) alors que le sommet de l'anneau
+    1 m suit `floorY − 0,22·scaleX` (**largeur**) : marge de 0,8 px
+    qui passait de « l'anneau touche la ligne » à « l'anneau la rate »
+    selon la largeur du canvas — le verdict basculait sans aucune
+    régression du rendu (jambes octet-pour-octet identiques).
+    L'échantillon gap est passé à `yShin + 16` (sous l'anneau et sous
+    la traverse de chaise, à quelque largeur que ce soit) et la phase
+    2 imprime maintenant `geom` (w, h, dpr, ringTop, yGap). Sonde
+    **verte** — marge 10 au lieu de 1.
+
+29. **Cache d'ombres : signature incomplète** (régression de
+    l'audit (j), découverte par la regression élargie — 2026-12-20) —
+    l'audit (j) cache `Light.floorShadows` derrière une signature des
+    lumières (position, puissance, rot, hauteur, modificateur, soie,
+    gel) : deux champs d'influence manquaient.
+    - **`sunAz`/`sunAlt`** — le slider « Hauteur solaire » raccourcit
+      les ombres parallèles (`topH/tan(altitude)`) mais ne changeait
+      aucune clé : ombres **gelées** tant qu'une lumière ne bougeait
+      pas. `probe-soleil` le prouvait : diff **canvas entier** avant ↔
+      après 35° → 70° = **0 pixel** (13 378 après correctif) ;
+    - **les occultateurs** — ce sont eux qui portent des ombres :
+      dragguer un bureau ou un panneau ne changeait aucune clé non
+      plus, l'ombre restait à sa place ancienne.
+    `_shKey` est devenu une signature de **tous** les éléments
+    (position, rot, hauteur — arrondis au cm) + les champs lumière
+    (puissance, modificateur, soie, gel) + **soleil (azimut,
+    hauteur)**. Le cache par élément et `markShadowsDirty` (changements
+    structurels) restent en place.
+    **Enseignement suite** — `probe-soleil`, `probe-alim` et
+    `probe-pratiques` n'étaient pas dans la regression (23 sondes) :
+    la suite canonique est maintenant les **39 sondes de la liste
+    tools** ci-dessous. Au passage, deux attendus périmés mis à jour :
+    `probe-alim` vmH 2,57 / vmDay 8 (Wh réels de l'audit (l) — avant :
+    constante 98 Wh → 0,77 / 11) ; `probe-pratiques` groupe « Décor »
+    → sous-libellé « 2400 lm » (séparateurs de marque supprimés par
+    les listings A→Z) + comptage gear 41. Les trois sondes : **vertes**.
+
+30. **« Regard extérieur » — relecture de toute l'application**
+    (2026-12-21, fenêtre de nuit) — demande du vidéaste : « réanalyse
+    toute l'application comme si tu étais un nouveau regard extérieur
+    en cherchant les erreurs, les incohérences et les possibles
+    améliorations ». Méthode : agent relecteur **frais** (lecture
+    intégrale du code, ~12 000 lignes, sans navigateur) puis chaque
+    trouvaille vérifiée par lecture du site cité avant correctif.
+    Bilan : **32 trouvailles** (6 bugs, 14 incohérences, 12 notes),
+    **21 correctifs** posés, 4 notes reportées (documentées plus bas),
+    service worker **v38**, nouvelle sonde **`probe-regard.js`**
+    (40e de la suite canonique).
+    - **L'undo mentait (5 sites)** — contrat : « `History.push` s'appelle
+      *avant* chaque mutation » (scene.js) — mais les puces « objets
+      portés », les accessoires (−/+/liste déroulante) et le ratio de
+      l'aperçu poussaient *après* : premier Ctrl+Z = rien au visuel,
+      pile redo dupliquée. Push déplacé avant mutation. Sonde phase C :
+      4:3 → undo → **16:9 et lien caméra restaurés**.
+    - **Liaison caméra ⇄ sujet inversée (7 lecteurs)** — le lien vit sur
+      le **sujet** (`subject.camId` = id caméra) mais sept endroits
+      lisaient `cam.camId` (jamais écrit) : profondeur de champ
+      (`focusDistOf`), coin FOV, ligne de visée 3D, auto-aim au dépôt,
+      accroche 15°, orbite du drag, « Angle face » — repli systématique
+      sur le sujet #1 (invisible en mono-sujet, faux en multi). Lookups
+      inversés + `camId` orphelin sanitisé à l'import. Les **couloirs et
+      avertissements suivent le sujet prévisualisé** (`view.subjP` posé
+      par tick, `pathWarnings(scene, subjId)`, id du sujet dans la
+      signature `pwKey`).
+    - **Ratio 17:9 no-op** — le catalogue donnait `v: 16/9` : l'option
+      « 17:9 (DCI) » rendait du 16:9 partout (fov.v, cadre, bande DoF).
+      Maintenant `17/9`.
+    - **La fiche équipe captait le canvas affiché** — en vue 3D ou radar,
+      la fiche (aperçu, PDF, « PNG du plan ») embarquait l'élévation au
+      lieu de la vue de dessus promise : `grabPlanPNG()` (redessine le
+      plan, rend la main au tick) sur les trois chemins. Sonde phase E :
+      `__ficheImg` ≠ capture 3D brute.
+    - **Impressions empilées** — `@media print` affichait **les cinq
+      zones d'un coup** : imprimer le Bilan puis les Cadrages réimprimait
+      les deux. `body[data-pz]` (posé par `printZone`) ne cible que le
+      dernier document. Sonde phase F : pz suit, règle CSSOM présente,
+      deux zones peuplées. Trois trous CSS bouchés au passage (fiche
+      `.hint`/`.bil-check`, dossier `.mat-print-line`).
+    - **Sync : deux passages manquants** — le « Doublon » et l'undo/redo
+      passaient par `saveStore` seul : le téléphone n'était jamais au
+      courant. `Sync.pushScene(copie)` au doublon, `doUndo` via
+      `Scene.persist` (marquage push). Commentaire LWW corrigé : à
+      égalité c'est le **local** qui gagne (`>` strict — sinon
+      ré-application du distant à chaque sondage). Paramètres `silent`
+      morts retirés, `pushScene` exporté.
+    - **Clavier derrière les modales** — seul Échap était modal-aware :
+      Bilan ouvert, Suppr/R/flèches/G…H agissaient sur l'élément
+      sélectionné **derrière** la modale. Garde ajoutée (phase D : « g »
+      bloqué modale ouverte, actif après Échap).
+    - **Profondeur du cyclorama** — l'occultateur utilisait la
+      profondeur du **catalogue** (`d.d`) au lieu de celle de l'élément
+      (`el.d`) : changer « Profondeur » à l'inspecteur déplaçait le
+      rectangle et le billboard, pas l'ombre ni l'occlusion (phase 0 vm).
+    - **« Poser le pied »** — le gear le plus proche à 2,5 m **de toute
+      espèce** pouvait être nommé « pied » (démo : drapeau noir à 1,65 m
+      du contre-jour) : filtré par `DATA.STAND_BAG_IDS` (nouvelle
+      constante — les 4 pieds lestables étaient dupliqués en deux
+      endroits, bilan et checklist).
+    - **Nettoyage & cohérence** — `case "reflector"` mort retiré
+      (drawGear) ; ternaire mort (positionRows) ; branche morte « reste
+      16 A » (c16 = 0 ⟹ totS < 2944) ; 4 classes CSS sans usage
+      (.pal-cat-sep, .insp-section, .insp-row.wide, .insp-checks) ;
+      `textAlign` en save/restore dans drawPaths (aucun consumer ne
+      dépendait de la fuite — chacun fixe son alignement) ; le ratio de
+      l'aperçu affiche le **nom** (« 17:9 (DCI) ») comme l'inspecteur ;
+      DoF « ND » → « Net » (« ND » désignait aussi le filtre OD dans le
+      même cadre) ; clamp de zoom unifié 12–260 ; export JSON avec le
+      slug `sceneSlug()` comme les PNG/CSV ; renommage de scène
+      annulable ; 4 raccourcis manifeste ajoutés (cadrages/fiche/
+      matériel/radar — les paramètres d'URL existaient déjà) ;
+      **cache de la carte de chaleur par signature** (`_heatKey` : room
+      + tous les éléments + champs lumière — renommer ou déplacer une
+      caméra ne recalcule plus 1 485 cellules ; `heatGrid` vérifié pur).
+    - **Notes reportées** — `_shKey` sur-inclut puissance/modificateur
+      (conservé par sécurité) ; ratio `faceInfo` d'API à types mixtes
+      (l'unique consumer le gère) ; `relAngle` non normalisé (les
+      consumers sin/cos tolèrent le wrap) ; clamp des étiquettes 3D
+      (`sx` déjà en espace écran — claim de l'agent non revérifié,
+      reporté). **Zones vérifiées propres par l'agent** : `node --check`
+      8/8 ; catalogues vm (13 listes == README, zéro id dupliqué, PWR
+      complets, chaque objectif a sa monture) ; tous les ids DOM ui ↔
+      html résolus ; demoScene cohérent (rotations atan2 ±0,003) ;
+      fuites d'écouteurs équilibrées ; stale state remis à zéro aux
+      undo/switch/import ; hitTest en ordre inverse du dessin ; thèmes,
+      impression et responsive CSS complets.
+    - **Sonde** — `probe-regard.js` (port 9398) : phase 0 vm (17:9,
+      STAND_BAG_IDS, focusDistOf lié/repli, occluder cyc) + CDP (undo
+      ratio, garde clavier, fiche 3D, zones d'impression, **balayage
+      console** : 7 modales, vues 3D/radar, 3 thèmes, zoom, mode client,
+      export JSON — 0 erreur). 14 verdicts **verts au premier run** ;
+      suite complète de nuit : **reg10 — 40 sondes**.
+    - **reg10 (suite complète de nuit)** — **40/40 vertes** : 35 dès le
+      premier passage ; 5 rouges (audit, materiel, ombres, save,
+      tablette) repassées vertes aux re-runs — sous charge machine, la
+      sélection de cible CDP (`/json`) accrochait un target vide au lieu
+      de l'app (les 3 200 ms d'attente ne suffisaient pas). Harness
+      corrigé dans les 46 sondes CDP de `tools/` : la recherche de
+      cible privilégie désormais le target dont l'URL contient
+      `index.html` (filtre ajoutée aux deux variantes du `find`).
+
+31. **Balance des blancs — réglage fin continu**
+    (2026-12-21, matin) — demande du vidéaste : « ajuster la balance des
+    blancs de la caméra plus précisément, pas par palier ». Jusqu'ici :
+    un menu à 8 paliers (Auto, 2800, 3200, 4000, 4800, 5600, 6500,
+    7500 K) alors que le tirage du visualisateur était déjà continu
+    (`Light.cctToRGB`) — c'était le menu qui sautait de 800 K en 800 K.
+    - **Réglage fin** (inspecteur, caméra) — deux lignes empilées
+      (CSS `.wb-fine`) : **curseur 2 000 → 10 000 K au pas de 10 K**
+      (en Auto, le curseur se pose sur la température de la lumière
+      dominante, la lecture affiche « auto »), puis **saisie numérique
+      exacte** (0 = Auto) + case **Auto**. Synchronisation croisée des
+      trois contrôles : bouger le curseur décoche Auto, saisir 0 la
+      recoche, une valeur au-delà de 10 000 est bornée ; chaque
+      contrôle pousse l'undo *avant* mutation (un push par geste) ; la
+      ligne d'info dessous (« Lumière dominante 3200 K · WB 5550 K →
+      tirage chaud ») se met à jour en direct.
+    - **probe-wb** — phases 1/2/4 réécrites pour le nouveau contrôle :
+      existence du curseur + de la saisie + Auto cochée + lecture
+      « auto » ; r/b peau du visualisateur tiré au **curseur** (3200 →
+      neutre, 5600 → chaud ×1,7) et à la **saisie numérique**
+      (**5550 — hors des anciens paliers, prouve la continuité** ;
+      r/b à moins de 3 % de celui de 5600) ; restauration par le
+      **clic sur Auto**. Verte au premier run ; **reg11 — 40/40 vertes**
+      au premier passage ; sw **v39**.
+
+32. **Hub Export — tous les formats depuis la toolbar**
+    (2026-12-21, matin) — demande du vidéaste : « je ne trouve pas comment
+    exporter ma scène en PDF ou JPG ». Diagnostic : les exports existaient
+    déjà mais étaient **dispersés** — les PDF vivent dans les modales
+    Bilan / Dossier / Cadrages / Matériel (« 🖨 PDF / imprimer »), les PNG
+    dans Dossier / Fiche, et le bouton **Export** de la toolbar ne faisait
+    que du JSON. Le JPG, lui, n'existait pas.
+    - **Modale « Exporter la scène »** — le bouton Export ouvre désormais
+      `modalExport` (statique, trois groupes CSS `.exp-group`) :
+      **Document (PDF)** — Dossier technique, Bilan électrique ;
+      **Images** — **JPG du plan (nouveau)**, PNG du plan, PNG du radar ;
+      **Données** — JSON de la scène, CSV des positions. Un rappel
+      indique que le PDF passe par « Enregistrer au format PDF » de la
+      fenêtre d'impression. Les boutons d'export des modales existantes
+      restent en place — le hub est un chemin racourci, pas un
+      déménagement.
+    - **JPG** (`dlPlanJPG`) — `grabPlanPNG` paramétré (fmt, qualité) ;
+      le canvas est peint opaque par `renderPlan` (#0e1013) →
+      `toDataURL("image/jpeg", 0.92)` direct, sans composition. Fichier
+      `lumaplan-<scène>.jpg` : 120 Ko contre 1 Mo pour le PNG du plan sur
+      la scène de test — **8,6× plus léger** pour un envoi rapide.
+    - **probe-export** — phase 6 ajoutée : btnExport ouvre modalExport
+      (7 boutons), JPG (nom + taille du dataURL), JSON (`{` en tête du
+      blob), CSV positions. Verte au premier run ; **reg12 — 40/40** ;
+      sw **v40**.
+
+---
+
+## Structure du projet
+
+```
+index.html            page unique
+css/app.css           thèmes Nuit / Atelier / Jour (variables CSS + surcouches)
+js/data.js            catalogues (91 lumières, 42 modificateurs, 12 gélatines,
+                      33 caméras à capteurs réels, 150 objectifs par marque,
+                      21 profils d'image, 41 pièces de matériel (dont 4
+                      pratiques émettrices et 1 nappe de câbles), 16 meubles
+                      dont 5 assises (seatH), 9 objets portés, 2 poses de
+                      bras, 11 ratios,
+                      6 batteries amovibles, 17 accessoires
+                      caméra, coiffures/barbes…)
+js/scene.js           modèle de scène, démo, undo/redo, localStorage,
+                      partage URL, migration des anciennes scènes
+js/lighting.js        moteur lumière (intensité, cônes, ombres, visages,
+                      chaleur, champ de vision h×v×diag + recadrage, exposition EV)
+js/render.js          rendu Canvas (plan, visage réaliste paramétrable,
+                      assis/portés, cadre caméra + letterbox, zebres, vue 3D,
+                      anneaux 30°, icônes)
+js/ui.js              interactions, inspecteur, palettes par marque, modales,
+                      sélecteur de ratio, raccourcis
+js/main.js            amorçage
+sw.js                 service worker (PWA)
+manifest.webmanifest  manifeste PWA + raccourcis
+icons/                icônes générées + captures Play Store (screenshot-*.png,
+                      dont screenshot-*-169.png recadrées 16:9)
+android/              projet TWA Bubblewrap généré (keystore, gradle,
+                      app-release-signed.apk + app-release-bundle.aab)
+README-ANDROID.md     guide PWA / TWA Bubblewrap → Play Store
+PROPOSITIONS.md       propositions du lot de nuit 2026-12-20
+tools/
+  make-icons.js       générateur d'icônes PNG (node tools/make-icons.js)
+  serve.js            mini serveur de test (localhost + LAN)
+  cdp-test.js         test automatisé headless (node tools/cdp-test.js [--migrate])
+  probe.js            sonde pixels du canvas d'aperçu (diagnostic cadre caméra)
+  probe3d.js          sonde rotation 3D (7 angles, screenshots shot-3d-*.png)
+  probe-trans.js      sonde node : occlusion, transmission, renvoi des réflecteurs
+  probe-it8.js        sonde node : photométrie Ω, rôles key/fill, portée, flou
+  probe-it8c.js       sonde CDP it8 : cadrage camHeight, posture, mise au point,
+                      inspecteurs, screenshots shot-it8-*.png
+  probe-it9.js        sonde CDP it9 : ombre du nez en orbite, bande DoF du plan
+  probe-it9nd.js      micro-sonde node : table ND + exposureEV − IL
+  probe-it10.js       sonde CDP it10 : vue 3D enrichie (chaise assise, têtes par
+                      famille, mobilier), échantillons pixels, shots shot-it10-*.png
+  probe-it11.js       sonde CDP it11 : stabilité du bouton Allumée + hauteur
+                      lightStats, table des faisceaux resolve(), wedge FOV,
+                      zebres (pixels rayés au-delà du seuil), dissipation des
+                      ombres (nu vs box90), Octa Dome 60 et compteur de
+                      modificateurs (42 après la famille amaran)
+  probe-beam.js       sonde CDP : géométrie du faisceau (hauteur × inclinaison,
+                      nappes, ombre du sujet)
+  probe-subject.js    sonde CDP : assises (hauteurs d'yeux), objets portés
+                      plan/3D/aperçu, cadrage bodyMode
+  probe-gear.js       sonde CDP : 20 matériels posés, delta pixels plan + 3D
+  probe-bilan.js      sonde CDP + node : listes d'alimentation PWR, bilan
+                      électrique contrôlé (watts, circuits, V-mount),
+                      gel → CCT estimé
+  probe-outils.js     sonde CDP : mode client, bouton Installer, rappel
+                      180°, raccourcis manifeste (?bilan=1)
+  probe-arms.js       sonde CDP + node : pose des bras du sujet (delta pixels
+                      vue 3D, aperçu bodyMode, inspecteur) + visibilité
+                      (contraste manche / buste / avant-bras)
+  probe-tablette.js   sonde CDP : tablette terrain — tiroirs escamotables,
+                      pinch/pan tactiles (Input.dispatchTouchEvent),
+                      émulation 834×1112, onglets
+  probe-cadrage.js    sonde CDP + node : repères de cadrage corporel
+                      (delta pixels bodyMode on/off, shotSizeOf, inspecteur)
+  probe-portes.js     sonde CDP + node : objets portés multiples (migration
+                      localStorage, deltas plan/3D/bodyMode, cases inspecteur)
+  probe-soleil.js     sonde CDP + node : soleil parallèle (E constante,
+                      cap/hauteur, ombres parallèles, inspecteur)
+  probe-pratiques.js  sonde CDP + node : pratiques visibles (contribution
+                      isotrope, halo plan, lueur 3D, inspecteur)
+  probe-shotlist.js   sonde CDP + node : shot list (modale cadrages,
+                      taille de plan auto, impression régie, persistance)
+  probe-fiche.js      sonde CDP + node : fiche équipe (capture plan,
+                      tables lumières, impression, PNG)
+  probe-radar.js      sonde CDP : radar de placement (delta pixels,
+                      onglets, ?radar=1)
+  probe-chemins.js    sonde CDP + node : chemins/câbles (détection
+                      matériel au sol, ⚠, bilan)
+  probe-alim.js       sonde CDP + node : alimentation batterie/secteur
+                      (catalogue batteries, bilan, checklist, inspecteur)
+  probe-materiel.js   sonde CDP + node : checklist matériel (sections,
+                      cases cochées, impression, ?materiel=1)
+  probe-acc.js        sonde CDP + node : accessoires caméra (catalogue,
+                      liste déroulante + quantités, sections matériel)
+  probe-alpha.js      sonde CDP + vm : listings alphabétiques (palettes,
+                      groupes, selects) + profils d'image (21, Pas de profil)
+  probe-jambes.js     sonde CDP + vm : jambes du sujet (3D debout, assis
+                      chaise et bar, bodyMode) — scène dépouillée sujet +
+                      lumières pour des échantillons pixels propres
+  probe-ombres.js     sonde CDP + vm : ombres portées — amortissement par
+                      la diffusion (θ it11), hauteur du pied (k), pixels
+                      dans la jupe de l'ombre
+  probe-save.js       sonde CDP : bouton « Sauver » — écriture immédiate
+                      du localStorage + toast
+  probe-export.js     sonde CDP : exports multi-formats + hub Export —
+                      CSV (BOM relu
+                      en octets), zones print (#shotPrint/#matPrint/
+                      #bilanPrint/#dossierPrint), dossier technique
+                      (captures plan/radar, positions, pas-à-pas), PNG
+  probe-vlock.js      sonde CDP : batteries V-lock caméra — watts du
+                      catalogue, inspecteur, bilan « Caméras —
+                      batteries », checklist, persistance
+  probe-3d.js         sonde CDP : cohérence visualisateur ↔ vue 3D —
+                      buste en unités R (marqueur cv._lp3d3d, pixels,
+                      shoulders, pose assis)
+  probe-wb.js         sonde CDP : balance des blancs caméra — migration,
+                      inspecteur à réglage fin continu (curseur, saisie
+                      numérique, Auto, CCT dominante), tirage du
+                      visualisateur (pixels peau r/b), persistance
+  probe-tripode.js    sonde CDP : trépied ⇄ réflecteur — fabrique,
+                      sanitize, inspecteur, montage/décrochage des deux
+                      côtés, photométrie, persistance
+  probe-exposition.js sonde CDP : exposition selon le profil d'image —
+                      bandes dérivées des stops, verdicts aux deux
+                      indicateurs, persistance
+  probe-audit.js      sonde CDP : audit points a→l — defId modèle, rows
+                      C-stand/Étiquette, deleteEl orphelins + undo, bilan
+                      à Wh réels, checklist échappé, encodage URL
+                      legacy-compatible, caches chemins/ombres
+  probe-sync.js       sonde CDP : sync Firebase PC ⇄ téléphone — poussée
+                      2 s, tirée par bouton, LWW, tombstones, config ;
+                      mock RTDB node embarqué (port 9395, app 9394)
+  probe-regard.js     sonde CDP + vm : audit « regard extérieur » — undo
+                      après mutation, garde clavier modale, fiche équipe
+                      en 3D, zones d'impression ciblées, ratio 17:9,
+                      focusDist lien sujet↔caméra, occluder cyclorama,
+                      balayage console (7 modales, vues, thèmes)
+  android-init.js     init Bubblewrap scriptée (prompt injecté, hors TTY) :
+                      node tools/android-init.js <manifestUrl> android —
+                      mot de passe keystore via la variable d'environnement
+                      LUMAPLAN_KS_PW (plus en clair dans le fichier)
+  patch-gradlew.js    correctif Windows : GradleWrapper appelle .\gradlew.bat
+                      (à rejouer après un npm i -g @bubblewrap/cli)
+  debug/crop-169.ps1  captures Play Store recadrées 16:9 (1600×900)
+  debug/face-contribs.js
+                      diagnostic vm : contributions lumière au visage et
+                      centres des dégradés d'éclairage (cercle blanc)
+  debug/jambes-scan.js
+                      jetable CDP : décomposition gap entre-jambes vs triangles
+                      de faisceaux, scans h/v, géométrie 3D (port 9396)
+  debug/planw-probe.js
+                      jetable CDP : largeur du canvas vs barre d'outils —
+                      bascule .hidden du bouton ☁ Sync en page (port 9397)
+  debug/              aussi it8-check*.ps1 + specs-it8.md (diagnostics it8)
+  shot-visage.js      captures PNG de l'aperçu sujet (visage/plan/body/3D)
+  map-png.ps1         carte ASCII d'un PNG ; sample-png.ps1 : grille RGB hex
+  shot-themes.js      sonde CDP : sanity des 3 thèmes + captures Play Store
+  verify-catalogs.js  sonde node : comptes catalogues, ids uniques, E@1m contre
+                      specs constructeur, montures d'optiques
+```
+
+## Transformer en app native plus tard
+
+L'application étant 100 % HTML/JS/Canvas, elle se **cape** dans une coque native sans
+réécriture avec **Capacitor** :
+
+```
+npm init -y && npm i @capacitor/core @capacitor/cli
+npx cap init LightOnSet com.votre.nom --web-dir=.
+npx cap add android        (Android Studio requis — compilable depuis Windows)
+npx cap add ios            (Mac requis pour compiler)
+```
+
+Les stores acceptent les apps Capacitor comme des apps natives. Le PWA reste
+valable en parallèle pour un déploiement sans store.
+
+Voie recommandée pour le **Play Store Android** : la **TWA** (Trusted Web
+Activity) via **Bubblewrap** — l'app reste l'URL hébergée, empaquetée et signée,
+sans recompilation de code. Guide pas à pas (init, build, signature, asset
+links, fiches Play Console, mises à jour) : **README-ANDROID.md**.
+**Déjà fait (2026-12-20)** : projet `android/` généré (keystore RSA, package
+`fr.lumapset.lightonset`), et `bubblewrap build` produit `app-release-signed.apk`
+(test/sideload) + `app-release-bundle.aab` (Play Store). Captures Play Store
+16:9 dans `icons/screenshot-*-169.png`. Reste : hébergement définitif
+(re-init avec la bonne URL + `assetlinks.json`), compte Play Console (25 $)
+et la période de test fermé (12 testeurs / 14 jours).
+
+## Test automatisé
+
+```
+node tools/cdp-test.js                                  # en file://
+node tools/cdp-test.js --migrate                        # + migration d'une scène v1
+node tools/serve.js &  node tools/cdp-test.js --url=http://127.0.0.1:8123/index.html
+node tools/verify-catalogs.js                           # comptes catalogues + E@1m (node seul)
+node tools/probe-beam.js                                # faisceau h × tilt (CDP)
+node tools/probe-subject.js                             # assises, portés, bodyMode (CDP)
+node tools/probe-gear.js                                # 20 matériels plan + 3D (CDP)
+node tools/probe-bilan.js                               # bilan électrique contrôlé (CDP + node)
+node tools/probe-outils.js                              # mode client, Installer, 180°, ?bilan=1 (CDP)
+node tools/probe-arms.js                                # bras du sujet, poses + visibilité (CDP + node)
+node tools/probe-tablette.js                            # tablette terrain : tiroirs, pinch, pan (CDP)
+node tools/probe-cadrage.js                             # repères cadrage, bodyMode on/off (CDP + node)
+node tools/probe-portes.js                              # objets portés multiples, migration (CDP + node)
+node tools/probe-soleil.js                              # soleil parallèle (CDP + node)
+node tools/probe-pratiques.js                           # pratiques visibles (CDP + node)
+node tools/probe-shotlist.js                            # shot list, cadrages (CDP + node)
+node tools/probe-fiche.js                               # fiche équipe (CDP + node)
+node tools/probe-radar.js                               # radar de placement (CDP)
+node tools/probe-chemins.js                             # chemins/câbles (CDP + node)
+node tools/probe-alim.js                                # alimentation batterie/secteur (CDP + node)
+node tools/probe-materiel.js                            # checklist matériel (CDP + node)
+node tools/probe-acc.js                                 # accessoires caméra (CDP + node)
+node tools/probe-alpha.js                               # listings alphabétiques + profils (CDP + vm)
+node tools/probe-jambes.js                              # jambes du sujet, 3 rendus (CDP + vm)
+node tools/probe-ombres.js                              # ombres portées et diffusion (CDP + vm)
+node tools/probe-save.js                                # bouton « Sauver » (CDP)
+node tools/probe-export.js                              # exports et dossier technique (CDP)
+node tools/probe-vlock.js                               # batteries V-lock caméra (CDP)
+node tools/probe-3d.js                                  # cohérence visualisateur ↔ vue 3D (CDP)
+node tools/probe-wb.js                                  # balance des blancs caméra + tirage (CDP)
+node tools/probe-tripode.js                             # trépied ⇄ réflecteur + hauteur (CDP)
+node tools/probe-exposition.js                          # exposition selon profil d'image (CDP)
+node tools/probe-audit.js                               # audit points a→l (CDP)
+node tools/probe-sync.js                                # sync Firebase PC ⇄ téléphone (CDP + mock RTDB)
+node tools/probe-regard.js                              # audit regard extérieur (CDP + vm)
+node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
+```
+
+Vérifie : chargement des modules, scène démo, rendu des canvas (pixels), physique
+(key/fill/rim/ratio), champ de vision (h × v × diag, recadrage) et exposition EV,
+ombres, inspecteurs des 5 types, palettes alphabétiques (5 onglets), optgroups
+modèles/objectifs, **cadre caméra lié** (letterbox atténué, cadrage distance, corps en
+plan large), **sélecteur de ratio** (liaison + auto-lien), **visages paramétrables**
+(coiffure, couleur cheveux, barbe → hachages de rendu distincts), pastilles d'angles
+30°, **catalogue it5** (comptes lumières/objectifs, HMI, tungstène, petites LED),
+**liaison caméra→sujet depuis l'inspecteur caméra** + impact live (éloigner la caméra et
+changer la focale modifient l'aperçu, retour au cadre initial identique), **rotation 3D de
+la tête** (caméra à 0/45/90/−90/180° : nombre d'yeux visibles 2→1→0, nez en saillie vérifié
+par isPointInPath, hachages de rendu distincts à chaque angle, équilibre save/restore),
+onglet 3D (pan/zoom/retour), undo, toggles, menu contextuel, encodage partage,
+**itération 7** (profondeur de champ, focale asservie au zoom, sexe/lunettes du sujet →
+hachage de rendu, billboards derrière le sujet, occultation par panneau, renvoi du
+réflecteur or teinté chaud, curseur « Angle face » → 30,0° pile + cadran sondé au pixel,
+cadran 3D au sol), **itération 8** (cadrage live camHeight/posture, mise au point
+manuelle + flou simulé, photométrie Ω calée constructeur, rôles key frontaux, repère
+tilt 0°, buste 3D complet sans exception arcTo), **itération 9** (ombre du nez ancrée
+sur le nez en orbite, bande DoF du plan réactive au réglage MF + tick plan focal,
+filtres ND caméra déduits de l'exposition), **itération 10** (comptes 77 lumières /
+120 objectifs, chaise 3D du sujet assis sondée au pixel, têtes et modificateurs 3D sans
+exception), **itération 11** (bouton Allumée sans glissement + hauteur lightStats
+réservée, table des faisceaux resolve, wedge FOV sans aplats, zebres sondés au pixel
+— gain de courbe et rayures au-delà du seuil —, dissipation des ombres nu vs box90,
+Octa Dome 60 à 150°), **itération 12** (famille amaran/Aputure : 42 modificateurs
+au catalogue, table resolve des 18 entrées famille, clamps du zoom Fresnel
+15–45°/15–30°), **lot de nuit 2026-12-20** (géométrie du faisceau conforme sur
+hauteur × inclinaison, 90 lumières / 33 caméras / 150 objectifs vérifiés node,
+5 assises et hauteurs d'yeux sondées, 9 objets portés dessinés plan/3D/aperçu,
+20 matériels au delta ≥ 1025 px en plan et 3D, 3 thèmes sondés aux pixels)
+— et capture un screenshot. La sonde `probe3d.js` rend l'aperçu à sept angles et écrit quatre
+screenshots (`tools/shot-3d-*.png`). `--migrate` sème une scène ancien format, recharge la page et
+vérifie la migration (capteur, monture LPL, visage, champs RVB) sans exception.

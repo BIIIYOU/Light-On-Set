@@ -1,0 +1,955 @@
+/* ═══════════════════════════════════════════════════════════
+   Light on set — data.js : catalogues
+   · lumières (Arri, Aputure/Amaran, Nanlite/Nanlux, Astera,
+     Godox, Dedolight, Profoto, Mole, tungstène)
+   · modificateurs (dômes, grilles, softboxes, NSight, snoot…)
+   · caméras (capteurs réels mm, montures optiques), objectifs
+     par marque (ciné + photo), ratios, obturateurs, ISO
+   · sujets (visages paramétrables), mobilier, matériel
+   ═══════════════════════════════════════════════════════════ */
+"use strict";
+
+const DATA = (() => {
+
+  /* ─────────── Lumières ───────────
+     kind : fresnel | panel | tube | flash | tungsten
+     lmw  : lm/W (efficacité)   beam : faisceau nu (°)
+     size : [largeur, hauteur] m   color : full-color RVB
+     triées par marque dans la palette (grp)                   */
+  const LIGHTS = [
+    // — ARRI —
+    { id:"arri-m18",            brand:"ARRI",      name:"M 18 (HMI)",       kind:"fresnel",  watts:1800, lmw:90,  cct:[5600,5600], beam:26, size:[0.28,0.28] },
+    { id:"arri-m25",            brand:"ARRI",      name:"M 25 (HMI)",       kind:"fresnel",  watts:2500, lmw:90,  cct:[5600,5600], beam:24, size:[0.30,0.30] },
+    { id:"arri-m40",            brand:"ARRI",      name:"M 40 (HMI)",       kind:"fresnel",  watts:4000, lmw:90,  cct:[5600,5600], beam:21, size:[0.34,0.34] },
+    { id:"arri-m56",            brand:"ARRI",      name:"M 56 (HMI)",       kind:"fresnel",  watts:5600, lmw:90,  cct:[5600,5600], beam:18, size:[0.38,0.38] },
+    { id:"arri-maxima-12",      brand:"ARRI",      name:"Maxima 12 (HMI)",  kind:"fresnel",  watts:1200, lmw:90,  cct:[5600,5600], beam:20, size:[0.24,0.24] },
+    { id:"arri-skypanel-s30c",  brand:"ARRI",      name:"SkyPanel S30-C",   kind:"panel",    watts:200,  lmw:85,  cct:[2700,10000], beam:105, size:[0.44,0.36], color:true },
+    { id:"arri-skypanel-s60c",  brand:"ARRI",      name:"SkyPanel S60-C",   kind:"panel",    watts:400,  lmw:85,  cct:[2700,10000], beam:105, size:[0.62,0.52], color:true },
+    { id:"arri-skypanel-s360",  brand:"ARRI",      name:"SkyPanel S360",    kind:"panel",    watts:1600, lmw:85,  cct:[2700,10000], beam:105, size:[1.15,0.92], color:true },
+    { id:"arri-l10c",           brand:"ARRI",      name:"L10-C",            kind:"panel",    watts:100,  lmw:85,  cct:[2700,10000], beam:110, size:[0.30,0.30], color:true },
+    { id:"arri-l3c",            brand:"ARRI",      name:"L3-C (tube LED)",  kind:"tube",     watts:200,  lmw:80,  cct:[2700,10000], beam:150, size:[0.60,0.05], color:true },
+    // — Aputure / Amaran —
+    { id:"aputure-ls-1200d-pro",brand:"Aputure",   name:"LS 1200d Pro",     kind:"fresnel",  watts:1200, lmw:95,  cct:[5600,5600], beam:65,  size:[0.25,0.25] },
+    { id:"aputure-storm-1200x", brand:"Aputure",   name:"STORM 1200x",      kind:"fresnel",  watts:1200, lmw:105, cct:[2500,10000], beam:80, size:[0.24,0.24] },
+    { id:"aputure-ls-600d",     brand:"Aputure",   name:"LS 600d",          kind:"fresnel",  watts:600,  lmw:95,  cct:[5600,5600], beam:105, size:[0.21,0.21] },
+    { id:"aputure-ls-600x",     brand:"Aputure",   name:"LS 600x",          kind:"fresnel",  watts:600,  lmw:95,  cct:[2700,6500], beam:105, size:[0.20,0.20] },
+    { id:"aputure-ls-300x",     brand:"Aputure",   name:"LS 300x",          kind:"fresnel",  watts:300,  lmw:95,  cct:[2700,6500], beam:55, size:[0.16,0.16] },
+    { id:"aputure-ls-25",       brand:"Aputure",   name:"LS 25 (poche)",    kind:"fresnel",  watts:25,   lmw:90,  cct:[5600,5600], beam:35, size:[0.08,0.08] },
+    { id:"aputure-amaran-600x", brand:"Aputure",   name:"Amaran 600x",      kind:"fresnel",  watts:600,  lmw:95,  cct:[2700,7500], beam:45, size:[0.18,0.18] },
+    { id:"aputure-amaran-300x", brand:"Aputure",   name:"Amaran 300x",      kind:"fresnel",  watts:300,  lmw:95,  cct:[2700,7500], beam:50, size:[0.15,0.15] },
+    { id:"aputure-amaran-200x", brand:"Aputure",   name:"Amaran 200x",      kind:"fresnel",  watts:200,  lmw:95,  cct:[2700,7500], beam:55, size:[0.13,0.13] },
+    { id:"aputure-amaran-100x", brand:"Aputure",   name:"Amaran 100x",      kind:"fresnel",  watts:100,  lmw:95,  cct:[2700,7500], beam:58, size:[0.11,0.11] },
+    { id:"aputure-amaran-200s", brand:"Aputure",   name:"Amaran 200s",      kind:"fresnel",  watts:200,  lmw:95,  cct:[5600,5600], beam:22, size:[0.13,0.13] },
+    { id:"aputure-amaran-60d",  brand:"Aputure",   name:"Amaran COB 60d",   kind:"fresnel",  watts:65,   lmw:110, cct:[5600,5600], beam:108, size:[0.11,0.11] },
+    { id:"aputure-amaran-60ds", brand:"Aputure",   name:"Amaran COB 60d S", kind:"fresnel",  watts:65,   lmw:111, cct:[5600,5600], beam:108, size:[0.10,0.10] },
+    { id:"aputure-amaran-60xs", brand:"Aputure",   name:"Amaran COB 60x S", kind:"fresnel",  watts:65,   lmw:100, cct:[2700,7500], beam:108, size:[0.10,0.10] },
+    { id:"aputure-amaran-p600c",brand:"Aputure",   name:"Amaran P600c",     kind:"fresnel",  watts:600,  lmw:90,  cct:[2700,7500], beam:43, size:[0.19,0.19], color:true },
+    { id:"aputure-amaran-p300x",brand:"Aputure",   name:"Amaran P300x",     kind:"fresnel",  watts:300,  lmw:90,  cct:[2700,7500], beam:50, size:[0.16,0.16], color:true },
+    { id:"aputure-amaran-p200x",brand:"Aputure",   name:"Amaran P200x",     kind:"fresnel",  watts:200,  lmw:90,  cct:[2700,7500], beam:55, size:[0.14,0.14], color:true },
+    { id:"aputure-amaran-p60x", brand:"Aputure",   name:"Amaran P60x",      kind:"panel",    watts:60,   lmw:46,  cct:[2700,7500], beam:45,  size:[0.19,0.19] },
+    { id:"aputure-amaran-p150x",brand:"Aputure",   name:"Amaran P150x",     kind:"panel",    watts:150,  lmw:46,  cct:[2700,7500], beam:45,  size:[0.24,0.24] },
+    { id:"aputure-amaran-300c", brand:"Aputure",   name:"Amaran 300c",      kind:"fresnel",  watts:300,  lmw:65,  cct:[2700,7500], beam:90,  size:[0.17,0.17], color:true },
+    { id:"aputure-nova-p600c",  brand:"Aputure",   name:"Nova P600c",       kind:"panel",    watts:600,  lmw:85,  cct:[2700,7500], beam:120, size:[0.61,0.92], color:true },
+    { id:"aputure-nova-p300c",  brand:"Aputure",   name:"Nova P300c",       kind:"panel",    watts:300,  lmw:85,  cct:[2700,7500], beam:120, size:[0.47,0.62], color:true },
+    { id:"aputure-f22c",        brand:"Aputure",   name:"F22c (tapis LED)", kind:"panel",    watts:250,  lmw:85,  cct:[2700,7500], beam:130, size:[0.61,0.61], color:true },
+    { id:"aputure-mc",          brand:"Aputure",   name:"MC (NanoPanel)",   kind:"panel",    watts:36,   lmw:80,  cct:[2700,7500], beam:120, size:[0.15,0.15], color:true },
+    /* — amaran 2026 (nuit 2026-12-20) —
+       Ray : PINS POT COB full-color (moteur OmniColor), monture Bowens,
+       réflecteur fourni 45° vendu à part (modificateur « réflecteur Ray »
+       de it12) — faisceau nu 70°. Efficacité famille 64 lm/W vérifiée
+       deux fois : Ray 360c 23 174 lm / 360 W = 64,4 ; Ray 120c 6 850 lx@1m
+       × Ω(70°) = 7 780 lm / 120 W = 64,8 (sources Thomann FR + datasheet).
+       Halo : MONOLIGHT bi-color 2700-6500 K, alim intégrée, Bowens métal,
+       faisceau 85° (datasheet Halo 300x). Flux 300x : 16 200 lx@1m nu
+       × Ω(85°) = 26 750 lm → 88 lm/W ; 100x mesuré 4 890 lx@1m → 81 lm/W
+       (les petits modèles rendent moins bien : lmw dégradé 80→88).
+       Ace 25c : petit panneau RGB 32 W (juillet 2025), specs constructeur
+       partielles — lmw/faisceau estimés sur la famille panneau (MC, RM120).
+       dims : Ray 360c 25,8×19,4×25,8 cm avec support (Thomann) ; Halo 300x
+       22,0×14,1×16,5 cm avec bracket ; les autres modèles extrapolés. */
+    { id:"amaran-ray-60c",      brand:"Aputure",   name:"Ray 60c (pinspot)",   kind:"fresnel", watts:60,  lmw:64, cct:[2300,10000], beam:70, size:[0.13,0.13], color:true },
+    { id:"amaran-ray-120c",     brand:"Aputure",   name:"Ray 120c (pinspot)",  kind:"fresnel", watts:120, lmw:64, cct:[2300,10000], beam:70, size:[0.16,0.16], color:true },
+    { id:"amaran-ray-360c",     brand:"Aputure",   name:"Ray 360c (pinspot)",  kind:"fresnel", watts:360, lmw:64, cct:[2300,10000], beam:70, size:[0.20,0.20], color:true },
+    { id:"amaran-ray-660c",     brand:"Aputure",   name:"Ray 660c (pinspot)",  kind:"fresnel", watts:660, lmw:64, cct:[2300,10000], beam:70, size:[0.24,0.24], color:true },
+    { id:"amaran-halo-60x",     brand:"Aputure",   name:"Halo 60x",            kind:"fresnel", watts:60,  lmw:80, cct:[2700,6500],  beam:85, size:[0.12,0.12] },
+    { id:"amaran-halo-100x",    brand:"Aputure",   name:"Halo 100x",           kind:"fresnel", watts:100, lmw:81, cct:[2700,6500],  beam:85, size:[0.13,0.13] },
+    { id:"amaran-halo-200x",    brand:"Aputure",   name:"Halo 200x",           kind:"fresnel", watts:200, lmw:84, cct:[2700,6500],  beam:85, size:[0.15,0.15] },
+    { id:"amaran-halo-300x",    brand:"Aputure",   name:"Halo 300x",           kind:"fresnel", watts:300, lmw:88, cct:[2700,6500],  beam:85, size:[0.17,0.17] },
+    { id:"amaran-halo-600x",    brand:"Aputure",   name:"Halo 600x",           kind:"fresnel", watts:600, lmw:88, cct:[2700,6500],  beam:85, size:[0.20,0.20] },
+    { id:"amaran-ace-25c",      brand:"Aputure",   name:"Ace 25c (panneau)",   kind:"panel",   watts:32,  lmw:78, cct:[2700,7500],  beam:115, size:[0.17,0.17], color:true },
+    /* — versions « d » (daylight 5600 K) des têtes déjà au catalogue :
+       LS 300d = même tête que LS 300x ; Amaran 200d/300d = même famille
+       que 200x/300x (COB Bowens, 2021). Faisceaux repris des cousins x. */
+    { id:"aputure-ls-300d",     brand:"Aputure",   name:"LS 300d",          kind:"fresnel",  watts:300,  lmw:95,  cct:[5600,5600], beam:55,  size:[0.16,0.16] },
+    { id:"aputure-amaran-200d", brand:"Aputure",   name:"Amaran 200d",      kind:"fresnel",  watts:200,  lmw:95,  cct:[5600,5600], beam:55,  size:[0.13,0.13] },
+    { id:"aputure-amaran-300d", brand:"Aputure",   name:"Amaran 300d",      kind:"fresnel",  watts:300,  lmw:95,  cct:[5600,5600], beam:50,  size:[0.15,0.15] },
+    // — Nanlite / Nanlux —
+    { id:"nanlite-forza-500",   brand:"Nanlite",   name:"Forza 500 II",     kind:"fresnel",  watts:500,  lmw:92,  cct:[5600,5600], beam:120, size:[0.19,0.19] },
+    { id:"nanlite-forza-720b",  brand:"Nanlite",   name:"Forza 720B",       kind:"fresnel",  watts:720,  lmw:92,  cct:[2700,7500], beam:120, size:[0.21,0.21] },
+    { id:"nanlite-forza-300",   brand:"Nanlite",   name:"Forza 300 II",     kind:"fresnel",  watts:300,  lmw:92,  cct:[5600,5600], beam:120, size:[0.16,0.16] },
+    { id:"nanlite-forza-60b",   brand:"Nanlite",   name:"Forza 60B",        kind:"fresnel",  watts:60,   lmw:92,  cct:[2700,7500], beam:120, size:[0.11,0.11] },
+    { id:"nanlite-forza-600b2", brand:"Nanlite",   name:"Forza 600B II",    kind:"fresnel",  watts:600,  lmw:92,  cct:[2700,6500], beam:120, size:[0.22,0.22] },
+    { id:"nanlite-pavoslim-120c",brand:"Nanlite",  name:"PavoSlim 120c",    kind:"panel",    watts:120,  lmw:80,  cct:[2700,7500], beam:110, size:[0.60,0.32], color:true },
+    { id:"nanlite-pavoslim-60c", brand:"Nanlite",  name:"PavoSlim 60c",     kind:"panel",    watts:60,   lmw:80,  cct:[2700,7500], beam:110, size:[0.30,0.30], color:true },
+    { id:"nanlite-pavotube-30c",brand:"Nanlite",   name:"PavoTube II 30c",  kind:"tube",     watts:30,   lmw:80,  cct:[2700,7500], beam:160, size:[0.55,0.05], color:true },
+    { id:"nanlite-pavotube-60c",brand:"Nanlite",   name:"PavoTube II 60c",  kind:"tube",     watts:60,   lmw:80,  cct:[2700,7500], beam:160, size:[0.55,0.05], color:true },
+    { id:"nanlite-fs-60b",      brand:"Nanlite",   name:"FS-60B",           kind:"fresnel",  watts:60,   lmw:90,  cct:[2700,6500], beam:40,  size:[0.11,0.11] },
+    { id:"nanlite-fc-60b",      brand:"Nanlite",   name:"FC-60B",           kind:"fresnel",  watts:78,   lmw:90,  cct:[2700,6500], beam:120, size:[0.12,0.12] },
+    { id:"nanlux-evoke-200",    brand:"Nanlux",    name:"Evoke 200",        kind:"fresnel",  watts:200,  lmw:95,  cct:[5600,5600], beam:35, size:[0.14,0.14] },
+    { id:"nanlux-evoke-500",    brand:"Nanlux",    name:"Evoke 500",        kind:"fresnel",  watts:500,  lmw:95,  cct:[2700,7500], beam:30, size:[0.18,0.18] },
+    { id:"nanlux-evoke-900c",   brand:"Nanlux",    name:"Evoke 900C",       kind:"fresnel",  watts:900,  lmw:95,  cct:[2700,7500], beam:100, size:[0.22,0.22], color:true },
+    { id:"nanlux-evoke-1200",   brand:"Nanlux",    name:"Evoke 1200",       kind:"fresnel",  watts:1200, lmw:95,  cct:[2700,7500], beam:120, size:[0.24,0.24] },
+    { id:"nanlux-evoke-2400b",  brand:"Nanlux",    name:"Evoke 2400B",      kind:"fresnel",  watts:2400, lmw:90,  cct:[2700,6500], beam:45,  size:[0.28,0.28] },
+    // — Astera —
+    { id:"astera-titan",        brand:"Astera",    name:"Titan Tube",       kind:"tube",     watts:20,   lmw:80,  cct:[2700,7500], beam:120, size:[0.50,0.05], color:true },
+    { id:"astera-titan-2",      brand:"Astera",    name:"Titan Tube 2",     kind:"tube",     watts:40,   lmw:80,  cct:[2700,7500], beam:120, size:[0.50,0.05], color:true },
+    { id:"astera-helix-40",     brand:"Astera",    name:"Helix 40",         kind:"panel",    watts:40,   lmw:80,  cct:[2700,7500], beam:115, size:[0.22,0.22], color:true },
+    // — Godox —
+    { id:"godox-vl300",         brand:"Godox",     name:"VL300",            kind:"fresnel",  watts:300,  lmw:90,  cct:[5600,5600], beam:40, size:[0.17,0.17] },
+    { id:"godox-vl150",         brand:"Godox",     name:"VL150",            kind:"fresnel",  watts:150,  lmw:90,  cct:[5600,5600], beam:45, size:[0.15,0.15] },
+    { id:"godox-sk400ii",       brand:"Godox",     name:"SK400 II (strip)", kind:"fresnel",  watts:400,  lmw:85,  cct:[5600,5600], beam:35, size:[0.16,0.60] },
+    { id:"godox-kp300b",        brand:"Godox",     name:"KP300B",           kind:"fresnel",  watts:300,  lmw:85,  cct:[2700,6500], beam:40,  size:[0.17,0.17] },
+    // — Petites LED portables (façon SmallRig RM120) —
+    { id:"smallrig-rm120",      brand:"SmallRig",  name:"RM120 (tube RGB)", kind:"tube",     watts:15,   lmw:80,  cct:[2500,8500], beam:165, size:[0.13,0.04], color:true },
+    { id:"godox-ml60b",         brand:"Godox",     name:"ML60B II",         kind:"fresnel",  watts:60,   lmw:90,  cct:[2700,6500], beam:45,  size:[0.10,0.10] },
+    { id:"aputure-amaran-100d", brand:"Aputure",   name:"Amaran 100d",      kind:"fresnel",  watts:100,  lmw:95,  cct:[5600,5600], beam:44,  size:[0.11,0.11] },
+    { id:"nanlite-litostar-5",  brand:"Nanlite",   name:"LitoStar 5",       kind:"panel",    watts:5,    lmw:75,  cct:[2700,7500], beam:150, size:[0.06,0.06], color:true },
+    // — Dedolight / tungstène —
+    /* it11 : zoom = optic à tube zoomable — seul cas où le faisceau se
+       règle sur le luminaire lui-même (DLH4 : super-spot 4,5° → flood 48°,
+       source revendeur Dedolight). Sans zoom : faisceau figé par le modèle
+       ou le modificateur équipé (bol, snoot, grille…). */
+    { id:"dedolight-dlh4",      brand:"Dedolight", name:"DLH4-D60",         kind:"tungsten", watts:200,  lmw:17,  cct:[3200,3200], beam:36,  zoom:[4.5,48], size:[0.11,0.11] },
+    { id:"dedolight-dlh2",      brand:"Dedolight", name:"DLH2 Jr",          kind:"tungsten", watts:150,  lmw:17,  cct:[3200,3200], beam:14,  size:[0.10,0.10] },
+    { id:"dedolight-dedocenter",brand:"Dedolight", name:"Dedocenter 200",   kind:"fresnel",  watts:200,  lmw:20,  cct:[3200,3200], beam:20, size:[0.13,0.13] },
+    { id:"fresnel-650",         brand:"Tungstène", name:"Fresnel 650 Jr",   kind:"tungsten", watts:650,  lmw:17,  cct:[3200,3200], beam:27, size:[0.19,0.19] },
+    { id:"fresnel-1k",          brand:"Tungstène", name:"Fresnel 1K",       kind:"tungsten", watts:1000, lmw:17,  cct:[3200,3200], beam:25, size:[0.22,0.22] },
+    { id:"fresnel-2k",          brand:"Tungstène", name:"Fresnel 2K",       kind:"tungsten", watts:2000, lmw:17,  cct:[3200,3200], beam:19, size:[0.26,0.26] },
+    { id:"fresnel-5k",          brand:"Tungstène", name:"Fresnel 5K",       kind:"tungsten", watts:5000, lmw:17,  cct:[3200,3200], beam:12, size:[0.34,0.34] },
+    { id:"openface-650",        brand:"Tungstène", name:"Open Face 650",    kind:"tungsten", watts:650,  lmw:17,  cct:[3200,3200], beam:33, size:[0.16,0.16] },
+    { id:"openface-1k",         brand:"Tungstène", name:"Open Face 1K",     kind:"tungsten", watts:1000, lmw:17,  cct:[3200,3200], beam:30, size:[0.19,0.19] },
+    { id:"openface-2k",         brand:"Tungstène", name:"Open Face 2K",     kind:"tungsten", watts:2000, lmw:17,  cct:[3200,3200], beam:20, size:[0.24,0.24] },
+    { id:"mole-mini-250",       brand:"Mole",      name:"Mini 250 Jr",      kind:"fresnel",  watts:250,  lmw:17,  cct:[3200,3200], beam:30, size:[0.13,0.13] },
+    { id:"mole-baby",           brand:"Mole",      name:"Baby 10 Junior",   kind:"fresnel",  watts:1000, lmw:17,  cct:[3200,3200], beam:28, size:[0.20,0.20] },
+    { id:"mole-nova",           brand:"Mole",      name:"Nova P45",         kind:"panel",    watts:750,  lmw:20,  cct:[3200,3200], beam:45, size:[0.32,0.32] },
+    // — Flash —
+    { id:"profoto-b10x",        brand:"Profoto",   name:"B10X",             kind:"flash",    watts:500,  lmw:70,  cct:[5500,5500], beam:45, size:[0.16,0.16] },
+    { id:"profoto-b1x",         brand:"Profoto",   name:"B1X",              kind:"flash",    watts:500,  lmw:70,  cct:[5500,5500], beam:45, size:[0.17,0.17] },
+    { id:"profoto-d2",          brand:"Profoto",   name:"D2 (éclair)",      kind:"flash",    watts:2000, lmw:70,  cct:[5500,5500], beam:28, size:[0.24,0.24] },
+    // — Extérieur —
+    /* §5.2 (2026-12-20) : soleil parallèle — azimut + hauteur au lieu de
+       rot/tilt, SANS loi inverse du carré (E constante), ombres en
+       projection parallèle. 100 % ≈ 123 % de référence : on règle 15-30 %. */
+    { id:"soleil",              brand:"Extérieur", name:"Soleil (parallèle)",kind:"sun",     watts:250,  lmw:100, cct:[5500,5500], beam:180, size:[0.53,0.53], sun:true },
+  ];
+
+  /* Libellés de famille (palette + inspecteur) */
+  const KIND_FR = { fresnel:"Fresnel / point", panel:"Panneau LED", tube:"Tube LED", flash:"Flash", tungsten:"Tungstène", sun:"Soleil (extérieur)" };
+
+  /* ─────────── Modificateurs ───────────
+     spread : faisceau (°) — 0 = celui du modèle
+     gain   : RÉTENTION DE FLUX seule (l'optique ne crée que des
+              pertes) — la concentration angulaire est portée par
+              Ω = 2π(1−cos(spread/2)) dans Lighting.intensityAt :
+              E = Φ·gain·cone/(Ω·d²). Avant it8, « gain » faisait
+              aussi office de facteur de punch et surestimait les
+              diffuseurs (lanterne 0,60 « punché » alors que le
+              dôme 330° n'a rien concentré).
+     size   : taille apparente (m)                            */
+  const MODIFIERS = [
+    { id:"bare",     name:"Nu",                    spread:0,   gain:1.00, size:0.15, kinds:["fresnel","panel","tube","flash","tungsten","sun"] },
+    { id:"barndoor", name:"Battons (barndoor)",    spread:0,   gain:0.92, size:0.30, kinds:["fresnel","panel","flash","tungsten"], narrow:0.75 },
+    { id:"refl60",   name:"Réflecteur 60°",        spread:60,  gain:0.95, size:0.22, kinds:["fresnel","flash","tungsten"] },
+    { id:"snoot",    name:"Snoot / entonnoir",     spread:12,  gain:0.35, size:0.12, kinds:["fresnel","flash","tungsten"] },
+    { id:"grid10",   name:"Grille 10°",            spread:10,  gain:0.50, size:0.24, kinds:["fresnel","panel","flash"] },
+    { id:"grid20",   name:"Grille 20°",            spread:20,  gain:0.60, size:0.25, kinds:["fresnel","panel","flash"] },
+    { id:"grid30",   name:"Grille 30°",            spread:30,  gain:0.70, size:0.26, kinds:["fresnel","panel","flash"] },
+    { id:"grid40",   name:"Grille 40°",            spread:40,  gain:0.80, size:0.27, kinds:["fresnel","panel","flash"] },
+    { id:"box60",    name:"Softbox 60×60",         spread:85,  gain:0.85, size:0.55, kinds:["fresnel","flash","tungsten"] },
+    { id:"box90",    name:"Softbox 90×90",         spread:105, gain:0.80, size:0.80, kinds:["fresnel","flash","tungsten"] },
+    { id:"box120",   name:"Softbox 120×120",       spread:115, gain:0.78, size:1.10, kinds:["fresnel","flash","tungsten"] },
+    { id:"box150",   name:"Softbox 150×150",       spread:120, gain:0.75, size:1.35, kinds:["fresnel","flash","tungsten"] },
+    { id:"strip",    name:"Strip 30×120",          spread:70,  gain:0.85, size:0.90, kinds:["fresnel","flash","tungsten"] },
+    { id:"nsight",   name:"NSight 30×120 (strip)", spread:65,  gain:0.85, size:0.90, kinds:["fresnel","flash","tungsten"] },
+    { id:"beauty",   name:"Beauty dish",           spread:50,  gain:0.75, size:0.45, kinds:["fresnel","flash","tungsten"] },
+    { id:"dome45",   name:"Dôme 45°",              spread:45,  gain:0.95, size:0.25, kinds:["fresnel","flash","tungsten"] },
+    { id:"dome90",   name:"Dôme 90°",              spread:90,  gain:0.95, size:0.30, kinds:["fresnel","flash","tungsten"] },
+    { id:"dome120",  name:"Dôme 120°",             spread:120, gain:0.95, size:0.32, kinds:["fresnel","flash","tungsten"] },
+    { id:"dome",     name:"Dôme 330°",             spread:330, gain:0.90, size:0.32, kinds:["fresnel","panel","flash"] },
+    { id:"dome-se",  name:"Light Dome SE 165°",    spread:165, gain:0.90, size:0.34, kinds:["fresnel","panel"] },
+    /* Famille amaran/Aputure Bowens (it11→it12) : Octa Dome 30/60/90/120 —
+       octogonaux one-snap, tissu de diffusion 1,5 stop + panneau interne
+       + grille (fiches constructeur help.amarancreators.com, décembre
+       2026). Le capot dôme élargit le faisceau (~150°), la double
+       diffusion emporte ~1,8 IL : gain 0,45. Profondeurs constructeur :
+       30 (Ø 30 — pied), 60 (60×60×39), 90 (90×90×44,5), 120 (120×120×51). */
+    { id:"octa-dome-30", name:"Octa Dome 30",      spread:150, gain:0.45, size:0.30, kinds:["fresnel","flash","tungsten"] },
+    { id:"octa-dome-60", name:"Octa Dome 60",      spread:150, gain:0.45, size:0.60, kinds:["fresnel","flash","tungsten"] },
+    { id:"octa-dome-90", name:"Octa Dome 90",      spread:150, gain:0.45, size:0.90, kinds:["fresnel","flash","tungsten"] },
+    { id:"octa-dome-120",name:"Octa Dome 120",     spread:150, gain:0.45, size:1.20, kinds:["fresnel","flash","tungsten"] },
+    /* Light Dome 60/90 : paraboliques 16 côtés Bowens (60,5×60,5×40 et
+       92,5×92,5×59) — diffusion 1,5 stop + baffle + grille ; paroi
+       parabolique plus profonde que l'octa : faisceau plus directionnel
+       (~125-130°), même perte de double diffusion. */
+    { id:"light-dome-60", name:"Light Dome 60",    spread:125, gain:0.45, size:0.60, kinds:["fresnel","flash","tungsten"] },
+    { id:"light-dome-90", name:"Light Dome 90",    spread:130, gain:0.45, size:0.92, kinds:["fresnel","flash","tungsten"] },
+    /* Light Box 45×45 / 60×90 / 30×120 : rectangulaires one-snap Bowens
+       (profondeurs 34,5 / 43 / 41 cm) — toile de diffusion avant + grille
+       (grille optionnelle, non portée ici) : perte ~0,2 IL, faisceau type
+       softbox / strip selon le format. */
+    { id:"light-box-45",  name:"Light Box 45×45",  spread:85,  gain:0.85, size:0.45, kinds:["fresnel","flash","tungsten"] },
+    { id:"light-box-6090",name:"Light Box 60×90",  spread:90,  gain:0.85, size:0.75, kinds:["fresnel","flash","tungsten"] },
+    { id:"light-box-30120",name:"Light Box 30×120",spread:70,  gain:0.85, size:0.90, kinds:["fresnel","flash","tungsten"] },
+    /* Lantern 65/90 : sphères réfléchissantes Velcro Bowens — diffusion
+       quasi totale (~340°), perte minime ~0,07 IL. */
+    { id:"lantern-65", name:"Lanterne 65",         spread:340, gain:0.95, size:0.65, kinds:["fresnel","flash","tungsten"] },
+    { id:"lantern-90", name:"Lanterne 90",         spread:340, gain:0.95, size:0.90, kinds:["fresnel","flash","tungsten"] },
+    /* Light Dome Mini SE : octabox compacte Bowens (diffusion Ø 44,5) pour
+       amaran 150c/300c — double membrane comme l'octa, faisceau ~150°. */
+    { id:"light-dome-mini-se", name:"Light Dome Mini SE", spread:150, gain:0.45, size:0.45, kinds:["fresnel","flash","tungsten"] },
+    /* Optiques Bowens (it12) — pour têtes pointues (catalogue : LS/Forza/
+       amaran COB ; les lumières amaran 2026 Ray/Halo ne sont pas encore
+       listées) :
+       · Spotlight SE : bracket Bowens ≤ 300 W, lentilles 19° OU 36° (une
+         seule par kit), shutters 4 feuillets internes, porte-gobos M ;
+       · Fresnel / Mini Fresnel : lentille verre (Ø 24,5 / 12 cm) zoomable
+         15–45° / 15–30° (mod.zoom), battons 4 feuillets, boost constructeur
+         ×7-9 (concentration portée par Ω) ;
+       · Réflecteur / Mini Réflecteur : paraboles facettées 45° / 25°.
+       Perte verre ~5 % : gain 0,95 (spotlight SE 0,85 : shutters + porte-gobos). */
+    { id:"spotlight-se-19", name:"Spotlight SE 19°", spread:19, gain:0.85, size:0.20, kinds:["fresnel","flash","tungsten"] },
+    { id:"spotlight-se-36", name:"Spotlight SE 36°", spread:36, gain:0.85, size:0.20, kinds:["fresnel","flash","tungsten"] },
+    { id:"fresnel-ray", name:"Fresnel 15–45°", spread:30, gain:0.95, size:0.245, zoom:[15,45], kinds:["fresnel","flash","tungsten"] },
+    { id:"mini-fresnel-ray", name:"Mini Fresnel 15–30°", spread:22, gain:0.95, size:0.12, zoom:[15,30], kinds:["fresnel","flash","tungsten"] },
+    { id:"reflector-ray", name:"Réflecteur 45°", spread:45, gain:0.95, size:0.24, kinds:["fresnel","flash","tungsten"] },
+    { id:"mini-reflector-ray", name:"Mini Réflecteur 25°", spread:25, gain:0.95, size:0.145, kinds:["fresnel","flash","tungsten"] },
+    { id:"lantern",  name:"Lanterne 360°",         spread:340, gain:0.95, size:0.45, kinds:["fresnel","panel","flash"] },
+    { id:"umbrella", name:"Parapluie argenté",     spread:115, gain:0.85, size:1.00, kinds:["fresnel","flash","tungsten"] },
+    { id:"umbrella-w",name:"Parapluie blanc",      spread:115, gain:0.75, size:1.00, kinds:["fresnel","flash","tungsten"] },
+    { id:"silk",     name:"Soie / voile",          spread:0,   gain:0.55, size:1.20, kinds:["fresnel","panel","tube","flash","tungsten"], diffusion:true },
+  ];
+
+  /* ─────────── Gélatines ─────────── */
+  const GELS = [
+    { id:"none", name:"Sans filtre",   rgb:[1,1,1],        trans:1.00 },
+    { id:"cto2", name:"CTO ½",         rgb:[1,.890,.796],  trans:0.90 },
+    { id:"cto",  name:"CTO plein",     rgb:[1,.767,.546],  trans:0.80 },
+    { id:"ctb2", name:"CTB ½",         rgb:[.687,.797,1],  trans:0.89 },
+    { id:"ctb",  name:"CTB plein",     rgb:[.546,.712,1],  trans:0.77 },
+    { id:"mint", name:"Menthe",        rgb:[.72,1,.86],    trans:0.80 },
+    { id:"plusx",name:"Plus-X",        rgb:[.82,.95,.86],  trans:0.87 },
+    { id:"green",name:"Vert plein",    rgb:[.42,1,.55],    trans:0.55 },
+    { id:"red",  name:"Rouge plein",   rgb:[1,.16,.12],    trans:0.30 },
+    { id:"blue", name:"Bleu plein",    rgb:[.22,.38,1],    trans:0.28 },
+    { id:"dred", name:"Deep Red",      rgb:[.72,.06,.10],  trans:0.16 },
+    { id:"216",  name:"Soie 216 (diffusion)", rgb:[1,1,1], trans:0.62 },
+  ];
+
+  /* ─────────── Caméras ───────────
+     sensor : [largeur, hauteur] mm (capteur réel)
+     lensMount : monture optique (LPL, PL, EF, E, RF, L, MFT, DL, Z, X)
+     crop : facteur de recadrage vs plein format 36×24 mm       */
+  /* Caméras — watts = conso corps typique (2026-12-20, item 12 : batteries V-lock caméra) */
+  const CAMERAS = [
+    { id:"alexa-35",      brand:"ARRI",       name:"Alexa 35",          sub:"S35 · ALEV 3 · 4,6 K Open Gate", sensor:[28.25,24.27], lens:45, lensName:"45 mm f/1.8",  watts:55, height:1.35, lensMount:"LPL", mounts:["tripode","slider","dolly","steadicam"] },
+    { id:"alexa-mini-lf", brand:"ARRI",       name:"Alexa Mini LF",     sub:"Large Format · 4,5 K",           sensor:[36.70,25.54], lens:40, lensName:"40 mm f/2",    watts:45, height:1.30, lensMount:"LPL", mounts:["tripode","slider","dolly","steadicam"] },
+    { id:"alexa-mini",    brand:"ARRI",       name:"Alexa Mini",        sub:"S35 · AW3 · 2,8 K",              sensor:[28.25,18.92], lens:35, lensName:"35 mm f/1.4",  watts:30, height:1.30, lensMount:"PL",  mounts:["tripode","slider","dolly","steadicam"] },
+    { id:"arri-amira",    brand:"ARRI",       name:"Amira",             sub:"S35 · X-OCN · plateau",          sensor:[28.25,18.92], lens:35, lensName:"35 mm f/1.4",  watts:40, height:1.35, lensMount:"LPL", mounts:["tripode","slider","dolly","epaule"] },
+    { id:"sony-fx6",      brand:"Sony",       name:"FX6",               sub:"Plein format · 4 K",             sensor:[35.90,24.00], lens:35, lensName:"35 mm f/1.4",  watts:13, height:1.40, lensMount:"E",   mounts:["tripode","slider","gimbal","epaule"] },
+    { id:"sony-fx3",      brand:"Sony",       name:"FX3",               sub:"Plein format · cinéma compact",  sensor:[35.90,24.00], lens:24, lensName:"24 mm f/1.4",  watts:10, height:1.40, lensMount:"E",   mounts:["tripode","gimbal","epaule","main"] },
+    { id:"sony-a1",       brand:"Sony",       name:"α1",                sub:"Plein format · 33 Mpx empilée",  sensor:[35.90,23.90], lens:35, lensName:"35 mm f/1.4",  watts:8, height:1.50, lensMount:"E",   mounts:["tripode","gimbal","epaule","main"] },
+    { id:"sony-a7s3",     brand:"Sony",       name:"α7S III",           sub:"Plein format · vidéo",           sensor:[35.60,23.70], lens:24, lensName:"24 mm f/1.4",  watts:8, height:1.50, lensMount:"E",   mounts:["tripode","gimbal","main"] },
+    /* — lot nuit 2026-12-20 : capteurs réels (mm), montures connues.
+       APS-C Sony/Canon/Fuji = 23,5×15,6 ou 22,3×14,9 selon constructeur ;
+       plein format ≈ 35,9×23,9 (Sony/Canon/Nikon) ou 35,6×23,8 (Panasonic) ;
+       MFT 17,3×13,0. Amira = même aire ALEV III que l'Alexa Mini. */
+    { id:"sony-fx30",     brand:"Sony",       name:"FX30",              sub:"S35 · cinéma compact",           sensor:[23.50,15.60], lens:24, lensName:"24 mm f/1.4",  watts:9, height:1.35, lensMount:"E",   mounts:["tripode","gimbal","epaule","main"] },
+    { id:"sony-a7iv",     brand:"Sony",       name:"α7 IV",             sub:"Plein format · hybride",         sensor:[35.70,23.80], lens:35, lensName:"35 mm f/1.8",  watts:8, height:1.50, lensMount:"E",   mounts:["tripode","gimbal","main"] },
+    { id:"sony-a6700",    brand:"Sony",       name:"α6700",             sub:"APS-C · hybride",                sensor:[23.50,15.60], lens:24, lensName:"24 mm f/1.4",  watts:7, height:1.45, lensMount:"E",   mounts:["tripode","gimbal","main"] },
+    { id:"sony-zve1",     brand:"Sony",       name:"ZV-E1",             sub:"Plein format · vlog cinéma",     sensor:[35.70,23.80], lens:24, lensName:"24 mm f/1.4",  watts:7, height:1.45, lensMount:"E",   mounts:["gimbal","epaule","main"] },
+    { id:"sony-fx9",      brand:"Sony",       name:"FX9",               sub:"Plein format · 6 K cinéma",      sensor:[35.90,24.00], lens:35, lensName:"35 mm f/1.4",  watts:24, height:1.40, lensMount:"E",   mounts:["tripode","slider","epaule"] },
+    { id:"canon-r5c",     brand:"Canon",      name:"EOS R5 C",          sub:"Plein format · 8 K RAW",         sensor:[36.00,24.00], lens:35, lensName:"35 mm f/1.8",  watts:12, height:1.50, lensMount:"RF",  mounts:["tripode","gimbal","epaule","main"] },
+    { id:"canon-r6m2",    brand:"Canon",      name:"EOS R6 Mark II",    sub:"Plein format · hybride",         sensor:[36.00,24.00], lens:35, lensName:"35 mm f/1.8",  watts:10, height:1.50, lensMount:"RF",  mounts:["tripode","gimbal","main"] },
+    { id:"canon-r8",      brand:"Canon",      name:"EOS R8",            sub:"Plein format · compact",         sensor:[36.00,24.00], lens:35, lensName:"35 mm f/1.8",  watts:9, height:1.45, lensMount:"RF",  mounts:["tripode","gimbal","main"] },
+    { id:"canon-r",       brand:"Canon",      name:"EOS R",             sub:"Plein format · hybride",         sensor:[36.00,24.00], lens:35, lensName:"35 mm f/1.8",  watts:9, height:1.50, lensMount:"RF",  mounts:["tripode","gimbal","main"] },
+    { id:"canon-r7",      brand:"Canon",      name:"EOS R7",            sub:"APS-C · hybride",                sensor:[22.30,14.90], lens:24, lensName:"24 mm f/1.4",  watts:9, height:1.45, lensMount:"RF",  mounts:["tripode","gimbal","main"] },
+    { id:"canon-c70",     brand:"Canon",      name:"C70",               sub:"S35 · cinéma compact",           sensor:[26.90,15.10], lens:35, lensName:"35 mm f/1.4",  watts:14, height:1.35, lensMount:"EF",  mounts:["tripode","slider","dolly"] },
+    { id:"canon-c300m3",  brand:"Canon",      name:"C300 Mark III",     sub:"S35 · cinéma",                   sensor:[26.10,14.60], lens:50, lensName:"50 mm f/1.4",  watts:20, height:1.35, lensMount:"PL",  mounts:["tripode","slider","dolly","epaule"] },
+    { id:"red-vraptor",   brand:"RED",        name:"V-RAPTOR 8K VV",    sub:"Grand format · 8 K",             sensor:[40.96,21.60], lens:50, lensName:"50 mm f/1.4",  watts:75, height:1.35, lensMount:"PL",  mounts:["tripode","slider","dolly","steadicam"] },
+    { id:"red-komodo",    brand:"RED",        name:"Komodo 6K",         sub:"S35 · cinéma compact",           sensor:[27.03,14.24], lens:32, lensName:"32 mm f/1.4",  watts:28, height:1.40, lensMount:"EF",  mounts:["tripode","slider","steadicam"] },
+    { id:"bmm-pocket-6k", brand:"Blackmagic", name:"Pocket 6K Pro",     sub:"S35 · compact",                  sensor:[23.10,12.99], lens:24, lensName:"24 mm f/1.4",  watts:12, height:1.45, lensMount:"EF",  mounts:["tripode","gimbal","steadicam"] },
+    { id:"bmm-ursa-46k",  brand:"Blackmagic", name:"URSA Mini Pro 4,6 K",sub:"S35 · ENG",                    sensor:[21.12,11.88], lens:24, lensName:"24 mm f/1.4",  watts:25, height:1.40, lensMount:"EF",  mounts:["tripode","epaule","main"] },
+    { id:"pana-s5ii",     brand:"Panasonic",  name:"S5II",              sub:"Plein format · hybride",         sensor:[35.60,23.80], lens:35, lensName:"35 mm f/1.8",  watts:10, height:1.50, lensMount:"L",   mounts:["tripode","gimbal","main"] },
+    { id:"pana-s5iix",    brand:"Panasonic",  name:"S5IIX",             sub:"Plein format · RAW externe",     sensor:[35.60,23.80], lens:35, lensName:"35 mm f/1.8",  watts:11, height:1.50, lensMount:"L",   mounts:["tripode","gimbal","main"] },
+    { id:"pana-gh6",      brand:"Panasonic",  name:"GH6",               sub:"Micro 4/3",                      sensor:[17.30,13.00], lens:24, lensName:"24 mm f/1.4",  watts:10, height:1.45, lensMount:"MFT", mounts:["tripode","gimbal","main"] },
+    { id:"pana-gh7",      brand:"Panasonic",  name:"GH7",               sub:"Micro 4/3 · cinéma",             sensor:[17.30,13.00], lens:24, lensName:"24 mm f/1.4",  watts:11, height:1.45, lensMount:"MFT", mounts:["tripode","gimbal","main"] },
+    { id:"dji-ronin4d",   brand:"DJI",        name:"Ronin 4D",          sub:"Micro 4/3 · caméra gimbal",      sensor:[17.30,13.00], lens:24, lensName:"24 mm f/1.4",  watts:40, height:1.55, lensMount:"DL",  mounts:["gimbal","main","epaule"] },
+    { id:"nikon-z8",      brand:"Nikon",      name:"Z8",                sub:"Plein format · hybride",         sensor:[35.90,23.90], lens:35, lensName:"35 mm f/1.8",  watts:8, height:1.50, lensMount:"Z",   mounts:["tripode","gimbal","main"] },
+    { id:"fuji-xh2s",     brand:"Fujifilm",   name:"X-H2S",             sub:"APS-C · cinéma hybride",         sensor:[23.50,15.60], lens:24, lensName:"24 mm f/1.4",  watts:9, height:1.45, lensMount:"X",   mounts:["tripode","gimbal","main"] },
+    { id:"cam-ptz",       brand:"Générique",  name:"Caméra plateau PTZ",sub:"Régie · zoom 20×",               sensor:[13.20,8.80],  lens:4.5, lensName:"4,5 mm (zoom)",watts:30, height:1.20, lensMount:"—",   mounts:["tripode","platine"] },
+    { id:"cam-vlog",      brand:"Générique",  name:"Caméra compacte",   sub:"1 pouce · pièce",                sensor:[13.20,8.80],  lens:8.8, lensName:"8,8 mm (éq. 24 mm)",watts:6, height:1.50, lensMount:"—", mounts:["gimbal","epaule","main"] },
+  ];
+
+  /* ─────────── Objectifs ───────────
+     brand + mount pour le tri ; mm = focale effective ;
+     zoom : mmMin/mmMax, mm = valeur médiane par défaut          */
+  const LENSES = [
+    /* — ARRI — */
+    { id:"sig25",  brand:"ARRI", name:"Signature Prime 25",  mm:25,  f:1.5, mount:"LPL" },
+    { id:"sig32",  brand:"ARRI", name:"Signature Prime 32",  mm:32,  f:1.5, mount:"LPL" },
+    { id:"sig40",  brand:"ARRI", name:"Signature Prime 40",  mm:40,  f:1.5, mount:"LPL" },
+    { id:"sig50",  brand:"ARRI", name:"Signature Prime 50",  mm:50,  f:1.5, mount:"LPL" },
+    { id:"sig65",  brand:"ARRI", name:"Signature Prime 65",  mm:65,  f:1.5, mount:"LPL" },
+    { id:"sig85",  brand:"ARRI", name:"Signature Prime 85",  mm:85,  f:1.5, mount:"LPL" },
+    { id:"arlfa",  brand:"ARRI", name:"ALFA 21 (S35)",       mm:21,  f:2.0, mount:"EF" },
+    /* — ARRI Master Prime (LPL, T1.3) — nuit 2026-12-20 — */
+    { id:"mp28",   brand:"ARRI", name:"Master Prime 28",     mm:28,  f:1.3, mount:"LPL" },
+    { id:"mp32",   brand:"ARRI", name:"Master Prime 32",     mm:32,  f:1.3, mount:"LPL" },
+    { id:"mp40",   brand:"ARRI", name:"Master Prime 40",     mm:40,  f:1.3, mount:"LPL" },
+    { id:"mp50",   brand:"ARRI", name:"Master Prime 50",     mm:50,  f:1.3, mount:"LPL" },
+    { id:"mp65",   brand:"ARRI", name:"Master Prime 65",     mm:65,  f:1.3, mount:"LPL" },
+    { id:"mp75",   brand:"ARRI", name:"Master Prime 75",     mm:75,  f:1.3, mount:"LPL" },
+    { id:"mp100",  brand:"ARRI", name:"Master Prime 100",    mm:100, f:1.3, mount:"LPL" },
+    { id:"mp130",  brand:"ARRI", name:"Master Prime 130",    mm:130, f:1.3, mount:"LPL" },
+    /* — Cooke — */
+    { id:"s4-25",  brand:"Cooke", name:"S4/i 25",            mm:25,  f:2.0, mount:"PL" },
+    { id:"s4-32",  brand:"Cooke", name:"S4/i 32",            mm:32,  f:2.0, mount:"PL" },
+    { id:"s4-40",  brand:"Cooke", name:"S4/i 40",            mm:40,  f:2.0, mount:"PL" },
+    { id:"s4-50",  brand:"Cooke", name:"S4/i 50",            mm:50,  f:2.0, mount:"PL" },
+    { id:"s4-65",  brand:"Cooke", name:"S4/i 65",            mm:65,  f:2.0, mount:"PL" },
+    { id:"s4-100", brand:"Cooke", name:"S4/i 100",           mm:100, f:2.0, mount:"PL" },
+    { id:"panchro",brand:"Cooke", name:"Panchro/i Classic 40",mm:40, f:1.8, mount:"PL" },
+    /* — Panchro/i Classic : gamme 27-180 (nuit 2026-12-20) — */
+    { id:"pch27",  brand:"Cooke", name:"Panchro/i Classic 27",mm:27, f:1.8, mount:"PL" },
+    { id:"pch32",  brand:"Cooke", name:"Panchro/i Classic 32",mm:32, f:1.8, mount:"PL" },
+    { id:"pch50",  brand:"Cooke", name:"Panchro/i Classic 50",mm:50, f:1.8, mount:"PL" },
+    { id:"pch75",  brand:"Cooke", name:"Panchro/i Classic 75",mm:75, f:1.8, mount:"PL" },
+    { id:"pch100", brand:"Cooke", name:"Panchro/i Classic 100",mm:100,f:1.8, mount:"PL" },
+    /* — Zeiss — */
+    { id:"sup21",  brand:"Zeiss", name:"Supreme Prime 21",   mm:21,  f:1.5, mount:"LPL" },
+    { id:"sup29",  brand:"Zeiss", name:"Supreme Prime 29",   mm:29,  f:1.5, mount:"LPL" },
+    { id:"sup35",  brand:"Zeiss", name:"Supreme Prime 35",   mm:35,  f:1.5, mount:"LPL" },
+    { id:"sup50",  brand:"Zeiss", name:"Supreme Prime 50",   mm:50,  f:1.5, mount:"LPL" },
+    { id:"sup85",  brand:"Zeiss", name:"Supreme Prime 85",   mm:85,  f:1.5, mount:"LPL" },
+    { id:"sup125", brand:"Zeiss", name:"Supreme Prime 125",  mm:125, f:1.5, mount:"LPL" },
+    { id:"ss25",   brand:"Zeiss", name:"Super Speed 25 (MK III)", mm:25, f:1.3, mount:"PL" },
+    { id:"ss50",   brand:"Zeiss", name:"Super Speed 50 (MK III)", mm:50, f:1.3, mount:"PL" },
+    { id:"loxia25",brand:"Zeiss", name:"Loxia 25",           mm:25,  f:1.4, mount:"E" },
+    { id:"loxia50",brand:"Zeiss", name:"Loxia 50",           mm:50,  f:1.4, mount:"E" },
+    { id:"loxia85",brand:"Zeiss", name:"Loxia 85",           mm:85,  f:1.4, mount:"E" },
+    { id:"batis25",brand:"Zeiss", name:"Batis 25",           mm:25,  f:2.0, mount:"E" },
+    { id:"batis40",brand:"Zeiss", name:"Batis 40 CF",        mm:40,  f:2.0, mount:"E" },
+    { id:"batis85",brand:"Zeiss", name:"Batis 85",           mm:85,  f:1.8, mount:"E" },
+    { id:"batis135",brand:"Zeiss",name:"Batis 135",          mm:135, f:2.8, mount:"E" },
+    /* — Sigma — */
+    { id:"sc18",   brand:"Sigma", name:"Cine 18",            mm:18,  f:1.5, mount:"EF" },
+    { id:"sc24",   brand:"Sigma", name:"Cine 24",            mm:24,  f:1.5, mount:"EF" },
+    { id:"sc35",   brand:"Sigma", name:"Cine 35",            mm:35,  f:1.5, mount:"EF" },
+    { id:"sc50",   brand:"Sigma", name:"Cine 50",            mm:50,  f:1.5, mount:"EF" },
+    { id:"sc85",   brand:"Sigma", name:"Cine 85",            mm:85,  f:1.5, mount:"EF" },
+    { id:"sa1835", brand:"Sigma", name:"Art 18-35 (éq. 27-52)", mm:24, mmMin:18, mmMax:35, f:1.8, mount:"EF" },
+    { id:"sa50100",brand:"Sigma", name:"Art 50-100",         mm:75,  mmMin:50, mmMax:100, f:1.8, mount:"EF" },
+    { id:"sa1530", brand:"Sigma", name:"Art 15-30",          mm:22,  mmMin:15, mmMax:30, f:1.8, mount:"EF" },
+    { id:"sa56",   brand:"Sigma", name:"Art 56 (éq. 85)",    mm:56,  f:1.4, mount:"EF" },
+    // — Sigma (suite) —
+    { id:"sc14",   brand:"Sigma", name:"Cine 14",            mm:14,  f:1.5, mount:"EF" },
+    { id:"sc20",   brand:"Sigma", name:"Cine 20",            mm:20,  f:1.5, mount:"EF" },
+    { id:"sc28",   brand:"Sigma", name:"Cine 28",            mm:28,  f:1.5, mount:"EF" },
+    { id:"sc40",   brand:"Sigma", name:"Cine 40",            mm:40,  f:1.5, mount:"EF" },
+    { id:"sc65",   brand:"Sigma", name:"Cine 65",            mm:65,  f:1.5, mount:"EF" },
+    { id:"sc105",  brand:"Sigma", name:"Cine 105",           mm:105, f:1.5, mount:"EF" },
+    { id:"df25",   brand:"Sigma", name:"Cine Double Focus 25", mm:25,  f:1.9, mount:"EF" },
+    { id:"df75",   brand:"Sigma", name:"Cine Double Focus 75", mm:75,  f:1.9, mount:"EF" },
+    { id:"df100",  brand:"Sigma", name:"Cine Double Focus 100", mm:100, f:1.9, mount:"EF" },
+    { id:"sa16",   brand:"Sigma", name:"Art 16",             mm:16,  f:1.4, mount:"EF" },
+    { id:"sa23",   brand:"Sigma", name:"Art 23",             mm:23,  f:1.4, mount:"EF" },
+    { id:"sa30",   brand:"Sigma", name:"Art 30",             mm:30,  f:1.4, mount:"EF" },
+    { id:"sa35",   brand:"Sigma", name:"Art 35",             mm:35,  f:1.4, mount:"EF" },
+    { id:"sa85",   brand:"Sigma", name:"Art 85",             mm:85,  f:1.4, mount:"EF" },
+    { id:"sa105",  brand:"Sigma", name:"Art 105",            mm:105, f:1.4, mount:"EF" },
+    { id:"sa135",  brand:"Sigma", name:"Art 135",            mm:135, f:1.8, mount:"EF" },
+    { id:"az2470", brand:"Sigma", name:"Art 24-70",          mm:47,  mmMin:24, mmMax:70, f:2.8, mount:"EF" },
+    { id:"az24105",brand:"Sigma", name:"Art 24-105",         mm:64,  mmMin:24, mmMax:105, f:4,   mount:"EF" },
+    { id:"az100400",brand:"Sigma",name:"Art 100-400",        mm:250, mmMin:100, mmMax:400, f:5,  mount:"EF" },
+    { id:"az150600",brand:"Sigma",name:"Sports 150-600",     mm:375, mmMin:150, mmMax:600, f:5,  mount:"EF" },
+    { id:"se16",   brand:"Sigma", name:"E-Mount 16",         mm:16,  f:1.4, mount:"E" },
+    { id:"se23",   brand:"Sigma", name:"E-Mount 23",         mm:23,  f:1.4, mount:"E" },
+    { id:"se30",   brand:"Sigma", name:"E-Mount 30",         mm:30,  f:1.4, mount:"E" },
+    { id:"se56",   brand:"Sigma", name:"E-Mount 56 (éq. 85)", mm:56,  f:1.4, mount:"E" },
+    { id:"sez1850",brand:"Sigma", name:"E-Mount 18-50",      mm:34,  mmMin:18, mmMax:50, f:2.8, mount:"E" },
+    /* — Sigma DG DN (monture L) — nuit 2026-12-20 — */
+    { id:"sigl1628",brand:"Sigma", name:"Art 16-28 (L)",     mm:21,  mmMin:16, mmMax:28, f:2.8, mount:"L" },
+    { id:"sigl2470",brand:"Sigma", name:"Art 24-70 (L)",     mm:40,  mmMin:24, mmMax:70, f:2.8, mount:"L" },
+    { id:"sigl105", brand:"Sigma", name:"Art 105 F1.4 (L)",  mm:105, f:1.4, mount:"L" },
+    /* — Canon — */
+    { id:"cne14",  brand:"Canon", name:"CN-E 14",            mm:14,  f:1.3, mount:"PL" },
+    { id:"cne24",  brand:"Canon", name:"CN-E 24",            mm:24,  f:1.3, mount:"PL" },
+    { id:"cne35",  brand:"Canon", name:"CN-E 35",            mm:35,  f:1.3, mount:"PL" },
+    { id:"cne50",  brand:"Canon", name:"CN-E 50",            mm:50,  f:1.3, mount:"PL" },
+    { id:"cne80",  brand:"Canon", name:"CN-E 80",            mm:80,  f:1.3, mount:"PL" },
+    { id:"cne135", brand:"Canon", name:"CN-E 135",           mm:135, f:1.3, mount:"PL" },
+    { id:"cne180", brand:"Canon", name:"CN-E 180",           mm:180, f:1.3, mount:"PL" },
+    { id:"cs24290",brand:"Canon", name:"Cine Servo 24-290",  mm:80,  mmMin:24, mmMax:290, f:3.4, mount:"PL" },
+    { id:"cs1530", brand:"Canon", name:"Cine Servo 15,5-300",mm:80,  mmMin:15, mmMax:300, f:2.9, mount:"PL" },
+    { id:"rf24105",brand:"Canon", name:"RF 24-105",          mm:50,  mmMin:24, mmMax:105, f:2.8, mount:"RF" },
+    { id:"rf50",   brand:"Canon", name:"RF 50",              mm:50,  f:1.8, mount:"RF" },
+    { id:"rf85",   brand:"Canon", name:"RF 85",              mm:85,  f:1.2, mount:"RF" },
+    { id:"rf2870", brand:"Canon", name:"RF 28-70 L",         mm:42,  mmMin:28, mmMax:70,  f:2.0, mount:"RF" },
+    { id:"rf70200",brand:"Canon", name:"RF 70-200 L",        mm:135, mmMin:70, mmMax:200, f:2.8, mount:"RF" },
+    { id:"rf1535", brand:"Canon", name:"RF 15-35 L",         mm:24,  mmMin:15, mmMax:35,  f:2.8, mount:"RF" },
+    { id:"rf16",   brand:"Canon", name:"RF 16",              mm:16,  f:2.8, mount:"RF" },
+    { id:"rf24",   brand:"Canon", name:"RF 24",              mm:24,  f:1.8, mount:"RF" },
+    { id:"rf35",   brand:"Canon", name:"RF 35 Macro",        mm:35,  f:1.8, mount:"RF" },
+    { id:"rf5012", brand:"Canon", name:"RF 50 L",            mm:50,  f:1.2, mount:"RF" },
+    { id:"rf100m", brand:"Canon", name:"RF 100 Macro STM",   mm:100, f:2.8, mount:"RF" },
+    { id:"ef1124", brand:"Canon", name:"EF 11-24 L",         mm:16,  mmMin:11, mmMax:24,  f:4.0, mount:"EF" },
+    { id:"ef2470", brand:"Canon", name:"EF 24-70L",          mm:40,  mmMin:24, mmMax:70,  f:2.8, mount:"EF" },
+    { id:"ef70200",brand:"Canon", name:"EF 70-200L",         mm:135, mmMin:70, mmMax:200, f:2.8, mount:"EF" },
+    { id:"ef1635", brand:"Canon", name:"EF 16-35L III",      mm:24,  mmMin:16, mmMax:35,  f:2.8, mount:"EF" },
+    { id:"ef8512", brand:"Canon", name:"EF 85 L",            mm:85,  f:1.2, mount:"EF" },
+    { id:"ef135f2",brand:"Canon", name:"EF 135 L",           mm:135, f:2.0, mount:"EF" },
+    { id:"ef100m", brand:"Canon", name:"EF 100 L Macro",     mm:100, f:2.8, mount:"EF" },
+    /* — Sony — */
+    { id:"gm16",   brand:"Sony",  name:"G Master 16 F1.8 G", mm:16,  f:1.8, mount:"E" },
+    { id:"gm24",   brand:"Sony",  name:"G Master 24 F1.4 GM",mm:24,  f:1.4, mount:"E" },
+    { id:"gm35",   brand:"Sony",  name:"G Master 35 F1.4 GM",mm:35,  f:1.4, mount:"E" },
+    { id:"gm50",   brand:"Sony",  name:"G Master 50 F1.2",   mm:50,  f:1.2, mount:"E" },
+    { id:"gm85",   brand:"Sony",  name:"G Master 85 F1.4",   mm:85,  f:1.4, mount:"E" },
+    { id:"fe2470", brand:"Sony",  name:"FE 24-70 F2.8 GM II",mm:40,  mmMin:24, mmMax:70,  f:2.8, mount:"E" },
+    { id:"fe70200",brand:"Sony",  name:"FE 70-200 F2.8 GM",  mm:135, mmMin:70, mmMax:200, f:2.8, mount:"E" },
+    { id:"fe135gm",brand:"Sony",  name:"FE 135 F1.8 GM",     mm:135, f:1.8, mount:"E" },
+    { id:"fe85f18",brand:"Sony",  name:"FE 85 F1.8",         mm:85,  f:1.8, mount:"E" },
+    { id:"fe24105g",brand:"Sony", name:"FE 24-105 F4 G",     mm:50,  mmMin:24, mmMax:105, f:4.0, mount:"E" },
+    { id:"fe20g", brand:"Sony",   name:"FE 20 F1.8 G",       mm:20,  f:1.8, mount:"E" },
+    { id:"fe28",  brand:"Sony",   name:"FE 28 F2",           mm:28,  f:2.0, mount:"E" },
+    { id:"fe1224g",brand:"Sony",  name:"FE 12-24 F4 G",      mm:17,  mmMin:12, mmMax:24, f:4.0, mount:"E" },
+    { id:"fe100mg",brand:"Sony",  name:"FE 100 F2.8 Macro G",mm:100, f:2.8, mount:"E" },
+    /* — Nikon — */
+    { id:"z1424",  brand:"Nikon", name:"Z 14-24 F2.8 S",     mm:19,  mmMin:14, mmMax:24,  f:2.8, mount:"Z" },
+    { id:"z2470",  brand:"Nikon", name:"Z 24-70 F2.8 S",     mm:40,  mmMin:24, mmMax:70,  f:2.8, mount:"Z" },
+    { id:"z50s",   brand:"Nikon", name:"Z 50 F1.8 S",        mm:50,  f:1.8, mount:"Z" },
+    { id:"z70200", brand:"Nikon", name:"Z 70-200 F2.8 S",    mm:135, mmMin:70, mmMax:200, f:2.8, mount:"Z" },
+    /* — Angénieux — */
+    { id:"optimo24290",brand:"Angénieux", name:"Optimo 24-290", mm:80, mmMin:24, mmMax:290, f:3.5, mount:"PL" },
+    { id:"optimo3080", brand:"Angénieux", name:"Optimo 30-80",  mm:50, mmMin:30, mmMax:80,  f:2.8, mount:"PL" },
+    { id:"optimo45120",brand:"Angénieux", name:"Optimo 45-120", mm:80, mmMin:45, mmMax:120, f:2.6, mount:"PL" },
+    /* — Fujinon — */
+    { id:"premista28100",brand:"Fujinon", name:"Premista 28-100", mm:60, mmMin:28, mmMax:100, f:2.9, mount:"PL" },
+    { id:"premista80250",brand:"Fujinon", name:"Premista 80-250", mm:160, mmMin:80, mmMax:250, f:2.9, mount:"PL" },
+    /* — Fujifilm XF (monture X) + Micro 4/3 — nuit 2026-12-20 — */
+    { id:"xf1655", brand:"Fujifilm", name:"XF 16-55 F2.8",    mm:30, mmMin:16, mmMax:55, f:2.8, mount:"X" },
+    { id:"xf23",   brand:"Fujifilm", name:"XF 23",            mm:23, f:1.4, mount:"X" },
+    { id:"xf33",   brand:"Fujifilm", name:"XF 33",            mm:33, f:1.4, mount:"X" },
+    { id:"xf56",   brand:"Fujifilm", name:"XF 56",            mm:56, f:1.2, mount:"X" },
+    { id:"mft1260",brand:"Panasonic",name:"Leica DG 12-60",   mm:30, mmMin:12, mmMax:60, f:4.0, mount:"MFT" },
+    { id:"mft25",  brand:"Panasonic",name:"Leica DG 25",      mm:25, f:1.4, mount:"MFT" },
+    /* — Tamron — */
+    { id:"tam1728", brand:"Tamron", name:"17-28 F2.8 Di III", mm:22,  mmMin:17, mmMax:28,  f:2.8, mount:"E" },
+    { id:"tam2875", brand:"Tamron", name:"28-75 F2.8 Di III G2", mm:42, mmMin:28, mmMax:75, f:2.8, mount:"E" },
+    { id:"tam70180",brand:"Tamron", name:"70-180 F2.8 Di III", mm:125, mmMin:70, mmMax:180, f:2.8, mount:"E" },
+    /* — Tokina — */
+    { id:"vista35", brand:"Tokina", name:"Vista 35 (ciné)",  mm:35,  f:1.9, mount:"EF" },
+    { id:"vista50", brand:"Tokina", name:"Vista 50 (ciné)",  mm:50,  f:1.9, mount:"EF" },
+    { id:"atx1120", brand:"Tokina", name:"atx-i 11-20",      mm:15,  mmMin:11, mmMax:20, f:2.8, mount:"E" },
+    /* — Laowa — */
+    { id:"laowa12", brand:"Laowa", name:"NanoChoice 12 (probe)", mm:12, f:2.9, mount:"E" },
+    { id:"laowa24", brand:"Laowa", name:"NanoChoice 24 (probe)", mm:24, f:2.9, mount:"E" },
+    { id:"laowa33", brand:"Laowa", name:"Argus 33",         mm:33,  f:0.95, mount:"E" },
+    /* — Voigtlander — */
+    { id:"voigt15", brand:"Voigtlander", name:"15 Heliar III", mm:15, f:4.5, mount:"E" },
+    { id:"voigt40", brand:"Voigtlander", name:"40 Nokton II", mm:40, f:1.2, mount:"E" },
+    /* — Viltrox — */
+    { id:"viltrox27", brand:"Viltrox", name:"AF 27",         mm:27,  f:1.2, mount:"E" },
+    { id:"viltrox75", brand:"Viltrox", name:"AF 75",         mm:75,  f:1.2, mount:"E" },
+    { id:"viltrox85", brand:"Viltrox", name:"AF 85 II",      mm:85,  f:1.8, mount:"E" },
+    /* — Générique — */
+    { id:"pz45",   brand:"Générique", name:"Zoom PTZ 4,5",   mm:4.5, f:1.6, mount:"—" },
+  ];
+
+  /* ─────────── Ratios d'image ─────────── */
+  /* ─────────── Profils d'image (it11) ───────────
+     curve : courbe de transfert de l'aperçu ("std" video Rec.709, "log"
+             plate à large latitude, "hlg")
+     stops : latitude au-dessus de l'exposition correcte avant que les
+             hautes lumières ne brûlent (IL — ordre de grandeur constructeur)
+     zebra : seuil de luminance (%) à partir duquel les zebres rayent le
+             visualisateur — le point de brûlage du profil              */
+  const PICT_PROFILES = [
+    { id:"709",      brand:"Toutes",     name:"Rec.709 / Standard",   curve:"std", stops:2.7, zebra:88 },
+    { id:"hlg",      brand:"Toutes",     name:"HLG (Hybrid Log-G)",   curve:"hlg", stops:4.3, zebra:90 },
+    { id:"scineto",  brand:"Sony",       name:"S-Cinetone",           curve:"std", stops:3.0, zebra:90 },
+    { id:"slog3",    brand:"Sony",       name:"S-Log3",               curve:"log", stops:6.3, zebra:94 },
+    { id:"slog2",    brand:"Sony",       name:"S-Log2",               curve:"log", stops:5.5, zebra:94 },
+    { id:"logc4",    brand:"ARRI",       name:"LogC4 (ALEXA 35)",     curve:"log", stops:6.5, zebra:94 },
+    { id:"logc3",    brand:"ARRI",       name:"LogC3",                curve:"log", stops:6.3, zebra:94 },
+    { id:"clog3",    brand:"Canon",      name:"C-Log3",               curve:"log", stops:6.3, zebra:94 },
+    { id:"clog2",    brand:"Canon",      name:"C-Log2",               curve:"log", stops:5.5, zebra:94 },
+    { id:"vlog",     brand:"Panasonic",  name:"V-Log",                curve:"log", stops:6.0, zebra:94 },
+    { id:"blog4",    brand:"Blackmagic", name:"B-Log4",               curve:"log", stops:6.3, zebra:94 },
+    { id:"redlog3d", brand:"RED",        name:"REDLog3D",             curve:"log", stops:6.3, zebra:94 },
+    { id:"log3g10",  brand:"RED",        name:"Log3G10",              curve:"log", stops:6.5, zebra:94 },
+    { id:"dlog",     brand:"DJI",        name:"D-Log",                curve:"log", stops:5.0, zebra:94 },
+    { id:"dlogm",    brand:"DJI",        name:"D-Log M",              curve:"log", stops:5.0, zebra:92 },
+    { id:"gblog",    brand:"GoPro",      name:"GP-Log",               curve:"log", stops:5.5, zebra:92 },
+    { id:"ilog",     brand:"Insta360",   name:"I-Log",                curve:"log", stops:5.5, zebra:92 },
+    { id:"nlog",     brand:"Nikon",      name:"N-Log",                curve:"log", stops:6.2, zebra:94 },
+    { id:"flog",     brand:"Fujifilm",   name:"F-Log",                curve:"log", stops:6.3, zebra:94 },
+    { id:"flog2",    brand:"Fujifilm",   name:"F-Log2",               curve:"log", stops:6.5, zebra:94 },
+    { id:"pq",       brand:"Toutes",     name:"PQ (ST 2084 HDR)",     curve:"hlg", stops:8.0, zebra:96 },
+  ];
+  /* Accès par id (fonction, repli sur 709 — les appelants sont des
+     selecteurs d'inspecteur et le gain de courbe du visualisateur) */
+  const _pictMap = Object.fromEntries(PICT_PROFILES.map(p => [p.id, p]));
+  /* « none » (ou "") = « Pas de profil » (2026-12-20) : image neutre —
+     au rendu ni courbe de brûlage (knee 2,2, gain 1) ni zebres ; à
+     l'inspecteur la ligne « Profil : … » est masquée. */
+  const pictProfileById = id => (id === "none" || id === "" ? null : (_pictMap[id] || _pictMap["709"]));
+  /* Profil par défaut d'une caméra selon sa marque */
+  const BRAND_PROFILE = { ARRI:"logc3", Sony:"slog3", Canon:"clog3", RED:"redlog3d", Blackmagic:"blog4", Panasonic:"vlog", DJI:"dlog", Nikon:"nlog", Fujifilm:"flog" };
+
+  const ASPECTS = [
+    { id:"16:9",   name:"16:9 (video)",     v:16/9 },
+    { id:"17:9",   name:"17:9 (DCI)",       v:17/9 },
+    { id:"2:3",    name:"2:3 (photo vert.)",v:2/3 },
+    { id:"3:2",    name:"3:2 (photo)",      v:3/2 },
+    { id:"4:3",    name:"4:3",              v:4/3 },
+    { id:"4:5",    name:"4:5 (réseaux)",    v:4/5 },
+    { id:"1:1",    name:"1:1 (carré)",      v:1 },
+    { id:"2.35:1", name:"2,35:1",           v:2.35 },
+    { id:"2.39:1", name:"2,39:1 (cinema)",  v:2.39 },
+    { id:"9:16",   name:"9:16 (vertical)",  v:9/16 },
+    { id:"9:21",   name:"9:21 (vertical long)", v:9/21 },
+  ];
+
+  /* ─────────── Obturateur / ouverture / ISO ─────────── */
+  const SHUTTERS = ["1/25","1/50","1/60","1/100","1/125","1/250","1/500","1/1000"];
+  const APERTURES = [1.2,1.3,1.4,1.8,2,2.8,4,5.6,8,11,16];
+  const ISOS = [160,320,400,500,640,800,1250,1600,2500,3200,6400];
+  /* Filtres ND (densité neutre) : 1 IL par 0,3 de densité.
+     el.nd stocke les IL (0-8) ; exposureEV retire nd à l'exposition. */
+  const ND = [];
+  for (let s = 0; s <= 8; s++)
+    ND.push({ il: s, label: s === 0 ? "Aucun" : "ND " + (s * 0.3).toFixed(1).replace(".", ",") + " · " + s + " IL" });
+
+  /* ─────────── Sujets ───────────
+     Visage paramétrable : hair (coiffure), hairColor, beard.   */
+  const SUBJECTS = [
+    { id:"sub-solo", name:"Sujet",     sub:"Interview / présentateur", height:1.72, shoulders:0.46, headR:0.105, sex:"homme", hair:"court",  hairColor:"#33291f", beard:"none" },
+    { id:"sub-duo",  name:"Sujet (2)", sub:"Deuxième intervenant",     height:1.68, shoulders:0.44, headR:0.10,  sex:"femme", hair:"carre",  hairColor:"#4a3527", beard:"none" },
+  ];
+  const SKINS = ["#e9bd9d","#d9a17c","#bd8258","#94603c","#63412a"];
+  const SHIRTS = ["#4a6d8c","#7c4a5e","#5e7c4a","#8c7a4a","#54585f","#7d5a8c","#b0b4bb"];
+
+  /* Coiffures (rendu aperçu) */
+  const HAIRS = [
+    { id:"court",   name:"Court" },
+    { id:"mi-long", name:"Mi-long" },
+    { id:"long",    name:"Long" },
+    { id:"carre",   name:"Carré" },
+    { id:"pixie",   name:"Pixie" },
+    { id:"boucle",  name:"Boucles" },
+    { id:"afro",    name:"Afro" },
+    { id:"chignon", name:"Chignon" },
+    { id:"queue",   name:"Queue-de-cheval" },
+    { id:"ras",     name:"Ras" },
+  ];
+  const HAIR_COLORS = ["#2c2620","#4a3527","#6e4a2f","#9c6b3e","#c9a05a","#e0c078","#8c8c94","#d8d8dc","#7a3b28","#171310"];
+  const BEARDS = [
+    { id:"none",      name:"Aucune" },
+    { id:"stubble",   name:"Barbe de 3 jours" },
+    { id:"courte",    name:"Barbe courte" },
+    { id:"fornie",    name:"Barbe fournie" },
+    { id:"moustache", name:"Moustache" },
+  ];
+  const SEXES = [
+    { id:"homme", name:"Homme" },
+    { id:"femme", name:"Femme" },
+  ];
+
+  /* ─────────── Mobilier ───────────
+     assise : seatH = hauteur d'assise (m) — nourrit la hauteur des yeux
+     du sujet assis (Light.headHeightOf) et le dessin 3D ; back = dossier. */
+  const FURNITURE = [
+    { id:"sofa2",        name:"Canapé 2 places", cat:"assise",  shape:"rect",    w:1.80, d:0.88, color:"#5a4a63", seatH:0.42, back:true },
+    { id:"armchair",     name:"Fauteuil",        cat:"assise",  shape:"rect",    w:0.84, d:0.84, color:"#5f5347", seatH:0.45, back:true },
+    { id:"chair",        name:"Chaise",          cat:"assise",  shape:"rect",    w:0.46, d:0.52, color:"#4d5560", seatH:0.45, back:true },
+    { id:"stool",        name:"Tabouret",        cat:"assise",  shape:"circle",  w:0.36, d:0.36, color:"#6b5138", seatH:0.46 },
+    { id:"stool-haut",   name:"Tabouret de bar", cat:"assise",  shape:"circle",  w:0.38, d:0.38, color:"#57504a", seatH:0.75 },
+    { id:"coffee-table", name:"Table basse",     cat:"table",   shape:"rect",    w:1.10, d:0.60, color:"#6b573f" },
+    { id:"table",        name:"Table",           cat:"table",   shape:"rect",    w:1.60, d:0.85, color:"#6b573f" },
+    { id:"round-table",  name:"Table ronde",     cat:"table",   shape:"circle",  w:1.30, d:1.30, color:"#5f5347" },
+    { id:"desk",         name:"Bureau",          cat:"table",   shape:"rect",    w:1.50, d:0.75, color:"#4f5a66" },
+    { id:"podium",       name:"Commodo",         cat:"table",   shape:"rect",    w:0.90, d:0.50, color:"#57504a" },
+    { id:"bookshelf",    name:"Bibliothèque",    cat:"decor",   shape:"rect",    w:1.60, d:0.36, color:"#54463a" },
+    { id:"plant",        name:"Plante",          cat:"decor",   shape:"circle",  w:0.60, d:0.60, color:"#4a7a4f" },
+    { id:"rug",          name:"Tapis",           cat:"decor",   shape:"rect",    w:2.20, d:1.60, color:"#6e5a6e", alpha:0.45 },
+    { id:"cyclorama",    name:"Cyc / fond",      cat:"decor",   shape:"cyc",     w:3.00, d:0.55, color:"#c9ccd2" },
+    { id:"black-wall",   name:"Rideau noir",     cat:"decor",   shape:"rect",    w:3.00, d:0.14, color:"#1c1d21" },
+    { id:"monitor",      name:"Moniteur",        cat:"decor",   shape:"rect",    w:0.55, d:0.38, color:"#23262c", screen:true },
+  ];
+
+  /* ─────────── Matériel / accessoires ───────────
+     Réflecteurs classés par marque ; faces offertes par modèle
+     (argent, blanc, or/doré, noir = masque, diffusion translucide).
+     Panneaux rectangulaires debout : ph = hauteur.            */
+  const FACES5 = ["argent", "blanc", "or", "noir", "diffusion"];
+  const GEAR = [
+    { id:"reflector",    brand:"Générique", name:"Réflecteur Ø1,1",        sub:"Renvoi la lumière",       shape:"circle", w:1.10, d:1.10, bounce:true, faces:["argent","blanc","or","noir"] },
+    { id:"ref-ll-91",    brand:"Lastolite", name:"Disque 91 cm TriGrip",   sub:"5 faces · poignées",      shape:"circle", w:0.91, d:0.91, bounce:true, faces:FACES5 },
+    { id:"ref-ll-110",   brand:"Lastolite", name:"Disque 110 cm 5-en-1",   sub:"5 faces",                 shape:"circle", w:1.10, d:1.10, bounce:true, faces:FACES5 },
+    { id:"ref-ll-152",   brand:"Lastolite", name:"Disque 152 cm 5-en-1",   sub:"5 faces",                 shape:"circle", w:1.52, d:1.52, bounce:true, faces:FACES5 },
+    { id:"ref-nw-80",    brand:"Neewer",    name:"Disque 80 cm 5-en-1",    sub:"5 faces · poignée",       shape:"circle", w:0.80, d:0.80, bounce:true, faces:FACES5 },
+    { id:"ref-nw-110",   brand:"Neewer",    name:"Disque 110 cm 5-en-1",   sub:"5 faces",                 shape:"circle", w:1.10, d:1.10, bounce:true, faces:FACES5 },
+    { id:"ref-nw-150",   brand:"Neewer",    name:"Disque 150 cm 5-en-1",   sub:"5 faces",                 shape:"circle", w:1.50, d:1.50, bounce:true, faces:FACES5 },
+    { id:"ref-nw-p1520", brand:"Neewer",    name:"Panneau 150×200 5-en-1", sub:"5 faces · rectangulaire", shape:"rect",   w:1.50, d:0.10, ph:2.00, bounce:true, faces:FACES5 },
+    { id:"ref-in-110",   brand:"Interfit",  name:"Disque 110 cm 5-en-1",   sub:"5 faces",                 shape:"circle", w:1.10, d:1.10, bounce:true, faces:FACES5 },
+    { id:"ref-in-152",   brand:"Interfit",  name:"Disque 152 cm 5-en-1",   sub:"5 faces",                 shape:"circle", w:1.52, d:1.52, bounce:true, faces:FACES5 },
+    { id:"ref-gd-80",    brand:"Godox",     name:"Disque 80 cm 5-en-1",    sub:"5 faces",                 shape:"circle", w:0.80, d:0.80, bounce:true, faces:FACES5 },
+    { id:"ref-gd-110",   brand:"Godox",     name:"Disque 110 cm 5-en-1",   sub:"5 faces",                 shape:"circle", w:1.10, d:1.10, bounce:true, faces:FACES5 },
+    { id:"ref-gd-p1218", brand:"Godox",     name:"Panneau 120×180 5-en-1", sub:"5 faces · rectangulaire", shape:"rect",   w:1.20, d:0.10, ph:1.80, bounce:true, faces:FACES5 },
+    { id:"ref-p90120",   brand:"Générique", name:"Panneau 90×120",         sub:"Renvoi blanc / argent",   shape:"rect",   w:0.90, d:0.10, ph:1.20, bounce:true, faces:["blanc","argent"] },
+    { id:"ref-gd-p1015", brand:"Godox",     name:"Panneau 100×150 5-en-1", sub:"5 faces · rectangulaire", shape:"rect",   w:1.00, d:0.10, ph:1.50, bounce:true, faces:FACES5 },
+    { id:"ref-wc-110",   brand:"Westcott",  name:"Disque 110 cm (43\")",   sub:"Argent / blanc / noir",   shape:"circle", w:1.10, d:1.10, bounce:true, faces:["argent","blanc","noir"] },
+    { id:"flag",       brand:"Générique", name:"Drapeau noir",     sub:"Coupe la lumière",   shape:"rect",    w:1.20, d:0.08, block:1 },
+    { id:"flag-44",    brand:"Générique", name:"Drapeau 4×4",      sub:"Cut grip (1,2 m)",   shape:"rect",    w:1.22, d:0.08, block:1 },
+    { id:"flag-22",    brand:"Générique", name:"Drapeau 2×2",      sub:"Cut compact",        shape:"rect",    w:0.62, d:0.07, block:1 },
+    { id:"floppy",     brand:"Générique", name:"Floppy 1,2 m",     sub:"Anti-overflow",      shape:"rect",    w:1.20, d:0.09, block:1 },
+    { id:"scrim",      brand:"Générique", name:"Soie / scrims",    sub:"Diffuse (÷2)",       shape:"rect",    w:1.20, d:0.09, block:1, transmit:0.55 },
+    { id:"scrim-full", brand:"Générique", name:"Full scrim 12×12", sub:"Diffuse (÷2) · 3,6 m", shape:"rect",  w:3.60, d:0.10, block:1, transmit:0.55 },
+    { id:"scrim-half", brand:"Générique", name:"Half scrim 12×6",  sub:"Diffuse (÷2) · 1,8 m", shape:"rect",  w:1.80, d:0.09, block:1, transmit:0.55 },
+    { id:"frame-diff", brand:"Générique", name:"Cadre diffusion",  sub:"Toile translucide 4×4", shape:"rect", w:1.22, d:0.09, block:1, transmit:0.75 },
+    { id:"umb-d",      brand:"Générique", name:"Ombrelle UMB-D",   sub:"Parapluie + pied",   shape:"circle",  w:0.85, d:0.85, bounce:true, faces:["blanc","argent","noir"] },
+    { id:"vflat-44",   brand:"Générique", name:"Chats & taquets",  sub:"Blanc / noir 4×4",   shape:"rect",    w:1.22, d:0.08, ph:1.22, bounce:true, faces:["blanc","noir"] },
+    { id:"bounce-1010",brand:"Générique", name:"Panneau renvoi 1×1", sub:"Polystyrène debout", shape:"rect",  w:1.00, d:0.08, ph:1.00, bounce:true, faces:["blanc","or","argent"] },
+    { id:"tripod",     brand:"Générique", name:"Trépied",          sub:"Pied / perche",      shape:"tripod",  w:0.60, d:0.60 },
+    { id:"boom",       brand:"Générique", name:"Micro-panicaut",   sub:"Perche microphone",  shape:"boom",    w:0.95, d:0.95 },
+    { id:"mic-stand",  brand:"Générique", name:"Micro sur pied",   sub:"Podcast / voix",     shape:"micstand",w:0.50, d:0.50 },
+    { id:"apple-box",  brand:"Générique", name:"Brique",           sub:"Apple box",          shape:"rect",    w:0.32, d:0.46, block:0, low:true },
+    { id:"sandbag",    brand:"Générique", name:"Sac de lest",      sub:"Sécurité",           shape:"rect",    w:0.55, d:0.26, low:true },
+    { id:"cart",       brand:"Générique", name:"Table roulotte",   sub:"Logistique",         shape:"rect",    w:1.20, d:0.50, color:"#3f4a55" },
+    { id:"c-stand",    brand:"Générique", name:"C-stand",          sub:"Perche grip",        shape:"cstand",  w:0.90, d:0.90 },
+    { id:"combo-stand",brand:"Générique", name:"Combo stand",      sub:"Perche 12×12 (3,6 m)", shape:"cstand", w:1.20, d:1.20 },
+    { id:"magic-leg",  brand:"Générique", name:"Magic leg",        sub:"Trépied bas",        shape:"tripod",  w:0.45, d:0.45 },
+    /* §5.3 pratiques visibles (2026-12-20) : matériel de décor qui ÉMET
+       vraiment — source ponctuelle isotrope E = lm/(4π·d²), sans faisceau
+       ni orientation. Halo sur le plan, lueur en 3D, contribution au
+       visage via practicalContribs (petite : 800 lm à 1,5 m ≈ 2,8 %). */
+    { id:"lampe-chevet", brand:"Décor", name:"Lampe de chevet",     sub:"Pratique · 800 lm",   shape:"rect", w:0.30, d:0.30, emit:{ lm:800,  cct:2700, color:"#ffc27a", h:0.55 } },
+    { id:"neon",         brand:"Décor", name:"Enseigne néon",       sub:"Pratique · 350 lm",   shape:"rect", w:0.80, d:0.12, emit:{ lm:350,  cct:2200, color:"#ff7ab0", h:1.55 } },
+    { id:"tube-ledo",    brand:"Décor", name:"Tube Ledo",           sub:"Pratique · 2400 lm",  shape:"rect", w:0.42, d:0.10, emit:{ lm:2400, cct:3200, color:"#ffd9a8", h:1.20 } },
+    { id:"guirlande",    brand:"Décor", name:"Guirlande lumineuse", sub:"Pratique · 500 lm",   shape:"rect", w:0.60, d:0.10, emit:{ lm:500,  cct:2400, color:"#ffca8a", h:0.90 } },
+    /* §5.10 chemins/câbles : nappe plate posée sur les passages — si elle
+       croise un couloir caméra → sujet, avertissement ⚠ (bilan + plan) */
+    { id:"nappe-cables", brand:"Générique", name:"Nappe de câbles", sub:"Passage au sol · 1,2 m", shape:"rect", w:1.20, d:0.18 },
+  ];
+
+  /* ─────────── Objets portés (nuit 2026-12-20) ───────────
+     Accrochés au SUJET par l'inspecteur (el.carried) — pas posés dans
+     la pièce. kind = branche de dessin (plan, 3D, aperçu).
+     « lav » se pince au revers, « perche » tient au-dessus de la tête,
+     « violoncelle » se joue assis.                              */
+  const CARRIED = [
+    { id:"mic-main",     name:"Micro à main",        kind:"mic" },
+    { id:"mic-perche",   name:"Perche (micro haut)", kind:"pole" },
+    { id:"mic-blouson",  name:"Micro-cravate",       kind:"lav" },
+    { id:"guitare-acou", name:"Guitare acoustique",  kind:"guitar" },
+    { id:"guitare-lect", name:"Guitare électrique",  kind:"guitarE" },
+    { id:"violon",       name:"Violon",              kind:"violin" },
+    { id:"violoncelle",  name:"Violoncelle",         kind:"cello" },
+    { id:"saxophone",    name:"Saxophone",           kind:"sax" },
+    { id:"harmonica",    name:"Harmonica",           kind:"small" },
+  ];
+  /* Pose des bras du sujet (2026-12-20) */
+  const ARMS = [
+    { id:"bas",   name:"Le long du corps" },
+    { id:"leves", name:"Levés, mains devant" },
+  ];
+  const SURFACE_FR = { argent:"Argent", blanc:"Blanc", or:"Or (doré)", noir:"Noir (masque)", diffusion:"Diffusion (translucide)" };
+
+  /* ─────────── Recherche rapide ─────────── */
+  const lightById = Object.fromEntries(LIGHTS.map(l => [l.id, l]));
+  const modById   = Object.fromEntries(MODIFIERS.map(m => [m.id, m]));
+  const gelById   = Object.fromEntries(GELS.map(g => [g.id, g]));
+  const camById   = Object.fromEntries(CAMERAS.map(c => [c.id, c]));
+  const subById   = Object.fromEntries(SUBJECTS.map(s => [s.id, s]));
+  const furnById  = Object.fromEntries(FURNITURE.map(f => [f.id, f]));
+  const gearById  = Object.fromEntries(GEAR.map(g => [g.id, g]));
+  /* Pieds susceptibles de porter un réflecteur (item 15, 2026-12-20) */
+  const STAND_IDS = ["c-stand", "combo-stand", "magic-leg", "boom", "mic-stand", "tripod"];
+  /* (#30) pieds qui se lestent (sacs de lest : bilan, checklist matériel,
+     pas-à-pas) — sous-ensemble de STAND_IDS : perche micro et trépied
+     photo ne se lestent pas */
+  const STAND_BAG_IDS = ["c-stand", "combo-stand", "magic-leg", "boom"];
+  const carriedById = Object.fromEntries(CARRIED.map(c => [c.id, c]));
+  const lensById  = Object.fromEntries(LENSES.map(l => [l.id, l]));
+
+  /* Fabrique d'éléments */
+  let _uid = 0;
+  const uid = () => "el-" + Date.now().toString(36) + "-" + (++_uid).toString(36);
+
+  function makeElement(kind, defId, x, y) {
+    const el = { id: uid(), kind, defId, x: +x.toFixed(2), y: +y.toFixed(2), rot: 0 };
+    switch (kind) {
+      case "subject": {
+        const d = subById[defId];
+        Object.assign(el, {
+          name: d.name, height: d.height, shoulders: d.shoulders, headR: d.headR,
+          skin: SKINS[0], shirt: SHIRTS[0], rot: Math.PI,
+          sex: d.sex || "homme", glasses: !!d.glasses,
+          hair: d.hair || "court", hairColor: d.hairColor || "#2c2620", beard: d.beard || "none",
+          pose: "debout",   /* it8 : debout | assis (hauteur des yeux) */
+          seat: "",         /* nuit 2026-12-20 : assise choisie (furniture) */
+          carried: [],      /* nuit 2026-12-20 : objets portés ; multi-portés 2026-12-20 */
+          arms: "bas",      /* 2026-12-20 : pose des bras */
+          guides: true,     /* V6 2026-12-20 : repères de cadrage (aperçu) */
+        });
+        break;
+      }
+      case "camera": {
+        const d = camById[defId];
+        Object.assign(el, {
+          name: d.brand + " " + d.name, label: "",
+          sensor: d.sensor.slice(),
+          lens: d.lens, lensName: d.lensName, lensId: "",
+          aspect: "16:9", iso: 800, aperture: 2.8, shutter: "1/50",
+          camHeight: d.height, mount: d.mounts[0],
+          focus: 0,         /* it8 : mise au point manuelle (0 = auto sujet) */
+          nd: 0,            /* it9 : filtre ND en IL (0 = aucun) */
+          profile: BRAND_PROFILE[d.brand] || "709",  /* it11 : profil d'image */
+          lensMount: d.lensMount || "—",
+          acc: [],           /* accessoires caméra (carte, trépied, micro…) */
+          battId: "",        /* batterie V-lock/Gold-mount/NP-F (item 12) */
+          wbK: 0,            /* balance des blancs : 0 = auto (item 14) */
+        });
+        break;
+      }
+      case "light": {
+        const d = lightById[defId];
+        Object.assign(el, {
+          name: d.brand + " " + d.name,
+          modelId: defId, power: 80, cct: d.cct[0] === d.cct[1] ? d.cct[0] : 5600,
+          modifier: "bare", gel: "none", silk: false,
+          height: 2.20, tilt: 18,
+          on: true, beamOverride: 0,
+          rgbMode: false, r: [1, 1, 1],
+          pwrMode: "auto", battId: "",   /* alimentation : auto = défaut constructeur */
+        });
+        if (d.sun) { el.sunAz = 215; el.sunAlt = 35; }   /* §5.2 soleil */
+        break;
+      }
+      case "furniture": {
+        const d = furnById[defId];
+        Object.assign(el, { name: d.name, w: d.w, d: d.d, color: d.color || "#5a5f68" });
+        break;
+      }
+      case "gear": {
+        const d = gearById[defId];
+        Object.assign(el, {
+          name: (d.brand && d.brand !== "Générique" ? d.brand + " " : "") + d.name,
+          w: d.w, d: d.d, height: 1.30,
+          surface: (d.faces && d.faces[0]) || "argent",
+        });
+        /* Nuit 2026-12-20 : hauteurs par famille (magic leg bas, combo
+           12×12 plus haut, pied micro comme GEAR_H) */
+        if (d.shape === "boom")     { el.arm = 0.95; }
+        if (d.shape === "tripod")   { el.height = d.id === "magic-leg" ? 0.90 : 1.50; el.payload = ""; }
+        if (d.shape === "cstand")   { el.height = d.id === "combo-stand" ? 2.60 : 2.10; }  /* it10 : perche grip */
+        if (d.shape === "micstand") { el.height = 1.45; }
+        /* Item 15 (2026-12-20) : réflecteur — hauteur réglable (disque :
+           centre, rendu depuis l'aube 0,45 + rayon ; panneau : hauteur
+           totale) + standId = pied couplé ("" = pied intégré) */
+        if (d.bounce) {
+          el.height = d.ph ? d.ph : +(0.45 + (d.w || 1.1) / 2).toFixed(2);
+          el.standId = "";
+        }
+        if (STAND_IDS.indexOf(d.id) >= 0) el.holdId = "";
+        if (d.emit) { el.emitOn = true; }   /* §5.3 pratiques visibles */
+        break;
+      }
+    }
+    return el;
+  }
+
+  /* ─────────── Entrées de palette (triées par marque) ─────────── */
+  const brandOrder = ls => {
+    /* ordre d'apparition des marques dans le catalogue */
+    const seen = [];
+    for (const l of ls) if (!seen.includes(l.brand)) seen.push(l.brand);
+    return seen;
+  };
+  /* Listings alphabétiques (2026-12-20) : ordre A→Z FR, naturel sur les
+     nombres (98 avant 150). byName trie des objets {name}, byNameStr des
+     chaînes, byOpt des paires [valeur, libellé] d'options de select. */
+  const byName = (a, b) => (a.name || "").localeCompare(b.name || "", "fr", { numeric: true });
+  const byNameStr = (a, b) => String(a).localeCompare(String(b), "fr", { numeric: true });
+  const byOpt = (a, b) => a[1].localeCompare(b[1], "fr", { numeric: true });
+  const byBrand = (ls, nameOf) => {
+    const out = [];
+    for (const b of brandOrder(ls)) {
+      for (const l of ls.filter(x => x.brand === b)) out.push({ grp: b, ...nameOf(l) });
+    }
+    return out;
+  };
+
+  const PALETTE = [
+    { tab:"Sujets", items: SUBJECTS.map(s => ({ kind:"subject", defId:s.id, name:s.name, sub:s.sub })) },
+    { tab:"Caméras", items: byBrand(CAMERAS, c => ({ kind:"camera", defId:c.id, name:c.name, sub:c.sub + " · " + (c.lensMount || "—") })) },
+    { tab:"Lumières", items: [] }, // rempli ci-dessous
+    { tab:"Mobilier", items: FURNITURE.map(f => ({ kind:"furniture", defId:f.id, name:f.name, sub:f.cat })) },
+    { tab:"Matériel", items: [] }, // rempli ci-dessous
+  ];
+  PALETTE[2].items = byBrand(LIGHTS, l => ({ kind:"light", defId:l.id, name:l.name, sub:l.watts + " W · " + (KIND_FR[l.kind] || l.kind) }));
+  PALETTE[2].groups = brandOrder(LIGHTS);   /* séparateurs par marque */
+  PALETTE.find(p => p.tab === "Matériel").items = byBrand(GEAR, g => ({
+    kind: "gear", defId: g.id, name: g.name,
+    sub: g.bounce
+      ? (g.ph ? Math.round(g.w * 100) + "×" + Math.round(g.ph * 100) + " cm · " : "Ø " + Math.round(g.w * 100) + " cm · ") + (g.faces ? g.faces.length + " faces" : "")
+      : (g.sub || ""),
+  }));
+  /* Listings alphabétiques (2026-12-20) : chaque onglet de palette est
+     trié par nom affiché — les séparateurs de marque laissent place à
+     l'ordre A→Z (buildPalette rend une liste plate). */
+  for (const p of PALETTE) p.items.sort(byName);
+
+  /* Libellés humains */
+  const KIND_LABEL = {
+    subject:"Sujet", camera:"Caméra", light:"Lumière", furniture:"Mobilier", gear:"Matériel",
+  };
+  const GEAR_SHAPE = Object.fromEntries(GEAR.map(g => [g.id, g.shape]));
+  const FURN_SHAPE = Object.fromEntries(FURNITURE.map(f => [f.id, f.shape]));
+  const ASPECT_V = Object.fromEntries(ASPECTS.map(a => [a.id, a.v]));
+
+  /* Groupes d'objectifs par marque (optgroup inspecteur) */
+  const lensGroups = (() => {
+    const out = [];
+    for (const b of [...brandOrder(LENSES)].sort(byNameStr)) {
+      out.push([b, LENSES.filter(l => l.brand === b)
+        .map(l => [l.id, l.name + (l.mmMin ? " · f/" + String(l.f).replace(".", ",") : " T" + String(l.f).replace(".", ","))])
+        .sort(byOpt)]);
+    }
+    return out;
+  })();
+  /* Groupes de caméras par marque */
+  const camGroups = (() => {
+    const out = [];
+    for (const b of [...brandOrder(CAMERAS)].sort(byNameStr)) {
+      out.push([b, CAMERAS.filter(c => c.brand === b)
+        .map(c => [c.id, c.name + " — " + c.sub])
+        .sort(byOpt)]);
+    }
+    return out;
+  })();
+  /* Groupes de lumières par marque */
+  const lightBrandGroups = (() => {
+    const out = [];
+    for (const b of [...brandOrder(LIGHTS)].sort(byNameStr)) {
+      out.push([b, LIGHTS.filter(l => l.brand === b)
+        .map(l => [l.id, l.name + " — " + l.watts + " W"])
+        .sort(byOpt)]);
+    }
+    return out;
+  })();
+  /* Groupes de profils d'image par marque (it11) */
+  const profileGroups = (() => {
+    /* « Pas de profil » (none) en tête de liste : sélectionnable sur
+       n'importe quelle caméra, image neutre. */
+    const out = [["—", [["none", "Pas de profil"]]]];
+    for (const b of [...brandOrder(PICT_PROFILES)].sort(byNameStr)) {
+      out.push([b, PICT_PROFILES.filter(p => p.brand === b)
+        .map(p => [p.id, p.name])
+        .sort(byOpt)]);
+    }
+    return out;
+  })();
+
+  /* ─────────── Alimentation (bilan électrique, nuit 2026-12-20) ───────────
+     S = secteur 230 V (breakers/distro), V = V-mount 14,4 V,
+     P = batterie intégrée ou NP-F. Par défaut : S. */
+  const PWR_V = ("arri-l10c arri-l3c aputure-ls-25 aputure-ls-300d aputure-ls-300x"
+    + " aputure-amaran-60d aputure-amaran-60ds aputure-amaran-60xs"
+    + " aputure-amaran-100d aputure-amaran-100x aputure-amaran-200d"
+    + " aputure-amaran-200s aputure-amaran-200x aputure-amaran-300d"
+    + " aputure-amaran-300x aputure-amaran-300c aputure-amaran-p60x"
+    + " aputure-amaran-p150x aputure-amaran-p200x aputure-amaran-p300x"
+    + " aputure-nova-p300c aputure-f22c"
+    + " nanlite-forza-300 nanlite-forza-60b nanlite-fs-60b nanlite-fc-60b"
+    + " nanlite-pavoslim-60c nanlite-pavoslim-120c"
+    + " nanlux-evoke-200 astera-titan astera-titan-2 astera-helix-40"
+    + " godox-vl300 godox-vl150 godox-kp300b profoto-d2").split(/\s+/);
+  const PWR_P = ("godox-ml60b nanlite-litostar-5 smallrig-rm120 profoto-b10x"
+    + " profoto-b1x nanlite-pavotube-30c nanlite-pavotube-60c aputure-mc"
+    + " amaran-ace-25c").split(/\s+/); /* audit (g) : Ace 25c = batterie NP-F */
+  const _pwrV = new Set(PWR_V), _pwrP = new Set(PWR_P);
+  const pwrOf = id => (_pwrP.has(id) ? "P" : (_pwrV.has(id) ? "V" : "S"));
+
+  /* ─────────── Catalogue batteries (2026-12-20) ───────────
+     Chaque lumière peut être forcée sur batterie : le modèle choisi
+     rejoint la checklist plateau (bilan + fiche équipe). wh = énergie
+     nominale, kg = poids. Défauts de classe sans modèle choisi :
+     V-mount → vm-98, NP-F → npf-72, secteur → gm-288 (gold mount
+     pour les heads gourmands). */
+  const BATTERIES = [
+    { id: "vm-98",  name: "V-mount 98 Wh",    mount: "V-mount",    wh: 98,  kg: 0.72 },
+    { id: "vm-150", name: "V-mount 150 Wh",   mount: "V-mount",    wh: 150, kg: 1.10 },
+    { id: "vm-230", name: "V-mount 230 Wh",   mount: "V-mount",    wh: 230, kg: 1.60 },
+    { id: "gm-150", name: "Gold-mount 150 Wh", mount: "Gold-mount", wh: 150, kg: 1.70 },
+    { id: "gm-288", name: "Gold-mount 288 Wh", mount: "Gold-mount", wh: 288, kg: 2.20 },
+    { id: "npf-72", name: "NP-F 72 Wh",       mount: "NP-F",       wh: 72,  kg: 0.35 },
+  ];
+  const battById = Object.fromEntries(BATTERIES.map(b => [b.id, b]));
+  const BATT_DEF = { V: "vm-98", P: "npf-72", S: "gm-288" };
+  /* Batterie d'une lumière (null si ni batterie ni V-mount) : modèle
+     choisi, sinon le défaut de classe. Le V-mount a toujours batterie. */
+  const battOf = el => {
+    if (!el || el.kind !== "light") return null;
+    const p = pwrOf(el.modelId);
+    if (el.pwrMode === "secteur") return null;
+    if (el.pwrMode !== "batterie" && p !== "V") return null;
+    return battById[el.battId] || battById[BATT_DEF[p]] || BATTERIES[0];
+  };
+  /* Classe d'alimentation effective : S/V/P (défaut constructeur) ou
+     B (batterie externe forcée sur lumière non V-mount). */
+  const pwrEffOf = el => {
+    const p = pwrOf(el.modelId);
+    if (el.pwrMode === "secteur") return "S";
+    if (el.pwrMode === "batterie") return p === "V" ? "V" : "B";
+    return p;
+  };
+
+  /* ─────────── Accessoires caméra (2026-12-20) ───────────
+     Les plus utilisés sur un plateau : cartes, supports, son, alim,
+     suivi/image. Assignés caméra par caméra (inspecteur, el.acc) et
+     repris dans la checklist « 🎒 Matériel ». kg = poids transport. */
+  const ACCESSORIES = [
+    { id: "sd-v90-128",   name: "Carte SD U3 V90 128 Go",      cat: "Cartes",        kg: 0.01 },
+    { id: "sd-v90-256",   name: "Carte SD U3 V90 256 Go",      cat: "Cartes",        kg: 0.01 },
+    { id: "cfx-b-160",    name: "Carte CFexpress B 160 Go",    cat: "Cartes",        kg: 0.02 },
+    { id: "tripod-video", name: "Trépied vidéo (tête fluide)", cat: "Supports",      kg: 3.2 },
+    { id: "tripod-100",   name: "Trépied strict 100 mm",       cat: "Supports",      kg: 1.8 },
+    { id: "gimbal-rs3",   name: "Stabilisateur gimbal",        cat: "Supports",      kg: 1.3 },
+    { id: "slate",        name: "Slate / clap",                cat: "Supports",      kg: 0.8 },
+    { id: "micro-cravate", name: "Micro-cravate sans fil",     cat: "Son",           kg: 0.05 },
+    { id: "micro-canon",  name: "Micro canon XLR",             cat: "Son",           kg: 0.3 },
+    { id: "enr-2p",       name: "Enregistreur 2 pistes",       cat: "Son",           kg: 0.4 },
+    { id: "batt-fz100",   name: "Batterie Sony FZ100",         cat: "Alim caméra",   kg: 0.4 },
+    { id: "batt-npf",     name: "Batterie NP-F 970",           cat: "Alim caméra",   kg: 0.15 },
+    { id: "secteur-fb",   name: "Secteur + fausse batterie",   cat: "Alim caméra",   kg: 0.5 },
+    { id: "moniteur-5",   name: "Moniteur 5 pouces",           cat: "Suivi & image", kg: 0.45 },
+    { id: "matte-box",    name: "Matte box",                   cat: "Suivi & image", kg: 0.9 },
+    { id: "follow-focus", name: "Suiveur-focus",               cat: "Suivi & image", kg: 0.6 },
+    { id: "plaque-qr",    name: "Plaque quick-release",        cat: "Suivi & image", kg: 0.15 },
+  ];
+  const accById = Object.fromEntries(ACCESSORIES.map(a => [a.id, a]));
+
+  return {
+    LIGHTS, MODIFIERS, GELS, CAMERAS, LENSES, ASPECTS, SHUTTERS, APERTURES, ISOS, ND,
+    SUBJECTS, FURNITURE, GEAR, CARRIED, ARMS, PALETTE,
+    SKINS, SHIRTS, HAIRS, HAIR_COLORS, BEARDS, SEXES, KIND_FR, KIND_LABEL, SURFACE_FR,
+    GEAR_SHAPE, STAND_IDS, STAND_BAG_IDS, FURN_SHAPE, ASPECT_V, lensGroups, camGroups, lightBrandGroups,
+    PICT_PROFILES, BRAND_PROFILE, profileGroups, pictProfileById,
+    lightById, modById, gelById, camById, subById, furnById, gearById, lensById, carriedById,
+    pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf,
+    ACCESSORIES, accById,
+    makeElement, uid,
+  };
+})();

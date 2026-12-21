@@ -1,0 +1,32 @@
+{
+  "name": "Light on set — plan de lumière",
+  "short_name": "Light on set",
+  "description": "Schéma de plateau vidéo : placement des sujets, caméras, lumières et matériel, avec ombres et éclairage en direct.",
+  "lang": "fr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#131519",
+  "theme_color": "#131519",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "icons/screenshot-plan.png", "sizes": "1658x902", "type": "image/png", "form_factor": "wide", "label": "Plan de lumière — thème Nuit" },
+    { "src": "icons/screenshot-3d.png", "sizes": "1658x902", "type": "image/png", "form_factor": "wide", "label": "Vue 3D du plateau" },
+    { "src": "icons/screenshot-jour.png", "sizes": "1658x902", "type": "image/png", "form_factor": "wide", "label": "Thème Jour" }
+  ],
+  "shortcuts": [
+    { "name": "Nouvelle scène", "short_name": "Nouvelle", "url": "./index.html?new=1" },
+    { "name": "Scènes enregistrées", "short_name": "Scènes", "url": "./index.html?scenes=1" },
+    { "name": "Bilan électrique", "short_name": "Bilan", "url": "./index.html?bilan=1" },
+    { "name": "Cadrages (shot list)", "short_name": "Cadrages", "url": "./index.html?shots=1" },
+    { "name": "Fiche équipe", "short_name": "Fiche", "url": "./index.html?fiche=1" },
+    { "name": "Checklist matériel", "short_name": "Matériel", "url": "./index.html?materiel=1" },
+    { "name": "Vue radar", "short_name": "Radar", "url": "./index.html?radar=1" }
+  ]
+}

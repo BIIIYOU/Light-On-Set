@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light on set — plan de lumière pour plateau</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#131519">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<script>
+/* Thème (nuit 2026-12-20, chantier 5) : appliqué AVANT le premier paint
+   pour éviter le flash — lumaplans:theme, resynchronisé par ui.js. */
+try {
+  var LOS_THEME = localStorage.getItem("lumaplans:theme") || "nuit";
+  if (LOS_THEME !== "nuit") document.documentElement.setAttribute("data-theme", LOS_THEME);
+} catch (e) {}
+</script>
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand">
+    <div class="brand-mark"><canvas id="brandIco" width="34" height="34"></canvas></div>
+    <div class="brand-txt">
+      <div class="brand-name">LIGHT ON SET</div>
+      <div class="brand-sub">plan de lumière · plateau vidéo</div>
+    </div>
+  </div>
+
+  <input id="sceneName" class="scene-name" type="text" spellcheck="false" title="Nom de la scène">
+
+  <div class="tb-group">
+    <button id="btnUndo" class="tb-btn" title="Annuler (Ctrl+Z)">&#8630;</button>
+    <button id="btnRedo" class="tb-btn" title="Rétablir (Ctrl+Y)">&#8631;</button>
+  </div>
+
+  <div class="tb-group tb-toggles">
+    <button id="tgGrid"    class="tb-btn toggle" title="Grille (G)">grille</button>
+    <button id="tgShadows" class="tb-btn toggle" title="Ombres portées (O)">ombres</button>
+    <button id="tgBeams"   class="tb-btn toggle" title="Nappes de lumière (L)">faisceaux</button>
+    <button id="tgHeat"    class="tb-btn toggle" title="Carte de chaleur d'éclairement (H)">chaleur</button>
+    <button id="tgLabels"  class="tb-btn toggle" title="Étiquettes (T)">étiquettes</button>
+    <button id="tgSnap"    class="tb-btn toggle" title="Aimanter à la grille (S)">aimant</button>
+    <button id="tgAngles"  class="tb-btn toggle" title="Anneaux de distance et graduations d'angles autour du sujet (A)">repères</button>
+  </div>
+
+  <div class="tb-group">
+    <button id="btnZoomOut" class="tb-btn" title="Dézoomer">−</button>
+    <div id="zoomVal" class="zoom-val">100%</div>
+    <button id="btnZoomIn" class="tb-btn" title="Zoomer">+</button>
+    <button id="btnZoomFit" class="tb-btn" title="Recadrer sur le plateau (F)">⤢</button>
+    <button id="btnClient" class="tb-btn" title="Mode client (C) — présentation écran plein">⛶</button>
+  </div>
+
+  <div class="tb-group" id="themeGroup" title="Thème de l'interface">
+    <button class="tb-btn theme-dot" data-theme="nuit" title="Nuit — sombre"><span class="dot"></span></button>
+    <button class="tb-btn theme-dot" data-theme="atelier" title="Atelier — bois chaud"><span class="dot"></span></button>
+    <button class="tb-btn theme-dot" data-theme="jour" title="Jour — clair"><span class="dot"></span></button>
+  </div>
+
+  <div class="tb-group">
+    <button id="btnInstall" class="tb-btn wide hidden" title="Installer l'application sur l'appareil">Installer</button>
+    <button id="btnBilan"  class="tb-btn wide" title="Bilan électrique et checklist plateau">⚡ Bilan</button>
+    <button id="btnShots"  class="tb-btn wide" title="Shot list — cadrages de la scène (§5.5)">🎬 Cadrages</button>
+    <button id="btnFiche"  class="tb-btn wide" title="Fiche équipe — tech print du chef électricien (§5.6)">📋 Fiche</button>
+    <button id="btnDossier" class="tb-btn wide" title="Dossier technique — document complet d'installation pour l'équipe (PDF, PNG, CSV)">📄 Dossier</button>
+    <button id="btnMateriel" class="tb-btn wide" title="Liste du matériel à prendre et à ramener sur place">🎒 Matériel</button>
+    <button id="btnRadar"  class="tb-btn wide" title="Radar de placement — vue simplifiée pour le téléphone (§5.9)">📡 Radar</button>
+    <button id="btnSync"   class="tb-btn wide" title="Synchronisation Firebase — PC ⇄ téléphone (☁)">☁ Sync</button>
+    <button id="btnSave"   class="tb-btn wide" title="Sauvegarder la scène immédiatement (Ctrl+S)">💾 Sauver</button>
+    <button id="btnScenes" class="tb-btn wide" title="Scènes enregistrées">Scènes</button>
+    <button id="btnRoom"   class="tb-btn wide" title="Réglages du plateau">Plateau</button>
+    <button id="btnExport" class="tb-btn wide" title="Exporter la scène — PDF, JPG, PNG, JSON, CSV">Export</button>
+    <button id="btnImport" class="tb-btn wide" title="Importer une scène JSON">Import</button>
+    <button id="btnShare"  class="tb-btn wide accent" title="Partager par lien">Partager</button>
+    <input id="fileImport" type="file" accept=".json,application/json" hidden>
+  </div>
+</header>
+
+<div id="main">
+
+  <!-- ══════════ PALETTE ══════════ -->
+  <aside id="palette">
+    <div class="pal-head">Bibliothèque</div>
+    <nav id="palTabs"></nav>
+    <div id="palList"></div>
+  </aside>
+
+  <!-- ══════════ PLAN ══════════ -->
+  <div id="stage">
+    <canvas id="plan"></canvas>
+    <button id="btnClientExit" title="Quitter le mode client (C)">✕ Client</button>
+    <div id="stageHint">Glissez un élément depuis la bibliothèque · molette : zoom · clic milieu / Espace : déplacer la vue · <b>R</b> : pivoter · <b>Suppr</b> : supprimer</div>
+  </div>
+
+  <!-- ══════════ LATÉRAL DROIT ══════════ -->
+  <aside id="sidebar">
+    <section id="previewPanel">
+      <div class="panel-head">
+        <span class="pv-tabs"><button id="pvFace" class="pv-tab on">Sujet</button><button id="pv3d" class="pv-tab">3D</button><button id="pvRadar" class="pv-tab" title="Radar de placement — vue téléphone (§5.9)">Radar</button></span>
+        <span id="previewSubjectName">—</span>
+        <select id="pvAspect" title="Ratio d'image du cadre (pilote la caméra liée)"></select>
+      </div>
+      <canvas id="subjectPreview"></canvas>
+      <div id="lightStats"></div>
+    </section>
+    <section id="inspectorPanel">
+      <div class="panel-head"><span>Propriétés</span><span id="inspectorType"></span></div>
+      <div id="inspector"></div>
+    </section>
+  </aside>
+
+</div>
+
+<!-- Barre d'onglets terrain (D6, ≤ 900 px) : cachée sur bureau -->
+<nav id="tabbar" aria-label="Navigation terrain">
+  <button id="tabPal" type="button"><span class="tab-ico">📚</span>Bibliothèque</button>
+  <button id="tabScenes" type="button"><span class="tab-ico">🎬</span>Scènes</button>
+  <button id="tabInsp" type="button"><span class="tab-ico">🔍</span>Inspecteur</button>
+</nav>
+
+<footer id="statusbar">
+  <span id="statusLeft">Prêt</span>
+  <span id="statusRight"></span>
+</footer>
+
+<!-- ══════════ MODALES ══════════ -->
+<div id="modalRoot" class="hidden">
+
+  <div class="modal" id="modalScenes">
+    <div class="modal-head">
+      <span>Scènes</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-actions">
+        <button id="btnNewScene" class="mbtn">Nouvelle scène</button>
+        <span class="hint">Enregistrée automatiquement · <b>Ctrl+S</b> pour sauvegarder</span>
+      </div>
+      <div id="sceneList"></div>
+    </div>
+  </div>
+
+  <div class="modal" id="modalRoom">
+    <div class="modal-head">
+      <span>Réglages du plateau</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body" id="roomBody"></div>
+  </div>
+
+  <div class="modal" id="modalShare">
+    <div class="modal-head">
+      <span>Partager la scène</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint">Le lien contient la scène complète : envoyez-le, l'/receveur l'ouvre dans Light on set. Le fichier JSON s'importe aussi via le bouton <b>Import</b>.</p>
+      <textarea id="shareLink" readonly rows="4"></textarea>
+      <div class="modal-actions">
+        <button id="btnCopyLink" class="mbtn">Copier le lien</button>
+        <button id="btnCopyJson" class="mbtn">Copier le JSON</button>
+        <span id="shareMsg" class="hint"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hub Export (2026-12-21) : tous les formats au même endroit —
+       les exports vivaient dispersés dans cinq modales, « Export » ne
+       faisait que du JSON. Trois groupes : Document / Images / Données. -->
+  <div class="modal" id="modalExport">
+    <div class="modal-head">
+      <span>Exporter la scène</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="exp-group">
+        <span class="exp-cap">Document (PDF)</span>
+        <div class="modal-actions">
+          <button id="btnExpDossierPdf" class="mbtn">🖨 Dossier technique</button>
+          <button id="btnExpBilanPdf" class="mbtn">🖨 Bilan électrique</button>
+        </div>
+      </div>
+      <div class="exp-group">
+        <span class="exp-cap">Images</span>
+        <div class="modal-actions">
+          <button id="btnExpJpgPlan" class="mbtn">🖼 JPG — Plan</button>
+          <button id="btnExpPngPlan" class="mbtn">🖼 PNG — Plan</button>
+          <button id="btnExpPngRadar" class="mbtn">🖼 PNG — Radar</button>
+        </div>
+      </div>
+      <div class="exp-group">
+        <span class="exp-cap">Données</span>
+        <div class="modal-actions">
+          <button id="btnExpJson" class="mbtn">⬇ JSON — Scène</button>
+          <button id="btnExpCsvPos" class="mbtn">⬇ CSV — Positions</button>
+        </div>
+      </div>
+      <p class="hint">PDF : dans la fenêtre d'impression du navigateur, choisir <b>« Enregistrer au format PDF »</b>. JPG : image légère pour un envoi rapide ; PNG : qualité maximale. Le JSON se réimporte via le bouton <b>Import</b>.</p>
+    </div>
+  </div>
+
+  <div class="modal" id="modalBilan">
+    <div class="modal-head">
+      <span>Bilan électrique &amp; plateau</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body" id="bilanBody"></div>
+  </div>
+
+  <div class="modal" id="modalShots">
+    <div class="modal-head">
+      <span>Shot list — cadrages</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body" id="shotsBody"></div>
+  </div>
+
+  <div class="modal" id="modalFiche">
+    <div class="modal-head">
+      <span>Fiche équipe — tech print</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body" id="ficheBody"></div>
+  </div>
+
+  <div class="modal" id="modalMateriel">
+    <div class="modal-head">
+      <span>Matériel — à prendre / à ramener</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body" id="matBody"></div>
+  </div>
+
+  <div class="modal" id="modalDossier">
+    <div class="modal-head">
+      <span>Dossier technique — installation plateau</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body" id="dossierBody"></div>
+  </div>
+
+  <div class="modal" id="modalSync">
+    <div class="modal-head">
+      <span>Synchronisation — PC ⇄ téléphone</span>
+      <button class="modal-close" data-close>&times;</button>
+    </div>
+    <div class="modal-body" id="syncBody"></div>
+  </div>
+
+</div>
+
+<div id="ctxMenu" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script src="js/data.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/lighting.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

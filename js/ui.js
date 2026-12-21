@@ -1,0 +1,3035 @@
+/* ═══════════════════════════════════════════════════════════
+   Light on set — ui.js : interactions
+   · vue (zoom/pan), sélection, déplacement, rotation
+   · palette (glisser-déposer), inspecteur, aperçu sujet
+   · barre d'outils, modales, raccourcis, persistance
+   ═══════════════════════════════════════════════════════════ */
+"use strict";
+
+const UI = (() => {
+
+  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  /* Listings alphabétiques (2026-12-20) : comparaison FR, naturelle sur
+     les nombres (98 avant 150). Pour les paires [valeur, libellé] : x[1]. */
+  const byLabel = (a, b) => String(a).localeCompare(String(b), "fr", { numeric: true });
+  const $ = id => document.getElementById(id);
+
+  let S = null;                       // scène courante
+  let store = null;                   // { current, scenes }
+  let view = { scale: 70, ox: 0, oy: 0, scene: null };
+  let selId = null, hoverId = null;
+  let drag = null;                    // état de glissement
+  let palTab = 0;
+  let ghostEl = null;                 // élément fantôme (drag palette)
+  let gesturePushed = false;          // undo par geste (sliders)
+  let persistTimer = 0;
+  let els = {};                       // références DOM
+  let previewSubjectId = null;        // sujet affiché dans l'aperçu
+  window.__previewId = () => previewSubjectId; /* audit (c)/(i) : sonde */
+  let mode3d = false;                 // écran principal : plan 2D ou vue 3D
+  let modeRadar = false;              // §5.9 : radar de placement (téléphone, montage)
+  let v3 = { k: 1, ox: 0, oy: 0 };    // vue 3D : zoom + déplacement
+
+  /* ══════════ Démarrage ══════════ */
+  function start() {
+    els = {
+      plan: $("plan"), stage: $("stage"), hint: $("stageHint"),
+      preview: $("subjectPreview"), previewName: $("previewSubjectName"),
+      pvAspect: $("pvAspect"),
+      stats: $("lightStats"), inspector: $("inspector"), inspType: $("inspectorType"),
+      palTabs: $("palTabs"), palList: $("palList"),
+      sceneName: $("sceneName"), statusL: $("statusLeft"), statusR: $("statusRight"),
+      zoomVal: $("zoomVal"), modalRoot: $("modalRoot"),
+      ctxMenu: $("ctxMenu"), toast: $("toast"),
+    };
+
+    store = Scene.loadStore();
+    const fromURL = Scene.fromURL();
+    if (fromURL) {
+      S = Scene.sanitize(fromURL);
+      store.scenes[S.id] = S;
+      store.current = S.id;
+      toast("Scène chargée depuis le lien partagé");
+    } else if (store.current && store.scenes[store.current]) {
+      S = Scene.sanitize(store.scenes[store.current]);
+      store.scenes[S.id] = S;
+      store.current = S.id;
+    } else {
+      S = Scene.demoScene();
+      store.scenes[S.id] = S;
+      store.current = S.id;
+    }
+
+    Render.drawBrand($("brandIco"));
+    buildPalette();
+    bindToolbar();
+    bindPlan();
+    bindKeyboard();
+    bindModals();
+    els.sceneName.value = S.name;
+    History.reset(S);
+
+    fitView();
+    /* Masquer l'indice après quelques secondes */
+    setTimeout(() => els.hint.classList.add("fade"), 9000);
+
+    requestRender();
+  }
+
+  /* ══════════ Vue ══════════ */
+  function fitView() {
+    const r = els.stage.getBoundingClientRect();
+    const pad = 70;
+    view.scale = clamp(Math.min((r.width - pad * 2) / S.room.w, (r.height - pad * 2) / S.room.h), 12, 260);
+    view.ox = (r.width - S.room.w * view.scale) / 2;
+    view.oy = (r.height - S.room.h * view.scale) / 2;
+    updateZoomLabel();
+    requestRender();
+  }
+  function zoomAt(px, py, f) {
+    const ns = clamp(view.scale * f, 12, 260);
+    const k = ns / view.scale;
+    view.ox = px - (px - view.ox) * k;
+    view.oy = py - (py - view.oy) * k;
+    view.scale = ns;
+    updateZoomLabel();
+    requestRender();
+  }
+  function updateZoomLabel() { els.zoomVal.textContent = Math.round(view.scale / 70 * 100) + "%"; }
+  const s2w = (px, py) => ({ x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale });
+  const w2s = (x, y) => ({ x: x * view.scale + view.ox, y: y * view.scale + view.oy });
+
+  /* ══════════ Rendu ══════════ */
+  let raf = 0;
+  function requestRender() {
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  function tick() {
+    raf = 0;
+    view.scene = S;
+    const subjP = currentSubject();
+    view.subjP = subjP; /* (#28) couloirs et avertissements ciblent le sujet prévisualisé */
+    const infoP = subjP ? Light.faceInfo(S, subjP) : { contribs: [], key: null, fill: null, ratio: 0 };
+    if (mode3d) Render.renderScene3D(els.plan, S, subjP, infoP, v3);
+    else if (modeRadar) Render.renderRadar(els.plan, S, subjP);
+    else Render.renderPlan(els.plan, S, view, { selId, hoverId, ghost: ghostEl });
+    renderPreviewPanel(subjP, infoP);
+    updateStatus();
+  }
+
+  function renderPreviewPanel(subj, info) {
+    els.previewName.textContent = subj ? subj.name : "—";
+    /* Caméra liée au sujet → cadrage de l'aperçu */
+    const camLink = subj && subj.camId
+      ? (S.elements.find(e => e.id === subj.camId && e.kind === "camera") || null)
+      : null;
+    /* Sync du sélecteur de ratio (caméra liée, sinon première du plateau) */
+    const camsP = S.elements.filter(e => e.kind === "camera");
+    const camRef = camLink || camsP[0];
+    els.pvAspect.disabled = !camRef;
+    if (camRef && els.pvAspect.value !== camRef.aspect) els.pvAspect.value = camRef.aspect;
+    Render.renderPreview(els.preview, S, subj, info, camLink);
+    /* Statistiques */
+    let html = "";
+    const top = info.contribs.filter(c => c.pct > 0.8).slice(0, 4);
+    const roleLabel = { key: "Key", fill: "Fill", rim: "Rim", bounce: "Renvoi", amb: "Amb.", front: "" };
+    for (const c of top) {
+      const col = Light.cssRGB(c.color);
+      const shadowed = c.trans < 0.99;
+      html += '<div class="ls-row">'
+        + '<span class="ls-dot" style="background:' + col + ';color:' + col + '"></span>'
+        + '<span class="ls-name">' + esc(c.el.name || "?") + (shadowed ? " <span title=\"ombré\" style=\"opacity:.6\">◐</span>" : "") + "</span>"
+        + '<span class="ls-role">' + (roleLabel[c.role] || "") + "</span>"
+        + '<span class="ls-val">' + c.pct.toFixed(0) + "% · " + c.dist.toFixed(1) + " m</span>"
+        + "</div>";
+    }
+    if (!top.length) html = '<div class="ls-row"><span class="ls-name" style="color:var(--txt-faint)">Aucune lumière active</span></div>';
+    if (info.key && info.ratio) {
+      const rr = info.ratio === "∞" ? "∞" : info.ratio.toFixed(1) + ":1";
+      html += '<div class="ls-ratio">Ratio key : fill — ' + rr + (info.fill ? "" : " (pas de fill)") + "</div>";
+    }
+    /* Mesure d'exposition : caméra liée, puis sélectionnée, puis première */
+    const cams = S.elements.filter(e => e.kind === "camera");
+    const cam = camLink || cams.find(c => c.id === selId) || cams[0];
+    if (cam) {
+      const totalPct = info.contribs.reduce((s2, c) => s2 + Math.max(0, c.pct), 0);
+      const ev = Light.exposureEV(totalPct, cam);
+      /* Bande selon le profil d'image (item 16) — même verdict qu'à
+         l'inspecteur caméra */
+      const bandS = Light.exposureBandOf(DATA.pictProfileById(cam.profile || "709"));
+      const st = ev > bandS ? ["#e2a55a", "surexpo"] : ev < -bandS ? ["#7fb2d6", "sous-expo"] : ["#8fbf7f", "correcte"];
+      html += '<div class="ls-row"><span class="ls-name" style="color:var(--txt-faint)">Expo · ' + esc(cam.label || cam.name) + "</span>"
+        + '<span class="ls-role" style="color:' + st[0] + '">' + st[1] + "</span>"
+        + '<span class="ls-val" style="color:' + st[0] + '">' + (ev >= 0 ? "+" : "") + ev.toFixed(1) + " EV</span></div>";
+    }
+    els.stats.innerHTML = html;
+  }
+
+  function currentSubject() {
+    if (previewSubjectId) {
+      const s = S.elements.find(e => e.id === previewSubjectId && e.kind === "subject");
+      if (s) return s;
+    }
+    return S.elements.find(e => e.kind === "subject") || null;
+  }
+
+  function updateStatus() {
+    const el = selId && S.elements.find(e => e.id === selId);
+    if (el) {
+      els.statusL.textContent = DATA.KIND_LABEL[el.kind] + " — " + (el.name || "")
+        + "  ·  x " + el.x.toFixed(2) + " m   y " + el.y.toFixed(2) + " m   ∠ " + Math.round(el.rot * R2D) + "°"
+        + (el.height !== undefined ? "   h " + el.height.toFixed(2) + " m" : "");
+    } else {
+      els.statusL.textContent = S.name;
+    }
+    const nl = S.elements.filter(e => e.kind === "light").length;
+    const na = S.elements.length;
+    els.statusR.textContent = na + " éléments · " + nl + " lumières · " + S.room.w + "×" + S.room.h + " m"
+      + (mode3d ? " · vue 3D" : modeRadar ? " · radar" : "");
+  }
+
+  /* ══════════ Palette ══════════ */
+  function buildPalette() {
+    els.palTabs.innerHTML = "";
+    DATA.PALETTE.forEach((cat, i) => {
+      const b = document.createElement("button");
+      b.textContent = cat.tab;
+      b.className = i === palTab ? "on" : "";
+      b.onclick = () => { palTab = i; buildPalette(); };
+      els.palTabs.appendChild(b);
+    });
+    els.palList.innerHTML = "";
+    /* Listings alphabétiques (2026-12-20) : les items des onglets sont
+       triés par nom (data.js) ; rendu plat — les séparateurs de marque
+       laissent place à l'ordre A→Z. */
+    const cat = DATA.PALETTE[palTab];
+    for (const it of cat.items) els.palList.appendChild(paletteItem(it));
+  }
+
+  function paletteItem(it) {
+    const div = document.createElement("div");
+    div.className = "pal-item";
+    div.title = it.name + (it.sub ? " — " + it.sub : "") + "\n(glisser sur le plan, ou clic pour ajouter au centre)";
+    const tmp = DATA.makeElement(it.kind, it.defId, 0, 0);
+    if (it.kind === "light") tmp.rot = -Math.PI / 2;
+    const cv = document.createElement("canvas");
+    div.appendChild(cv);
+    Render.drawElementIcon(cv, tmp, 40);
+    const nm = document.createElement("div");
+    nm.className = "pi-name"; nm.textContent = it.name;
+    div.appendChild(nm);
+    if (it.sub) {
+      const sb = document.createElement("div");
+      sb.className = "pi-sub"; sb.textContent = it.sub;
+      div.appendChild(sb);
+    }
+    div.addEventListener("pointerdown", ev => {
+      ev.preventDefault();
+      drag = { mode: "pal", item: it, sx: ev.clientX, sy: ev.clientY, moved: false };
+      window.addEventListener("pointermove", palDragMove);
+      window.addEventListener("pointerup", palDragUp);
+    });
+    return div;
+  }
+
+  function palDragMove(ev) {
+    if (!drag || drag.mode !== "pal") return;
+    if (Math.hypot(ev.clientX - drag.sx, ev.clientY - drag.sy) > 5) drag.moved = true;
+    const r = els.stage.getBoundingClientRect();
+    if (drag.moved && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
+      const p = s2w(ev.clientX - r.left, ev.clientY - r.top);
+      ghostEl = DATA.makeElement(drag.item.kind, drag.item.defId, p.x, p.y);
+      if (drag.item.kind === "light") ghostEl.rot = -Math.PI / 2;
+      if (drag.item.kind === "camera") {
+        const sbG = currentSubject();
+        if (sbG) ghostEl.rot = Math.atan2(sbG.y - p.y, sbG.x - p.x);
+      }
+      requestRender();
+    } else {
+      ghostEl = null;
+      requestRender();
+    }
+  }
+
+  function palDragUp(ev) {
+    window.removeEventListener("pointermove", palDragMove);
+    window.removeEventListener("pointerup", palDragUp);
+    const d = drag; drag = null;
+    const g = ghostEl; ghostEl = null;
+    if (!d) return;
+    const r = els.stage.getBoundingClientRect();
+    let wx, wy;
+    if (!d.moved) {
+      /* Clic simple : ajout au centre de la vue */
+      const c = s2w(r.width / 2, r.height / 2);
+      wx = c.x; wy = c.y;
+    } else if (ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) {
+      const p = s2w(ev.clientX - r.left, ev.clientY - r.top);
+      wx = p.x; wy = p.y;
+    } else { requestRender(); return; }
+    addElement(d.item.kind, d.item.defId, wx, wy);
+    requestRender();
+  }
+
+  function addElement(kind, defId, wx, wy) {
+    History.push(S);
+    const el = DATA.makeElement(kind, defId, wx, wy);
+    if (kind === "light") el.rot = Math.atan2(wy - (currentSubject() || { y: wy }).y, wx - (currentSubject() || { x: wx }).x) + Math.PI;
+    if (kind === "camera") {
+      /* Auto-aim : la caméra vise le sujet au dépôt. (#2) une caméra
+         fraîchement déposée n'a aucun lien (le lien vit sur le sujet) →
+         le sujet prévisualisé ; l'inspecteur « Sujet » pourra le lier */
+      const sbT = currentSubject();
+      if (sbT) el.rot = Math.atan2(sbT.y - wy, sbT.x - wx);
+    }
+    S.elements.push(el);
+    selId = el.id;
+    if (kind === "subject") previewSubjectId = el.id;
+    afterChange(true);
+    buildInspector();
+    toast(el.name + " ajouté");
+  }
+
+  /* ── Onglets terrain (D6, ≤ 900 px) ──
+     Barre basse : Bibliothèque (palette en tiroir), Scènes (modale),
+     Inspecteur (sidebar en tiroir). Un seul tiroir ouvert à la fois ;
+     re-tap sur l'onglet ouvert = fermeture. */
+  function isTablet() { return matchMedia("(max-width: 900px)").matches; }
+
+  function setTab(which) {
+    if (!isTablet()) return;
+    if (which === "scenes") { $("btnScenes").click(); return; }
+    const cls = which === "pal" ? "pal-open" : "insp-open";
+    const other = which === "pal" ? "insp-open" : "pal-open";
+    const wasOpen = document.body.classList.contains(cls);
+    document.body.classList.remove(cls, other);
+    if (!wasOpen) document.body.classList.add(cls);
+    syncTabs();
+    requestRender();
+  }
+
+  function syncTabs() {
+    $("tabPal").classList.toggle("on", document.body.classList.contains("pal-open"));
+    $("tabInsp").classList.toggle("on", document.body.classList.contains("insp-open"));
+  }
+
+  /* ── Pinch tactile (D6) ──
+     Deux doigts sur le plan : pincer/étirer = zoom, glisser à deux =
+     déplacement. Le premier doigt a peut-être déclenché un drag capturé :
+     on annule le drag (garde « if (!drag) return » dans onPlanMove) et
+     on passe en pinch. Après lever d'un doigt, le doigt restant n'agit
+     plus jusqu'à son lever (comportement volontairement simple). */
+  const tPointers = new Map();          // pointerId → { x, y } (repère canvas)
+  let pinch = null;                     // { dPrev, mx, my }
+
+  function startPinch() {
+    const [a, b] = [...tPointers.values()].slice(0, 2);
+    pinch = {
+      dPrev: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+      mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2,
+    };
+  }
+
+  function pinchStep() {
+    const [a, b] = [...tPointers.values()].slice(0, 2);
+    const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const f = d / pinch.dPrev;
+    if (mode3d) {
+      zoom3d(mx, my, f);
+      v3.ox += mx - pinch.mx; v3.oy += my - pinch.my;
+    } else {
+      zoomAt(mx, my, f);
+      view.ox += mx - pinch.mx; view.oy += my - pinch.my;
+    }
+    pinch.dPrev = d; pinch.mx = mx; pinch.my = my;
+    requestRender();
+  }
+
+  /* ══════════ Interactions plan ══════════ */
+  function bindPlan() {
+    const cv = els.plan;
+    cv.addEventListener("pointerdown", onPlanDown);
+    cv.addEventListener("wheel", ev => {
+      ev.preventDefault();
+      const r = cv.getBoundingClientRect();
+      const f = ev.deltaY < 0 ? 1.12 : 1 / 1.12;
+      if (modeRadar) return;          /* §5.9 radar : vue figée */
+      if (mode3d) { zoom3d(ev.clientX - r.left, ev.clientY - r.top, f); return; }
+      zoomAt(ev.clientX - r.left, ev.clientY - r.top, f);
+    }, { passive: false });
+    cv.addEventListener("contextmenu", onPlanContext);
+    /* Suivi multi-touch permanent (D6) : positions des doigts + pinch.
+       Les listeners restent posés pour la session ; le doigt capturé a
+       de toute façon ses évènements redirigés vers le canvas. */
+    cv.addEventListener("pointermove", ev => {
+      if (!tPointers.has(ev.pointerId)) return;
+      const r = cv.getBoundingClientRect();
+      const tp = tPointers.get(ev.pointerId);
+      tp.x = ev.clientX - r.left; tp.y = ev.clientY - r.top;
+      if (pinch && tPointers.size >= 2) pinchStep();
+    });
+    const endTouch = ev => {
+      tPointers.delete(ev.pointerId);
+      if (tPointers.size < 2) pinch = null;
+    };
+    cv.addEventListener("pointerup", endTouch);
+    cv.addEventListener("pointercancel", endTouch);
+    cv.addEventListener("pointermove", ev => {
+      if (drag || pinch) return;
+      if (modeRadar) { cv.style.cursor = "default"; return; }
+      if (mode3d) { cv.style.cursor = "grab"; return; }
+      const r = cv.getBoundingClientRect();
+      const hit = hitTest(ev.clientX - r.left, ev.clientY - r.top);
+      const id = hit ? hit.id : null;
+      if (id !== hoverId) { hoverId = id; requestRender(); }
+      cv.style.cursor = id ? "pointer" : (spaceDown ? "grab" : "default");
+    });
+  }
+
+  /* Zoom de la vue 3D (au curseur) */
+  function zoom3d(px, py, f) {
+    const nk = clamp(v3.k * f, 0.4, 8);
+    const kk = nk / v3.k;
+    v3.ox = px - (px - v3.ox) * kk;
+    v3.oy = py - (py - v3.oy) * kk;
+    v3.k = nk;
+    requestRender();
+  }
+
+  function hitTest(px, py) {
+    const prio = ["light", "camera", "subject", "gear", "furniture"];
+    for (const kind of prio) {
+      for (let i = S.elements.length - 1; i >= 0; i--) {
+        const el = S.elements[i];
+        if (el.kind !== kind) continue;
+        const c = w2s(el.x, el.y);
+        const r = Math.max(selRadiusPx(el), 14);
+        if (Math.hypot(px - c.x, py - c.y) <= r) return el;
+      }
+    }
+    return null;
+  }
+  function selRadiusPx(el) {
+    switch (el.kind) {
+      case "subject": return el.shoulders * 0.5 * view.scale;
+      case "camera": return 0.22 * view.scale;
+      case "light": return 0.26 * view.scale;
+      default: return Math.max(el.w || 0.5, el.d || 0.5) / 2 * view.scale;
+    }
+  }
+
+  function rotHandlePos(el) {
+    const c = w2s(el.x, el.y);
+    const r = selRadiusPx(el) + 25;
+    return { x: c.x + Math.cos(el.rot) * r, y: c.y + Math.sin(el.rot) * r };
+  }
+
+  let spaceDown = false;
+
+  function onPlanDown(ev) {
+    if (modeRadar) return;            /* §5.9 radar : vue figée, sans sélection */
+    closeCtx();
+    const r = els.plan.getBoundingClientRect();
+    const px = ev.clientX - r.left, py = ev.clientY - r.top;
+
+    /* Tactile : suivi des pointeurs ; 2e doigt = pinch (D6).
+       Avant tout branche : le 1er doigt a pu démarrer un drag, on
+       l'annule proprement (garde drag null dans onPlanMove). */
+    if (ev.pointerType !== "mouse") {
+      tPointers.set(ev.pointerId, { x: px, y: py });
+      if (tPointers.size >= 2) {
+        drag = null;
+        if (!pinch) startPinch();
+        return;
+      }
+    }
+
+    /* Vue 3D : n'importe quel bouton déplace la vue */
+    if (mode3d) {
+      drag = { mode: "pan3", sx: ev.clientX, sy: ev.clientY, ox: v3.ox, oy: v3.oy };
+      capture(ev);
+      els.plan.style.cursor = "grabbing";
+      return;
+    }
+
+    /* Poignée de rotation */
+    const sel = selId && S.elements.find(e => e.id === selId);
+    if (sel && ev.button === 0) {
+      const hp = rotHandlePos(sel);
+      if (Math.hypot(px - hp.x, py - hp.y) <= 10) {
+        drag = { mode: "rot", el: sel, pushed: false };
+        capture(ev);
+        return;
+      }
+    }
+
+    if (ev.button === 1 || spaceDown || ev.button === 2) {
+      drag = { mode: "pan", sx: ev.clientX, sy: ev.clientY, ox: view.ox, oy: view.oy };
+      capture(ev);
+      return;
+    }
+
+    const hit = hitTest(px, py);
+    if (hit) {
+      if (selId !== hit.id) { selId = hit.id; buildInspector(); }
+      /* Tablette : le tap sur un élément ouvre l'inspecteur (D6) */
+      if (ev.pointerType !== "mouse" && isTablet()) setTab("insp");
+      const p = s2w(px, py);
+      drag = { mode: "move", el: hit, gx: p.x - hit.x, gy: p.y - hit.y, pushed: false };
+      capture(ev);
+      requestRender();
+    } else {
+      selId = null;
+      buildInspector();
+      drag = { mode: "pan", sx: ev.clientX, sy: ev.clientY, ox: view.ox, oy: view.oy,
+               touch: ev.pointerType !== "mouse", moved: false };
+      capture(ev);
+      requestRender();
+    }
+  }
+
+  function capture(ev) {
+    els.plan.setPointerCapture(ev.pointerId);
+    els.plan.addEventListener("pointermove", onPlanMove);
+    els.plan.addEventListener("pointerup", onPlanUp);
+  }
+
+  function onPlanMove(ev) {
+    if (!drag) return;              // pinch en cours (drag annulé au 2e doigt)
+    const r = els.plan.getBoundingClientRect();
+    const px = ev.clientX - r.left, py = ev.clientY - r.top;
+    if (drag.mode === "pan3") {
+      v3.ox = drag.ox + (ev.clientX - drag.sx);
+      v3.oy = drag.oy + (ev.clientY - drag.sy);
+      requestRender();
+    } else if (drag.mode === "pan") {
+      /* Au-delà de 6 px cumulés, ce n'est plus un tap (D6) */
+      if (Math.abs(ev.clientX - drag.sx) + Math.abs(ev.clientY - drag.sy) > 6) drag.moved = true;
+      view.ox = drag.ox + (ev.clientX - drag.sx);
+      view.oy = drag.oy + (ev.clientY - drag.sy);
+      requestRender();
+    } else if (drag.mode === "move") {
+      const p = s2w(px, py);
+      let nx = p.x - drag.gx, ny = p.y - drag.gy;
+      if (S.settings.snap) { nx = Math.round(nx * 4) / 4; ny = Math.round(ny * 4) / 4; }
+      /* Accroche d'angle : lumière / matériel / caméra calés sur les repères
+         15° autour de la face du sujet — à ±2,5° près, distance conservée */
+      if (drag.el.kind === "light" || drag.el.kind === "gear" || drag.el.kind === "camera") {
+        /* (#2) le lien vit sur le SUJET : subject.camId === id traîné */
+        const sbS = S.elements.find(e => e.kind === "subject" && e.camId === drag.el.id)
+               || S.elements.find(e => e.kind === "subject");
+        if (sbS) {
+          const dS = Math.hypot(nx - sbS.x, ny - sbS.y);
+          if (dS > 0.4) {
+            const stepS = 15 * D2R;
+            let relS = Math.atan2(ny - sbS.y, nx - sbS.x) - sbS.rot;
+            relS = Math.atan2(Math.sin(relS), Math.cos(relS));
+            const nearS = Math.round(relS / stepS) * stepS;
+            if (Math.abs(relS - nearS) < 2.5 * D2R) {
+              const aS = sbS.rot + nearS;
+              nx = +(sbS.x + Math.cos(aS) * dS).toFixed(3);
+              ny = +(sbS.y + Math.sin(aS) * dS).toFixed(3);
+            }
+          }
+        }
+      }
+      if (!drag.pushed && (Math.abs(nx - drag.el.x) > 1e-6 || Math.abs(ny - drag.el.y) > 1e-6)) {
+        History.push(S); drag.pushed = true;
+      }
+      drag.el.x = +nx.toFixed(3); drag.el.y = +ny.toFixed(3);
+      if (drag.el.kind === "camera") {
+        /* La caméra reste sur le sujet pendant qu'on la déplace (orbite) :
+           le rot suit → l'angle de tête du sujet tourne en direct */
+        const sbD = S.elements.find(e => e.kind === "subject" && e.camId === drag.el.id) || currentSubject(); /* (#2) */
+        if (sbD) drag.el.rot = Math.atan2(sbD.y - drag.el.y, sbD.x - drag.el.x);
+      }
+      requestRender();
+    } else if (drag.mode === "rot") {
+      const c = w2s(drag.el.x, drag.el.y);
+      let a = Math.atan2(py - c.y, px - c.x);
+      if (ev.shiftKey) a = Math.round(a / (15 * D2R)) * 15 * D2R;
+      if (!drag.pushed) { History.push(S); drag.pushed = true; }
+      drag.el.rot = a;
+      requestRender();
+    }
+  }
+
+  function onPlanUp(ev) {
+    els.plan.removeEventListener("pointermove", onPlanMove);
+    els.plan.removeEventListener("pointerup", onPlanUp);
+    if (drag && drag.mode !== "pan" && drag.mode !== "pan3") afterChange(true);
+    /* Tap sans glissement sur zone vide, tablette : referme les
+       tiroirs ouverts (D6) */
+    if (drag && drag.mode === "pan" && drag.touch && !drag.moved && isTablet()) {
+      document.body.classList.remove("pal-open", "insp-open");
+      syncTabs();
+    }
+    if (mode3d) els.plan.style.cursor = "grab";
+    drag = null;
+  }
+
+  /* ── Menu contextuel ── */
+  function onPlanContext(ev) {
+    ev.preventDefault();
+    if (mode3d || modeRadar) return;
+    const r = els.plan.getBoundingClientRect();
+    const px = ev.clientX - r.left, py = ev.clientY - r.top;
+    const hit = hitTest(px, py) || (selId && S.elements.find(e => e.id === selId));
+    if (!hit) { drag = null; return; }
+    selId = hit.id; buildInspector(); requestRender();
+    showCtx(ev.clientX, ev.clientY, hit);
+  }
+  function showCtx(mx, my, el) {
+    const m = els.ctxMenu;
+    m.innerHTML = "";
+    const btn = (label, fn, cls) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      if (cls) b.className = cls;
+      b.onclick = () => { closeCtx(); fn(); };
+      m.appendChild(b);
+    };
+    btn("Dupliquer  (Ctrl+D)", () => duplicateEl(el));
+    btn("Pivoter −15°", () => { History.push(S); el.rot -= 15 * D2R; afterChange(true); requestRender(); });
+    btn("Pivoter +15°", () => { History.push(S); el.rot += 15 * D2R; afterChange(true); requestRender(); });
+    if (el.kind === "subject") {
+      btn("Afficher dans l'aperçu", () => { previewSubjectId = el.id; requestRender(); });
+    }
+    const sep = document.createElement("div"); sep.className = "sep"; m.appendChild(sep);
+    btn("Supprimer  (Suppr)", () => deleteEl(el), "danger");
+    m.classList.remove("hidden");
+    const mw = m.offsetWidth, mh = m.offsetHeight;
+    m.style.left = Math.min(mx, innerWidth - mw - 8) + "px";
+    m.style.top = Math.min(my, innerHeight - mh - 8) + "px";
+  }
+  function closeCtx() { els.ctxMenu.classList.add("hidden"); }
+  document.addEventListener("pointerdown", ev => {
+    if (!els.ctxMenu.classList.contains("hidden") && !els.ctxMenu.contains(ev.target)) closeCtx();
+  }, true);
+
+  function duplicateEl(el) {
+    History.push(S);
+    const copy = JSON.parse(JSON.stringify(el));
+    copy.id = DATA.uid();
+    copy.x = +(el.x + 0.45).toFixed(2);
+    copy.y = +(el.y + 0.45).toFixed(2);
+    S.elements.push(copy);
+    selId = copy.id;
+    afterChange(true); buildInspector(); requestRender();
+    toast("Dupliqué");
+  }
+  function deleteEl(el) {
+    History.push(S);
+    S.elements = S.elements.filter(e => e.id !== el.id);
+    /* Audit (c) : références orphelines — liaison sujet→caméra,
+       cadrages (shots) de la caméra supprimée, couplage pied⇄
+       réflecteur, sujet affiché dans l'aperçu */
+    if (el.kind === "camera") {
+      for (const sb of S.elements) if (sb.kind === "subject" && sb.camId === el.id) sb.camId = "";
+      if (Array.isArray(S.shots)) S.shots = S.shots.filter(q => q.camId !== el.id);
+    }
+    if (el.kind === "gear") {
+      for (const o of S.elements) {
+        if (o.standId === el.id) o.standId = "";
+        if (o.holdId === el.id) o.holdId = "";
+      }
+    }
+    if (previewSubjectId === el.id) previewSubjectId = null;
+    if (selId === el.id) { selId = null; buildInspector(); }
+    afterChange(true); requestRender();
+    toast(el.name + " supprimé");
+  }
+
+  /* ══════════ Mode client (2026-12-20) ══════════
+     Masque tout le chrome, ne laisse que le plan en plein écran pour
+     présenter au client. Touche C ou bouton flottant pour sortir. */
+  let clientMode = false;
+  function setClient(on) {
+    clientMode = on === undefined ? !clientMode : !!on;
+    document.body.classList.toggle("client", clientMode);
+    requestRender();
+    toast(clientMode ? "Mode client — C pour quitter" : "Mode édition");
+  }
+
+  /* ══════════ Clavier ══════════ */
+  function bindKeyboard() {
+    window.addEventListener("keydown", ev => {
+      const tag = document.activeElement && document.activeElement.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (ev.code === "Space" && !typing) { spaceDown = true; els.plan.style.cursor = "grab"; ev.preventDefault(); }
+      if (typing) {
+        if (ev.key === "Escape") document.activeElement.blur();
+        return;
+      }
+      /* Audit regard extérieur (#14) : modale ouverte → seuls Échap (fermer)
+         et la saisie dans ses champs passent ; sans ça, Suppr/R/flèches/G…H
+         agissaient sur l'élément sélectionné DERRIÈRE la modale. */
+      if (!els.modalRoot.classList.contains("hidden") && ev.key !== "Escape") return;
+
+      const ctrl = ev.ctrlKey || ev.metaKey;
+
+      if (ctrl && ev.key.toLowerCase() === "z") { ev.preventDefault(); doUndo(ev.shiftKey); return; }
+      if (ctrl && (ev.key.toLowerCase() === "y" || (ev.shiftKey && ev.key.toLowerCase() === "z"))) { ev.preventDefault(); doRedo(); return; }
+      if (ctrl && ev.key.toLowerCase() === "s") { ev.preventDefault(); saveNow(); toast("Scène sauvegardée"); return; }
+      if (ctrl && ev.key.toLowerCase() === "d") {
+        const el = selId && S.elements.find(e => e.id === selId);
+        if (el) { ev.preventDefault(); duplicateEl(el); }
+        return;
+      }
+
+      const el = selId && S.elements.find(e => e.id === selId);
+      switch (ev.key) {
+        case "Delete": case "Backspace": if (el) deleteEl(el); break;
+        case "Escape":
+          if (!els.ctxMenu.classList.contains("hidden")) closeCtx();
+          else if (!els.modalRoot.classList.contains("hidden")) closeModal();
+          else { selId = null; buildInspector(); requestRender(); }
+          break;
+        case "ArrowLeft": case "ArrowRight": case "ArrowUp": case "ArrowDown": {
+          if (!el) break;
+          ev.preventDefault();
+          const st = ev.shiftKey ? 0.5 : 0.1;
+          History.push(S);
+          if (ev.key === "ArrowLeft") el.x -= st;
+          if (ev.key === "ArrowRight") el.x += st;
+          if (ev.key === "ArrowUp") el.y -= st;
+          if (ev.key === "ArrowDown") el.y += st;
+          el.x = +el.x.toFixed(3); el.y = +el.y.toFixed(3);
+          afterChange(true); requestRender();
+          break;
+        }
+        case "r": case "R": {
+          if (!el) break;
+          History.push(S);
+          el.rot += (ev.shiftKey ? -1 : 1) * 15 * D2R;
+          afterChange(true); requestRender();
+          break;
+        }
+        case "g": case "G": toggleSetting("grid"); break;
+        case "o": case "O": toggleSetting("shadows"); break;
+        case "l": case "L": toggleSetting("beams"); break;
+        case "h": case "H": toggleSetting("heat"); break;
+        case "t": case "T": toggleSetting("labels"); break;
+        case "a": case "A": toggleSetting("angles"); break;
+        case "s": case "S": if (!ctrl) toggleSetting("snap"); break;
+        case "f": case "F":
+          if (mode3d) { v3 = { k: 1, ox: 0, oy: 0 }; requestRender(); }
+          else fitView();
+          break;
+        case "c": case "C": setClient(); break;
+      }
+    });
+    window.addEventListener("keyup", ev => {
+      if (ev.code === "Space") { spaceDown = false; els.plan.style.cursor = "default"; }
+    });
+  }
+
+  function doUndo(forRedo) {
+    const prev = forRedo ? History.redo(S) : History.undo(S);
+    if (!prev) return;
+    S = prev;
+    /* (#9) persist (et non saveStore seul) : updatedAt + marquage sync →
+       l'annulation voyage vers l'autre appareil (persist patché → markDirty) */
+    Scene.persist(S, store);
+    els.sceneName.value = S.name;
+    if (selId && !S.elements.find(e => e.id === selId)) { selId = null; buildInspector(); }
+    /* Audit (i) : sujet prévisualisé supprimé par l'undo → retour au repli */
+    if (previewSubjectId && !S.elements.find(e => e.id === previewSubjectId && e.kind === "subject")) previewSubjectId = null;
+    Render.markHeatDirty();
+    syncToggles();
+    requestRender();
+  }
+  function doRedo() { doUndo(true); }
+
+  function toggleSetting(key) {
+    S.settings[key] = !S.settings[key];
+    if (key === "heat" && S.settings.heat) Render.markHeatDirty();
+    syncToggles();
+    afterChange(true);
+  }
+  function syncToggles() {
+    $("tgGrid").classList.toggle("on", S.settings.grid);
+    $("tgShadows").classList.toggle("on", S.settings.shadows);
+    $("tgBeams").classList.toggle("on", S.settings.beams);
+    $("tgHeat").classList.toggle("on", S.settings.heat);
+    $("tgLabels").classList.toggle("on", S.settings.labels);
+    $("tgSnap").classList.toggle("on", S.settings.snap);
+    $("tgAngles").classList.toggle("on", !!S.settings.angles);
+    $("btnUndo").disabled = !History.canUndo();
+    $("btnRedo").disabled = !History.canRedo();
+  }
+
+  /* ══════════ Barre d'outils ══════════ */
+  function bindToolbar() {
+    $("tgGrid").onclick = () => toggleSetting("grid");
+    $("tgShadows").onclick = () => toggleSetting("shadows");
+    $("tgBeams").onclick = () => toggleSetting("beams");
+    $("tgHeat").onclick = () => toggleSetting("heat");
+    $("tgLabels").onclick = () => toggleSetting("labels");
+    $("tgSnap").onclick = () => toggleSetting("snap");
+    $("tgAngles").onclick = () => toggleSetting("angles");
+    $("pvFace").onclick = () => setPvMode("face");
+    $("pv3d").onclick = () => setPvMode("3d");
+    $("pvRadar").onclick = () => setPvMode("radar");
+    $("btnRadar").onclick = () => setPvMode(modeRadar ? "face" : "radar");
+    /* Ratio d'image dans le visualisateur : pilote la caméra liée
+       (ou relie la première caméra du plateau si aucune n'est liée) */
+    const pvA = els.pvAspect;
+    for (const a of DATA.ASPECTS) {
+      const o = document.createElement("option");
+      o.value = a.id; o.textContent = a.name; /* (#11) le nom lisible, comme à l'inspecteur */
+      pvA.appendChild(o);
+    }
+    pvA.onchange = () => {
+      const subj = currentSubject();
+      let cam = subj && subj.camId
+        ? S.elements.find(e => e.id === subj.camId && e.kind === "camera") : null;
+      if (!cam) {
+        const cams = S.elements.filter(e => e.kind === "camera");
+        if (!cams.length) return;
+        cam = cams[0];
+      }
+      /* (#1) History.push AVANT les mutations (contrat scene.js:277) —
+         avant, le push suivant subj.camId laissait un undo no-op */
+      History.push(S);
+      if (subj && subj.camId !== cam.id) subj.camId = cam.id;
+      cam.aspect = pvA.value;
+      afterChange(true); buildInspector(); requestRender();
+    };
+    $("btnUndo").onclick = () => doUndo(false);
+    $("btnRedo").onclick = () => doRedo();
+    $("btnZoomIn").onclick = () => { const r = els.stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1.25); };
+    $("btnZoomOut").onclick = () => { const r = els.stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, 1 / 1.25); };
+    $("btnZoomFit").onclick = fitView;
+    /* Sauvegarde immédiate (2026-12-20) : le persist automatique passe par
+       un debounce de 900 ms ; le bouton (et Ctrl+S) écrit sans attendre. */
+    $("btnSave").onclick = () => { saveNow(); toast("Scène sauvegardée"); };
+    /* ☁ Sync Firebase (item 7) : la scène courante est poussée (persist
+       patché, debounce 2 s) et tirée (sondage 15 s + boot + boutons) */
+    $("btnSync").onclick = () => { renderSyncModal(); openModal("modalSync"); };
+    Sync.bind({
+      currentScene: () => S,
+      currentId: () => S.id,
+      sceneById: id => store.scenes[id],
+      applyRemote: applyRemoteScene,
+    });
+    Sync.start();
+    $("btnScenes").onclick = () => { renderSceneList(); openModal("modalScenes"); };
+    $("btnRoom").onclick = () => { renderRoomModal(); openModal("modalRoom"); };
+    $("btnShare").onclick = () => { renderShareModal(); openModal("modalShare"); };
+    $("btnBilan").onclick = () => { renderBilanModal(); openModal("modalBilan"); };
+    $("btnShots").onclick = () => { renderShotsModal(); openModal("modalShots"); };
+    $("btnFiche").onclick = () => { renderFicheModal(); openModal("modalFiche"); };
+    $("btnDossier").onclick = () => { renderDossierModal(); openModal("modalDossier"); };
+    $("btnMateriel").onclick = () => { renderMaterielModal(); openModal("modalMateriel"); };
+    /* Hub Export (2026-12-21) : « Export » ouvre la modale modalExport —
+       PDF, JPG/PNG, JSON et CSV au même endroit (avant : JSON seul ici,
+       le reste dispersé dans cinq modales). */
+    $("btnExport").onclick = () => openModal("modalExport");
+    $("btnExpDossierPdf").onclick = printDossier;
+    $("btnExpBilanPdf").onclick = printBilan;
+    $("btnExpJpgPlan").onclick = dlPlanJPG;
+    $("btnExpPngPlan").onclick = dlPlanPNG;
+    $("btnExpPngRadar").onclick = dlRadarPNG;
+    $("btnExpJson").onclick = exportJSON;
+    $("btnExpCsvPos").onclick = () => dlCSV(sceneSlug() + "-positions.csv", posCSVRows(positionRows()));
+    $("btnImport").onclick = () => $("fileImport").click();
+    $("fileImport").addEventListener("change", importJSON);
+    els.sceneName.addEventListener("change", () => {
+      const nm = els.sceneName.value.trim() || "Sans nom";
+      if (nm === S.name) return;
+      History.push(S); /* (#29) le renommage s'annule comme les autres champs */
+      S.name = nm;
+      afterChange(true);
+    });
+
+    /* Thèmes (nuit 2026-12-20, chantier 5) : trois variantes du chrome
+       persistées dans lumaplans:theme — le script inline du head a déjà
+       posé data-theme avant le paint, on resynchronise pastilles + meta. */
+    const THEME_BG = { nuit: "#131519", atelier: "#16130f", jour: "#e8eaee" };
+    const applyTheme = name => {
+      const t = THEME_BG[name] ? name : "nuit";
+      if (t === "nuit") document.documentElement.removeAttribute("data-theme");
+      else document.documentElement.setAttribute("data-theme", t);
+      try { localStorage.setItem("lumaplans:theme", t); } catch (e) {}
+      const metaT = document.querySelector('meta[name="theme-color"]');
+      if (metaT) metaT.content = THEME_BG[t];
+      document.querySelectorAll("#themeGroup .theme-dot").forEach(b => b.classList.toggle("on", b.dataset.theme === t));
+    };
+    let thSaved = "nuit";
+    try { thSaved = localStorage.getItem("lumaplans:theme") || "nuit"; } catch (e) {}
+    applyTheme(thSaved);
+    document.querySelectorAll("#themeGroup .theme-dot").forEach(b => { b.onclick = () => applyTheme(b.dataset.theme); });
+
+    /* Mode client (2026-12-20) */
+    $("btnClient").onclick = () => setClient(true);
+    $("btnClientExit").onclick = () => setClient(false);
+    /* Onglets terrain (D6) */
+    $("tabPal").onclick = () => setTab("pal");
+    $("tabScenes").onclick = () => setTab("scenes");
+    $("tabInsp").onclick = () => setTab("insp");
+
+    /* Bouton d'installation PWA (2026-12-20) : n'apparaît que si le
+       navigateur signale beforeinstallprompt (Chrome/Edge, HTTPS). */
+    let deferredPrompt = null;
+    window.addEventListener("beforeinstallprompt", ev => {
+      ev.preventDefault();
+      deferredPrompt = ev;
+      $("btnInstall").classList.remove("hidden");
+    });
+    $("btnInstall").onclick = () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      Promise.resolve(deferredPrompt.userChoice).catch(() => {});
+      deferredPrompt = null;
+      $("btnInstall").classList.add("hidden");
+    };
+
+    /* Raccourcis du manifeste → paramètres d'URL (2026-12-20) */
+    try {
+      const qp = new URLSearchParams(location.search);
+      if (qp.get("new") === "1") $("btnNewScene").click();
+      else if (qp.get("scenes") === "1") $("btnScenes").click();
+      else if (qp.get("bilan") === "1") $("btnBilan").click();
+      else if (qp.get("shots") === "1") $("btnShots").click();
+      else if (qp.get("fiche") === "1") $("btnFiche").click();
+      else if (qp.get("materiel") === "1") $("btnMateriel").click();
+      else if (qp.get("radar") === "1") setPvMode("radar");
+    } catch (e) {}
+
+    syncToggles();
+  }
+
+  /* Onglets Sujet / 3D / Radar : la vue 3D et le radar (§5.9) prennent
+     l'écran principal ; le radar est figé (auto-cadré, sans interaction) */
+  function setPvMode(m) {
+    mode3d = m === "3d";
+    modeRadar = m === "radar";
+    $("pvFace").classList.toggle("on", !mode3d && !modeRadar);
+    $("pv3d").classList.toggle("on", mode3d);
+    $("pvRadar").classList.toggle("on", modeRadar);
+    if (mode3d) {
+      v3 = { k: 1, ox: 0, oy: 0 };
+      els.plan.style.cursor = "grab";
+      els.hint.classList.add("fade");
+    } else {
+      els.plan.style.cursor = "default";
+    }
+    window.__radar = { on: modeRadar };   // sonde (§5.9)
+    requestRender();
+  }
+
+  function saveNow() { Scene.persist(S, store); }
+
+  function afterChange(structural) {
+    if (structural) { Render.markHeatDirty(); Render.markShadowsDirty(); } /* audit (j) */
+    syncToggles();
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(() => Scene.persist(S, store), 900);
+  }
+
+  /* ── Exports multi-formats (2026-12-20) ────────────────────────────
+     dlBlob / dlText / dlCSV : téléchargements (CSV = BOM UTF-8 + séparateur
+     « ; » pour Excel FR) ; dlPlanPNG / dlRadarPNG : captures du canvas
+     #plan ; printZone : remplit une zone @media print puis window.print()
+     → « Imprimer » / « Enregistrer au format PDF » du navigateur.
+     Onglets exportables : Bilan (PDF + CSV), Cadrages (PDF + CSV),
+     Fiche (PDF + PNG), Matériel (PDF + CSV), Radar (PNG), Dossier
+     technique (PDF + PNG plan + PNG radar + CSV positions), Scènes (JSON).
+     Hub « Export » (toolbar, 2026-12-21) : la modale modalExport regroupe
+     PDF Dossier/Bilan, JPG+PNG plan, PNG radar, JSON scène, CSV positions. */
+  function dlBlob(name, blob) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("Export : " + name);
+  }
+  const sceneSlug = () => (S.name.toLowerCase().replace(/[^\w\-]+/gi, "-")
+    .replace(/^-+|-+$/g, "") || "scene");
+  function dlText(name, text, mime) {
+    /* BOM U+FEFF : compatible Excel FR (séparateur « ; ») */
+    dlBlob(name, new Blob(["﻿" + text], { type: (mime || "text/csv") + ";charset=utf-8" }));
+  }
+  const csvCell = v => {
+    const s = String(v == null ? "" : v);
+    return /[";\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  };
+  function dlCSV(name, rows) {
+    dlText(name, rows.map(r => r.map(csvCell).join(";")).join("\r\n"));
+  }
+  /* id passé SANS « # » (ex. « shotPrint ») — les ids sont dérivés du nom */
+  function printZone(id, html) {
+    let div = $(id);
+    if (!div) { div = document.createElement("div"); div.id = id; document.body.appendChild(div); }
+    div.innerHTML = html;
+    /* (#5) body[data-pz] cible LA zone à imprimer : sans ça, @media print
+       affichait les cinq zones d'un coup — les documents imprimés
+       précédents se réimprimaient empilés derrière le nouveau. */
+    document.body.dataset.pz = id;
+    window.print();
+  }
+  /* Captures PNG du canvas — le plan est redessiné d'abord (le canvas peut
+     afficher la vue 3D ou le radar) ; le radar redessine puis rend la main
+     à la vue courante au prochain frame. */
+  function grabPlanPNG(fmt, q) {
+    const cv = $("plan");
+    if (!cv) return "";
+    Render.renderPlan(cv, S, view, { selId, hoverId: null, ghost: null });
+    try { return cv.toDataURL(fmt || "image/png", q); } catch (e) { return ""; }
+  }
+  function dlPlanPNG() {
+    const cv = $("plan");
+    if (!cv) return;
+    const img = grabPlanPNG();
+    if (!img) return;
+    const a = document.createElement("a");
+    a.download = "lumaplan-" + sceneSlug() + ".png";
+    a.href = img;
+    window.__lastPng = { name: a.download, len: a.href.length };
+    a.click();
+    toast("Export : " + a.download);
+    requestRender();
+  }
+  /* JPG (2026-12-21, hub Export) : renderPlan peint le fond du canvas
+     (#0e1013) → canvas opaque, toDataURL("image/jpeg") direct sans
+     composition. Qualité 0,92 : envoi message/mail sans perte visible. */
+  function dlPlanJPG() {
+    const cv = $("plan");
+    if (!cv) return;
+    const img = grabPlanPNG("image/jpeg", 0.92);
+    if (!img) return;
+    const a = document.createElement("a");
+    a.download = "lumaplan-" + sceneSlug() + ".jpg";
+    a.href = img;
+    window.__lastJpg = { name: a.download, len: img.length };
+    a.click();
+    toast("Export : " + a.download);
+    requestRender();
+  }
+  function grabRadarPNG() {
+    const cv = $("plan");
+    if (!cv) return "";
+    Render.renderRadar(cv, S, currentSubject());
+    try { return cv.toDataURL("image/png"); } catch (e) { return ""; }
+  }
+  function dlRadarPNG() {
+    const cv = $("plan");
+    if (!cv) return;
+    const img = grabRadarPNG();
+    if (!img) return;
+    const a = document.createElement("a");
+    a.download = "lumaplan-" + sceneSlug() + "-radar.png";
+    a.href = img;
+    window.__lastRadarPng = { name: a.download, len: a.href.length };
+    a.click();
+    toast("Export : " + a.download);
+    requestRender();
+  }
+
+  /* ── Export / Import / Partage ── */
+  function exportJSON() {
+    /* (#16) même slug que les PNG/CSV : sceneSlug() */
+    dlBlob("lumaplan-" + sceneSlug() + ".json",
+      new Blob([JSON.stringify(S, null, 1)], { type: "application/json" }));
+  }
+  function importJSON(ev) {
+    const f = ev.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      try {
+        const sc = Scene.sanitize(JSON.parse(rd.result));
+        if (!sc) throw new Error("format");
+        History.reset(sc);
+        S = sc;
+        store.scenes[S.id] = S;
+        store.current = S.id;
+        Scene.persist(S, store);
+        els.sceneName.value = S.name;
+        selId = null;
+        Render.markHeatDirty();
+        syncToggles(); buildInspector(); fitView(); requestRender();
+        toast("Scène importée : " + S.name);
+      } catch (e) { toast("Import impossible — JSON invalide"); }
+    };
+    rd.readAsText(f);
+    ev.target.value = "";
+  }
+  function renderShareModal() {
+    const link = location.href.split("#")[0] + "#d=" + Scene.encode(S);
+    $("shareLink").value = link;
+    $("shareMsg").textContent = "";
+  }
+
+  /* ══════════ Modales ══════════ */
+  let openModalId = null;
+  function openModal(id) {
+    els.modalRoot.classList.remove("hidden");
+    els.modalRoot.querySelectorAll(".modal").forEach(m => m.classList.add("hidden"));
+    $(id).classList.remove("hidden");
+    openModalId = id;
+  }
+  function closeModal() { els.modalRoot.classList.add("hidden"); openModalId = null; }
+  function bindModals() {
+    els.modalRoot.addEventListener("pointerdown", ev => { if (ev.target === els.modalRoot) closeModal(); });
+    document.querySelectorAll(".modal-close").forEach(b => b.onclick = closeModal);
+    $("btnNewScene").onclick = () => {
+      const ns = Scene.newScene("Scène " + (Object.keys(store.scenes).length + 1));
+      History.reset(ns);
+      S = ns;
+      store.scenes[ns.id] = ns; store.current = ns.id;
+      Scene.persist(S, store);
+      els.sceneName.value = S.name;
+      selId = null; previewSubjectId = null;
+      Render.markHeatDirty(); syncToggles(); buildInspector(); fitView(); requestRender();
+      closeModal(); toast("Nouvelle scène");
+    };
+    $("btnCopyLink").onclick = () => copyText($("shareLink").value, "Lien copié");
+    $("btnCopyJson").onclick = () => copyText(JSON.stringify(S), "JSON copié");
+  }
+  function copyText(t, msg) {
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
+      .then(() => toast(msg))
+      .catch(() => {
+        const ta = document.createElement("textarea");
+        ta.value = t; document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); ta.remove();
+        toast(msg);
+      });
+  }
+
+  function renderSceneList() {
+    const list = $("sceneList");
+    list.innerHTML = "";
+    const scenes = Object.values(store.scenes).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    if (!scenes.length) {
+      list.innerHTML = '<div class="hint">Aucune scène enregistrée.</div>';
+      return;
+    }
+    for (const sc of scenes) {
+      const card = document.createElement("div");
+      card.className = "scene-card" + (sc.id === S.id ? " current" : "");
+      const nl = sc.elements.filter(e => e.kind === "light").length;
+      const date = new Date(sc.updatedAt || sc.createdAt || Date.now());
+      card.innerHTML =
+        '<div class="sc-info"><div class="sc-name">' + esc(sc.name) + (sc.id === S.id ? "  <span class='hint'>(ouverte)</span>" : "") + "</div>"
+        + '<div class="sc-meta">' + sc.elements.length + " élém. · " + nl + " lumières · " + sc.room.w + "×" + sc.room.h + " m · "
+        + date.toLocaleDateString("fr-FR") + " " + date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + "</div></div>"
+        + '<div class="sc-btns"></div>';
+      const btns = card.querySelector(".sc-btns");
+      const mk = (label, fn, cls) => {
+        const b = document.createElement("button");
+        b.textContent = label;
+        if (cls) b.className = cls;
+        b.onclick = fn;
+        btns.appendChild(b);
+      };
+      if (sc.id !== S.id) mk("Ouvrir", () => {
+        S = sc; store.current = sc.id; Scene.saveStore(store);
+        els.sceneName.value = S.name; selId = null; previewSubjectId = null;
+        Render.markHeatDirty(); syncToggles(); buildInspector(); fitView(); requestRender(); closeModal();
+        Sync.pullScene(S.id, true); /* item 7 : rattrapage si l'autre appareil a bougé */
+      });
+      mk("Doublon", () => {
+        const cp = JSON.parse(JSON.stringify(sc));
+        cp.id = "sc-" + Date.now().toString(36); cp.name = sc.name + " (copie)";
+        cp.updatedAt = Date.now();
+        store.scenes[cp.id] = cp; Scene.saveStore(store);
+        /* (#8) la copie voyage aussi : push direct (pas persist — la scène
+           courante ne change pas, seul le doublon est nouveau) */
+        Sync.pushScene(cp);
+        renderSceneList(); toast("Scène dupliquée");
+      });
+      mk("JSON", () => {
+        const keep = S; S = sc; exportJSON(); S = keep;
+      });
+      mk("Suppr", () => {
+        delete store.scenes[sc.id];
+        if (store.current === sc.id) store.current = null;
+        Scene.saveStore(store); renderSceneList();
+        Sync.tombstone(sc.id); /* item 7 : la suppression voyage aussi */
+      }, "danger");
+      list.appendChild(card);
+    }
+  }
+
+  /* ══════════ Synchronisation Firebase (item 7, 2026-12-20) ══════════
+     Application d'une scène distante (LWW décidé dans sync.js) :
+     scene → sanitize → store ; si c'est la scène courante, reconstruction
+     complète. saveStore (pas persist) : l'horodatage distant est conservé
+     tel quel — aucun PUSH de retour, pas de boucle. Tombstone → retrait
+     (repli sur la scène la plus récente, sinon nouvelle scène). */
+  function applyRemoteScene(id, remoteScene) {
+    if (remoteScene === null) {
+      delete store.scenes[id];
+      if (store.current === id) {
+        const rest = Object.values(store.scenes).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        if (rest.length) { S = rest[0]; store.current = S.id; }
+        else { S = Scene.newScene("Scène 1"); store.scenes[S.id] = S; store.current = S.id; }
+        els.sceneName.value = S.name; selId = null; previewSubjectId = null;
+        History.reset(S);
+        Render.markHeatDirty(); syncToggles(); buildInspector(); fitView(); requestRender();
+      }
+      Scene.saveStore(store);
+      if (openModalId === "modalScenes") renderSceneList();
+      toast("☁ Scène supprimée (synchronisation)");
+      return;
+    }
+    const sc = Scene.sanitize(remoteScene);
+    sc.id = id;
+    store.scenes[id] = sc;
+    Scene.saveStore(store);
+    if (id === S.id) {
+      S = sc;
+      History.reset(S);
+      els.sceneName.value = S.name; selId = null; previewSubjectId = null;
+      Render.markHeatDirty(); syncToggles(); buildInspector(); fitView(); requestRender();
+    }
+    if (openModalId === "modalScenes") renderSceneList();
+    toast("☁ Scène synchronisée");
+  }
+
+  function renderSyncModal() {
+    const body = $("syncBody");
+    const st = Sync.state();
+    const hhmmss = ms => (ms ? new Date(ms).toLocaleTimeString("fr-FR") : "—");
+    body.innerHTML =
+      '<p class="hint">Synchronise la scène courante entre PC et téléphone — REST pur sur un projet <b>Firebase</b> (Realtime Database), sans SDK. Créez un projet, ajoutez une Realtime Database, puis saisissez ici l’<b>URL de la base</b> et un <b>secret</b> (une clé de votre choix — elle figure dans le chemin d’accès). Les deux appareils doivent recevoir le même couple URL + secret.</p>'
+      + '<div class="insp-row"><label>URL de la base</label><input type="text" id="syncDb" placeholder="https://mon-projet-default-rtdb.firebaseio.com" value="' + esc(st.db) + '"></div>'
+      + '<div class="insp-row"><label>Secret de sync</label><input type="text" id="syncSecret" placeholder="ex. ma-cle-de-sync" value="' + esc(st.secret) + '"></div>'
+      + '<div class="insp-row"><label>Activer</label><input type="checkbox" id="syncOn"' + (st.on ? " checked" : "") + '></div>'
+      + '<div id="syncState" class="insp-info"></div>'
+      + '<div class="modal-actions" style="margin-top:12px">'
+      + '<button id="btnSyncPush" class="mbtn">⬆ Pousser maintenant</button>'
+      + '<button id="btnSyncPull" class="mbtn">⬇ Tirer maintenant</button>'
+      + '<span id="syncMsg" class="hint"></span></div>';
+    const line = () => {
+      const s2 = Sync.state();
+      $("syncState").innerHTML = (s2.ready ? "☁ actif" : (s2.db && s2.secret) ? "☁ en pause (cochez Activer)" : "☁ non configuré")
+        + (s2.lastPush ? " · poussé à " + hhmmss(s2.lastPush) : "")
+        + (s2.lastPull ? " · tiré à " + hhmmss(s2.lastPull) : "")
+        + (s2.lastErr ? " · <span class=\"bil-warn\">⚠ " + esc(s2.lastErr) + "</span>" : "");
+    };
+    const applyCfg = () => {
+      Sync.setConfig({ db: $("syncDb").value, secret: $("syncSecret").value, on: $("syncOn").checked });
+      line();
+    };
+    $("syncDb").addEventListener("change", applyCfg);
+    $("syncSecret").addEventListener("change", applyCfg);
+    $("syncOn").addEventListener("change", applyCfg);
+    $("btnSyncPush").onclick = async () => {
+      applyCfg();
+      $("syncMsg").textContent = "poussée…";
+      const r = await Sync.pushNow();
+      $("syncMsg").textContent = r === "off" ? "sync éteinte ou non configurée" : "poussée ✓";
+      line();
+    };
+    $("btnSyncPull").onclick = async () => {
+      applyCfg();
+      $("syncMsg").textContent = "tirée…";
+      const r = await Sync.pullNow();
+      $("syncMsg").textContent = r === "off" ? "sync éteinte ou non configurée" : "tirée ✓";
+      line();
+    };
+    line();
+  }
+
+  function renderRoomModal() {
+    const body = $("roomBody");
+    body.innerHTML =
+      '<div class="insp-row"><label>Largeur (m)</label><input type="number" id="roomW" min="3" max="40" step="0.5" value="' + S.room.w + '"></div>' +
+      '<div class="insp-row"><label>Profondeur (m)</label><input type="number" id="roomH" min="3" max="40" step="0.5" value="' + S.room.h + '"></div>' +
+      '<div class="modal-actions" style="margin-top:12px"><button class="mbtn" id="roomApply">Appliquer</button><span class="hint">Le plan est recadré après application.</span></div>';
+    $("roomApply").onclick = () => {
+      History.push(S);
+      S.room.w = clamp(+$("roomW").value || 9, 3, 40);
+      S.room.h = clamp(+$("roomH").value || 6.5, 3, 40);
+      afterChange(true); closeModal(); fitView(); requestRender();
+      toast("Plateau : " + S.room.w + " × " + S.room.h + " m");
+    };
+  }
+
+  /* Batteries en jeu (V-mount auto ou forcée, externe) par modèle :
+     autonomie ≈ Wh × 90 % ÷ W, nombre pour une journée de 8 h.
+     Partagées par le bilan électrique et la liste matériel. */
+  function battGroupsOf(scene) {
+    const m = new Map();
+    for (const el of scene.elements) {
+      /* Caméras (item 12) : batterie comptée seulement si choisie
+         explicitement — les groupes des lumières restent inchangés
+         quand aucune caméra n'a de batterie. */
+      if (el.kind === "camera") {
+        const dc = DATA.camById[el.defId];
+        const bc = el.battId ? DATA.battById[el.battId] : null;
+        if (!dc || !dc.watts || !bc) continue;
+        const gc = m.get(bc.id) || { id: bc.id, name: bc.name, wh: bc.wh, kg: bc.kg, w: 0, n: 0 };
+        gc.w += dc.watts; gc.n += 1;
+        m.set(bc.id, gc);
+        continue;
+      }
+      if (el.kind !== "light") continue;
+      const d = DATA.lightById[el.modelId];
+      const on = el.on !== false;
+      const eff = on && d ? Math.round(d.watts * (el.power || 80) / 100) : 0;
+      if (!eff) continue;
+      const p = DATA.pwrEffOf(el);
+      if (p !== "V" && p !== "B") continue;
+      const b = DATA.battOf(el);
+      if (!b) continue;
+      const g = m.get(b.id) || { id: b.id, name: b.name, wh: b.wh, kg: b.kg, w: 0, n: 0 };
+      g.w += eff; g.n += 1;
+      m.set(b.id, g);
+    }
+    return [...m.values()].sort((a, b) => b.w - a.w).map(g => ({
+      id: g.id, name: g.name, wh: g.wh, kg: g.kg, w: g.w, n: g.n,
+      h: +(g.wh * 0.9 / g.w).toFixed(2), day: Math.ceil(g.w * 8 / (g.wh * 0.9)),
+    }));
+  }
+
+  /* ══════════ Bilan électrique & plateau (nuit 2026-12-20) ══════════
+     Secteur → ampères 230 V et circuits 16/32 A ; batterie V-mount
+     98 Wh → autonomie et nombre de batteries pour une journée de 8 h.
+     Checklist plateau dérivée de la scène (matériel, mobilier, lest). */
+  /* Bilan électrique : calculs partagés par la modale, l'impression PDF,
+     le CSV et le dossier technique (window.__bilan conservé pour les sondes).
+     Batteries en jeu (V-mount auto ou forcée, externe) : par modèle,
+     autonomie ≈ Wh × 90 % ÷ W et nombre pour une journée de 8 h. */
+  function bilanData() {
+    const lights = S.elements.filter(e => e.kind === "light");
+    const rows = lights.map(el => {
+      const d = DATA.lightById[el.modelId];
+      const p = DATA.pwrEffOf(el);
+      const nominal = d ? d.watts : 0;
+      const on = el.on !== false;
+      return { el, p, nominal, on, batt: DATA.battOf(el),
+               eff: on ? Math.round(nominal * (el.power || 80) / 100) : 0 };
+    });
+    const onR = rows.filter(r => r.eff > 0);
+    const sum = f => onR.filter(f).reduce((a, r) => a + r.eff, 0);
+    const totS = sum(r => r.p === "S"), totV = sum(r => r.p === "V"), totP = sum(r => r.p === "P");
+    const totB = sum(r => r.p === "B");
+    const tot = totS + totV + totP + totB;
+    const amps = totS / 230;
+    const c16 = Math.floor(totS / 2944), rest16 = totS % 2944;
+    const c32 = Math.floor(totS / 5888);
+    /* Audit (l) : Wh réels des batteries V-mount affectées aux lumières
+       (catalogue via battOf) au lieu de la constante 98 Wh ; vmDay =
+       nombre de batteries pour une journée de 8 h, par lumière */
+    const vmRows = onR.filter(r => r.p === "V" && r.batt);
+    const vmWh = vmRows.reduce((a, r) => a + r.batt.wh, 0);
+    const vmH = vmWh && totV ? vmWh * 0.9 / totV : 0;
+    const vmDay = vmWh && totV ? vmRows.reduce((a, r) => a + Math.ceil(r.eff * 8 / (r.batt.wh * 0.9)), 0) : 0;
+    /* Batteries caméras (item 12) : conso corps + autonomie. __bilan des
+       lumières reste inchangé — le total caméras est affiché à part. */
+    const camRows = S.elements
+      .filter(e => e.kind === "camera" && e.battId && DATA.battById[e.battId])
+      .map(el => {
+        const d = DATA.camById[el.defId] || {};
+        const b = DATA.battById[el.battId];
+        const w = d.watts || 0;
+        return { el, d, b, w, h: w ? +(b.wh * 0.9 / w).toFixed(2) : 0 };
+      });
+    const battGroups = battGroupsOf(S);
+    window.__bilan = { n: rows.length, nOn: onR.length, totS, totV, totP, totB, tot,
+                       amps: +amps.toFixed(2), c16, rest16, c32, vmH: +vmH.toFixed(2), vmDay,
+                       batts: battGroups };
+    return { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, vmH, vmDay, battGroups, camRows };
+  }
+
+  function bilanContentHTML(B) {
+    const { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, battGroups, camRows } = B;
+    const P_FR = { S: "Secteur 230 V", V: "V-mount", P: "Batterie intégrée", B: "Batterie externe" };
+    let html = '<div class="bil-sec">Lumières — ' + onR.length + " allumée" + (onR.length > 1 ? "s" : "") + " sur " + rows.length + "</div>";
+    if (!rows.length) {
+      html += '<div class="hint">Aucune lumière sur le plateau.</div>';
+    } else {
+      html += '<table class="bil-t"><thead><tr><th>Lumière</th><th>Alimentation</th><th class="num">Nominale</th><th class="num">Intensité</th><th class="num">Conso</th></tr></thead><tbody>';
+      for (const r of rows) {
+        /* Modèle de batterie affiché si choisi explicitement ou si externe */
+        const alim = r.batt && (r.p === "B" || r.el.battId)
+          ? P_FR[r.p] + '<br><span class="hint">' + esc(r.batt.name) + "</span>"
+          : P_FR[r.p];
+        html += "<tr" + (r.on ? "" : ' class="bil-off"') + '><td>' + esc(r.el.name) + "</td><td>" + alim
+          + '</td><td class="num">' + r.nominal + " W</td><td class=\"num\">" + (r.on ? r.el.power + " %" : "éteinte")
+          + '</td><td class="num"><b>' + r.eff + " W</b></td></tr>";
+      }
+      html += "</tbody></table>";
+    }
+    html += '<div class="bil-tot">';
+    /* (#32) c16 = 0 ⟹ totS < 2944 ⟹ pas de reste : branche morte retirée */
+    const reste16 = c16 ? " + " + rest16 + " W de reste" : "";
+    html += '<div class="card"><div class="bil-k">Secteur 230 V</div><div class="bil-v">' + totS + " W</div>"
+      + '<div class="bil-s">' + (totS ? amps.toFixed(1) + " A" + (c16 ? " · " + c16 + " circuit" + (c16 > 1 ? "s" : "") + " 16 A" + reste16 : "") + (totS > 5888 ? " · " + c32 + " × 32 A" : "") : "—") + "</div></div>";
+    /* Autonomie par carte : classe V-mount puis classe externe,
+       groupées par modèle de batterie (Wh × 90 % ÷ W) */
+    const hintOf = cls => {
+      const m = new Map();
+      for (const r of onR) {
+        if (!r.batt || r.p !== cls) continue;
+        const g = m.get(r.batt.id) || { name: r.batt.name, wh: r.batt.wh, w: 0 };
+        g.w += r.eff;
+        m.set(r.batt.id, g);
+      }
+      return [...m.values()]
+        .map(g => g.name + " ≈ " + (g.wh * 0.9 / g.w).toFixed(1).replace(".", ",") + " h")
+        .join(" · ");
+    };
+    html += '<div class="card"><div class="bil-k">Batteries V-mount</div><div class="bil-v">' + totV + " W</div>"
+      + '<div class="bil-s">' + (totV ? hintOf("V") : "—") + "</div></div>";
+    html += '<div class="card"><div class="bil-k">Batteries intégrées</div><div class="bil-v">' + totP + " W</div>"
+      + '<div class="bil-s">' + (totP ? "sur batteries propres" : "—") + "</div></div>";
+    html += '<div class="card"><div class="bil-k">Batteries externes</div><div class="bil-v">' + totB + " W</div>"
+      + '<div class="bil-s">' + (totB ? hintOf("B") : "—") + "</div></div>";
+    html += '<div class="card"><div class="bil-k">Total plateau</div><div class="bil-v">' + tot + " W</div>"
+      + '<div class="bil-s">' + (tot ? "toutes alimentations" : "—") + "</div></div>";
+    html += "</div>";
+    html += '<div class="hint" style="margin-top:8px">Conso estimée = puissance constructeur × intensité. Circuits : 16 A utilisables à 80 % (2 944 W), 32 A (5 888 W). Batteries : autonomie ≈ Wh × 90 % utiles ÷ W, journée de 8 h.</div>';
+
+    /* Batteries caméras (item 12, 2026-12-20) : affichées seulement si au
+       moins une caméra a une batterie choisie — le bilan des lumières et
+       ses sondes (secs.length === 2) restent inchangés sinon. */
+    if (camRows.length) {
+      html += '<div class="bil-sec">Caméras — batteries</div>';
+      html += '<table class="bil-t"><thead><tr><th>Caméra</th><th>Batterie</th>'
+        + '<th class="num">Conso corps</th><th class="num">Autonomie</th></tr></thead><tbody>';
+      for (const cr of camRows) {
+        html += "<tr><td>" + esc((cr.el.label ? cr.el.label + " — " : "") + (cr.d.name || cr.el.defId))
+          + "</td><td>" + esc(cr.b.name) + '</td><td class="num"><b>' + cr.w + " W</b></td><td class=\"num\">"
+          + cr.h.toFixed(1).replace(".", ",") + " h</td></tr>";
+      }
+      html += "</tbody></table>";
+      html += '<div class="hint">Conso corps typique du catalogue · autonomie ≈ Wh × 90 % ÷ W.</div>';
+    }
+
+    /* Checklist plateau dérivée de la scène */
+    const gear = S.elements.filter(e => e.kind === "gear");
+    const furn = S.elements.filter(e => e.kind === "furniture");
+    const cams = S.elements.filter(e => e.kind === "camera");
+    const cnt = arr => {
+      const m = new Map();
+      for (const e of arr) { const k = (DATA.gearById[e.defId] || DATA.furnById[e.defId] || {}).name || e.defId; m.set(k, (m.get(k) || 0) + 1); }
+      return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    };
+    const line = arr => arr.map(([n, c]) => (c > 1 ? c + "× " : "") + esc(n)).join(" · "); /* audit (h) : esc — noms catalogue ou defId importé */
+    const gearN = cnt(gear), furnN = cnt(furn);
+    const STANDS = DATA.STAND_BAG_IDS; /* (#30) source unique : data.js */
+    const nStand = gear.filter(e => STANDS.includes(e.defId)).length;
+    const nBag = gear.filter(e => e.defId === "sandbag").length;
+    html += '<div class="bil-sec">Checklist plateau — ' + gear.length + " pièce" + (gear.length > 1 ? "s" : "")
+      + " de matériel, " + furn.length + " meuble" + (furn.length > 1 ? "s" : "") + ", " + cams.length + " caméra" + (cams.length > 1 ? "s" : "") + "</div>";
+    html += '<div class="bil-check">';
+    if (gearN.length) html += "<div><b>Matériel :</b> " + line(gearN) + "</div>";
+    /* Batteries choisies sur les lumières : listing du matériel global */
+    if (battGroups.length) {
+      html += "<div><b>Batteries :</b> " + battGroups.map(g => (g.n > 1 ? g.n + "× " : "") + g.name
+        + (g.day > 1 ? " (" + g.day + " pour 8 h)" : "")).join(" · ") + "</div>";
+      const kgB = battGroups.reduce((a, g) => a + g.kg * g.n, 0);
+      if (kgB > 6) html += '<div class="bil-warn">⚠ ' + kgB.toFixed(1).replace(".", ",")
+        + " kg de batteries à transporter — prévoir un kit sac / répartir sur le plateau</div>";
+    }
+    if (furnN.length) html += "<div><b>Mobilier :</b> " + line(furnN) + "</div>";
+    if (nStand && nBag < nStand) html += '<div class="bil-warn">⚠ ' + (nStand - nBag) + " pied" + (nStand - nBag > 1 ? "s" : "")
+      + " sur " + nStand + " sans sac de lest (rappel : un par pied) — " + nBag + " en stock</div>";
+    /* §5.10 chemins/câbles : matériel au sol qui croise un couloir caméra */
+    const warnsP = Light.pathWarnings(S, (currentSubject() || {}).id || ""); /* (#28) */
+    if (warnsP.length) html += '<div class="bil-warn">⚠ ' + warnsP.length + " élément" + (warnsP.length > 1 ? "s" : "")
+      + " au sol sur un chemin caméra" + (warnsP.length > 1 ? "s" : "") + " : "
+      + warnsP.map(wn => esc(wn.el.name) + " (" + esc(wn.cam.label || wn.cam.name || "caméra") + " → sujet)").join(" · ")
+      + " — risque de marche : gaffer à plat ou longer le couloir</div>";
+    if (!gearN.length && !furnN.length) html += '<div class="hint">Plateau vide à côté des lumières.</div>';
+    html += "</div>";
+    return html;
+  }
+
+  function bilanCSVRows(B) {
+    const PF = { S: "Secteur 230 V", V: "V-mount", P: "Batterie intégrée", B: "Batterie externe" };
+    const rows = [["Lumière", "Alimentation", "Nominale (W)", "Intensité", "Conso (W)"]];
+    for (const r of B.rows) {
+      const alim = r.batt && (r.p === "B" || r.el.battId)
+        ? PF[r.p] + " (" + r.batt.name + ")" : PF[r.p];
+      rows.push([r.el.name, alim, r.nominal, r.on ? r.el.power + " %" : "éteinte", r.eff]);
+    }
+    rows.push([]);
+    rows.push(["Total secteur 230 V (W)", B.totS, B.totS ? B.amps.toFixed(1).replace(".", ",") + " A" : ""]);
+    rows.push(["Batteries V-mount (W)", B.totV]);
+    rows.push(["Batteries intégrées (W)", B.totP]);
+    rows.push(["Batteries externes (W)", B.totB]);
+    rows.push(["Total plateau (W)", B.tot]);
+    for (const g of B.battGroups) {
+      rows.push(["Batterie " + g.name, g.n + "×",
+        "≈ " + g.h.toFixed(1).replace(".", ",") + " h", g.day + " pour 8 h"]);
+    }
+    for (const cr of B.camRows || []) {
+      rows.push(["Caméra " + (cr.el.label || cr.d.name || cr.el.defId), cr.b.name, cr.w + " W", "",
+        cr.h.toFixed(1).replace(".", ",") + " h"]);
+    }
+    return rows;
+  }
+
+  /* Bilan papier : zone #bilanPrint + @media print (app.css) */
+  function printBilan() {
+    const B = bilanData();
+    let html = "<h1>Bilan électrique — " + esc(S.name) + "</h1>";
+    html += '<p class="sp-meta">' + new Date().toLocaleDateString("fr-FR")
+      + " · plateau " + S.room.w + " × " + S.room.h + " m · Light on set</p>";
+    html += bilanContentHTML(B);
+    printZone("bilanPrint", html);
+  }
+
+  function renderBilanModal() {
+    const body = $("bilanBody");
+    const B = bilanData();
+    body.innerHTML = '<div class="modal-actions">'
+      + '<button id="btnBilanPrint" class="mbtn">🖨 PDF / imprimer</button>'
+      + '<button id="btnBilanCsv" class="mbtn">⬇ CSV</button>'
+      + '<span class="hint">PDF : « Imprimer » puis « Enregistrer au format PDF ».</span></div>'
+      + bilanContentHTML(B);
+    $("btnBilanPrint").onclick = printBilan;
+    $("btnBilanCsv").onclick = () => dlCSV(sceneSlug() + "-bilan.csv", bilanCSVRows(B));
+  }
+
+  /* ══════════ Shot list (§5.5, 2026-12-20) ══════════
+     Cadrages par scène : nom, caméra, taille de plan, notes.
+     Stockés dans la scène (S.shots) → persistés, partagés, annulables.
+     « Imprimer » remplit #shotPrint (zone @media print) pour la régie. */
+  const TAILLES = ["", "Gros plan", "Tête-épaules", "Buste", "Plan taille", "Américain", "Plan grand"];
+  function renderShotsModal() {
+    const body = $("shotsBody");
+    const cams = S.elements.filter(e => e.kind === "camera");
+    const subj = S.elements.find(e => e.kind === "subject");
+    if (!Array.isArray(S.shots)) S.shots = [];
+    window.__shots = S.shots.length;
+    let html = '<div class="bil-sec">Cadrages de « ' + esc(S.name) + " » — " + S.shots.length
+      + " prise" + (S.shots.length > 1 ? "s" : "") + "</div>";
+    if (!S.shots.length) html += '<div class="hint">Aucun cadrage pour l\'instant — cliquez sur « + Ajouter un cadrage ».</div>';
+    S.shots.forEach((q, i) => {
+      html += '<div class="shot-row" data-i="' + i + '">';
+      html += '<div class="shot-line"><input class="shot-nom" type="text" value="' + esc(q.nom) + '" placeholder="Prise ' + (i + 1) + ' — nom">';
+      html += '<select class="shot-cam"><option value="">— Caméra —</option>';
+      for (const c of cams) {
+        html += '<option value="' + c.id + '"' + (c.id === q.camId ? " selected" : "") + ">"
+          + esc((c.label ? c.label + " · " : "") + (c.name || "Caméra")) + "</option>";
+      }
+      html += "</select>";
+      html += '<select class="shot-taille">';
+      for (const t of TAILLES) {
+        html += '<option value="' + t + '"' + (t === q.taille ? " selected" : "") + ">" + (t || "Cadrage…") + "</option>";
+      }
+      html += "</select>";
+      html += '<button class="mbtn shot-del" title="Supprimer ce cadrage">✕</button></div>';
+      html += '<input class="shot-notes" type="text" value="' + esc(q.notes) + '" placeholder="Notes (optique, mouvement, point…)">';
+      html += "</div>";
+    });
+    html += '<div class="modal-actions" style="margin-top:10px"><button id="btnShotAdd" class="mbtn">+ Ajouter un cadrage</button>'
+      + '<button id="btnShotPrint" class="mbtn">🖨 Imprimer la liste</button>'
+      + '<button id="btnShotCsv" class="mbtn">⬇ CSV</button>'
+      + '<span class="hint">Enregistré avec la scène · imprimable pour l\'équipe</span></div>';
+    body.innerHTML = html;
+    body.querySelectorAll(".shot-row").forEach(rowEl => {
+      const i = +rowEl.dataset.i;
+      const q = S.shots[i];
+      rowEl.querySelector(".shot-nom").addEventListener("change", ev => { History.push(S); q.nom = ev.target.value; afterChange(true); });
+      rowEl.querySelector(".shot-notes").addEventListener("change", ev => { History.push(S); q.notes = ev.target.value; afterChange(true); });
+      rowEl.querySelector(".shot-taille").addEventListener("change", ev => { History.push(S); q.taille = ev.target.value; afterChange(true); });
+      rowEl.querySelector(".shot-cam").addEventListener("change", ev => {
+        History.push(S);
+        q.camId = ev.target.value;
+        /* Taille auto : hauteur visible au sujet pour cette caméra */
+        const cam = S.elements.find(e => e.id === q.camId);
+        if (cam && subj) {
+          const fov = Light.fovOf(cam);
+          const dd = Math.hypot(cam.x - subj.x, cam.y - subj.y);
+          const auto = Light.shotSizeOf(2 * dd * Math.tan(fov.v / 2));
+          /* shotSizeOf rend du minuscule ; TAILLES s'affiche en capitale —
+             on normalise sur l'entrée TAILLES pour que le select matche */
+          q.taille = TAILLES.find(t => t && t.toLowerCase() === auto.toLowerCase()) || auto;
+          rowEl.querySelector(".shot-taille").value = q.taille;
+        }
+        afterChange(true);
+      });
+      rowEl.querySelector(".shot-del").onclick = () => { History.push(S); S.shots.splice(i, 1); afterChange(true); renderShotsModal(); };
+    });
+    $("btnShotAdd").onclick = () => {
+      History.push(S);
+      S.shots.push({
+        id: "sh-" + Date.now().toString(36) + "-" + S.shots.length,
+        nom: "", camId: cams.length ? cams[0].id : "", taille: "", notes: "",
+      });
+      afterChange(true);
+      renderShotsModal();
+    };
+    $("btnShotPrint").onclick = printShotList;
+    $("btnShotCsv").onclick = () => dlCSV(sceneSlug() + "-shotlist.csv", shotsCSVRows());
+  }
+
+  /* Shot list : table et lignes CSV partagées (impression #shotPrint,
+     export CSV, dossier technique) */
+  function shotsTableHTML() {
+    const cams = S.elements.filter(e => e.kind === "camera");
+    let html = '<table class="sp-t"><thead><tr><th>#</th><th>Prise</th><th>Caméra</th><th>Taille</th><th>Notes</th></tr></thead><tbody>';
+    S.shots.forEach((q, i) => {
+      const cam = S.elements.find(e => e.id === q.camId);
+      html += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(q.nom || "Prise " + (i + 1)) + "</b></td><td>"
+        + esc(cam ? (cam.label ? cam.label + " — " + (cam.name || "") : (cam.name || "")) : "—")
+        + "</td><td>" + esc(q.taille || "—") + "</td><td>" + esc(q.notes || "") + "</td></tr>";
+    });
+    html += "</tbody></table>";
+    return html;
+  }
+  function shotsCSVRows() {
+    const cams = S.elements.filter(e => e.kind === "camera");
+    const rows = [["#", "Prise", "Caméra", "Taille", "Notes"]];
+    S.shots.forEach((q, i) => {
+      const cam = S.elements.find(e => e.id === q.camId);
+      rows.push([i + 1, q.nom || "Prise " + (i + 1),
+        cam ? (cam.label ? cam.label + " — " + (cam.name || "") : (cam.name || "")) : "—",
+        q.taille || "", q.notes || ""]);
+    });
+    return rows;
+  }
+  /* Liste papier « régie » : zone #shotPrint + @media print (app.css) */
+  function printShotList() {
+    const cams = S.elements.filter(e => e.kind === "camera");
+    let html = "<h1>Shot list — " + esc(S.name) + "</h1>";
+    html += '<p class="sp-meta">' + cams.length + " caméra" + (cams.length > 1 ? "s" : "")
+      + " · " + new Date().toLocaleDateString("fr-FR") + " · Light on set</p>";
+    html += shotsTableHTML();
+    printZone("shotPrint", html);
+  }
+
+  /* ══════════ Fiche équipe (§5.6, 2026-12-20) ══════════
+     Tech print du chef électricien : vue de dessus (capture du canvas),
+     table des lumières (nom, alimentation, puissance effective,
+     modificateur + gel/soie, hauteur, angle au sujet + distance),
+     caméras / matériel / mobilier. Impression via #fichePrint
+     (@media print, app.css) ; PNG du plan en téléchargement. */
+  const P_FR = { S: "230 V", V: "V-mount", P: "Batterie", B: "Batterie ext." };
+
+  function ficheRows() {
+    const lights = S.elements.filter(e => e.kind === "light");
+    const subj = S.elements.find(e => e.kind === "subject");
+    return lights.map(el => {
+      const d = DATA.lightById[el.modelId] || {};
+      const on = el.on !== false;
+      const eff = on ? Math.round((d.watts || 0) * (el.power || 80) / 100) : 0;
+      const mod = DATA.modById[el.modifier] || {};
+      let modTxt = esc(mod.name || el.modifier || "—");
+      if (el.silk) modTxt += " + soie";
+      if (el.gel && el.gel !== "none") modTxt += " · " + esc((DATA.gelById[el.gel] || {}).name || el.gel);
+      let hgt, ang;
+      if (d.sun) {
+        hgt = "az " + (el.sunAz === undefined ? 215 : el.sunAz) + "° · alt "
+          + (el.sunAlt === undefined ? 35 : el.sunAlt) + "°";
+        ang = "parallèle";
+      } else {
+        hgt = (el.height != null ? el.height : 0).toFixed(2).replace(".", ",") + " m";
+        if (subj) {
+          /* Angle au sujet : 0° = devant le sujet (comme relAngle faceContrib) */
+          const dx = el.x - subj.x, dy = el.y - subj.y;
+          const rel = (Math.atan2(dy, dx) - subj.rot) * 180 / Math.PI;
+          ang = Math.round(((rel % 360) + 360) % 360) + "° · "
+            + Math.hypot(dx, dy).toFixed(1).replace(".", ",") + " m";
+        } else {
+          ang = "—";
+        }
+      }
+      return { el, d, on, eff, modTxt, hgt, ang, p: DATA.pwrEffOf(el), batt: DATA.battOf(el) };
+    });
+  }
+
+  function ficheTableHTML(rows) {
+    let html = '<table class="sp-t"><thead><tr><th>#</th><th>Lumière</th><th>Alim</th>'
+      + "<th>Puissance</th><th>Modificateur</th><th>Hauteur</th><th>Angle / Dist.</th></tr></thead><tbody>";
+    rows.forEach((r, i) => {
+      const alim = r.batt && (r.p === "B" || r.el.battId)
+        ? P_FR[r.p] + ' <span class="hint">(' + esc(r.batt.name) + ")</span>"
+        : P_FR[r.p];
+      html += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(r.el.name) + "</b></td><td>"
+        + alim
+        + "</td><td>" + (r.on ? "<b>" + r.eff + " W</b> · " + r.el.power + " %" : "éteinte")
+        + "</td><td>" + r.modTxt + "</td><td>" + r.hgt + "</td><td>" + r.ang + "</td></tr>";
+    });
+    html += "</tbody></table>";
+    const onN = rows.filter(r => r.on);
+    const tot = onN.reduce((a, r) => a + r.eff, 0);
+    html += '<div class="hint">Total plateau : <b>' + tot + " W</b> — " + onN.length
+      + " lumière" + (onN.length > 1 ? "s" : "") + " allumée" + (onN.length > 1 ? "s" : "")
+      + " sur " + rows.length + ". Angle au sujet : 0° = devant.</div>";
+    return html;
+  }
+
+  function ficheGearHTML() {
+    const gear = S.elements.filter(e => e.kind === "gear");
+    const furn = S.elements.filter(e => e.kind === "furniture");
+    const cams = S.elements.filter(e => e.kind === "camera");
+    const cnt = arr => {
+      const m = new Map();
+      for (const e of arr) {
+        const k = (DATA.gearById[e.defId] || DATA.furnById[e.defId] || {}).name || e.defId;
+        m.set(k, (m.get(k) || 0) + 1);
+      }
+      return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    };
+    const line = arr => arr.map(([n, c]) => (c > 1 ? c + "× " : "") + esc(n)).join(" · "); /* audit (h) : esc — noms catalogue ou defId importé */
+    let html = "";
+    if (cams.length) {
+      html += "<div><b>Caméras :</b> "
+        + cams.map(c => esc((c.label ? c.label + " — " : "") + (c.name || ""))).join(" · ") + "</div>";
+    }
+    if (gear.length) html += "<div><b>Matériel (" + gear.length + ") :</b> " + line(cnt(gear)) + "</div>";
+    /* Batteries choisies sur les lumières (catalogue BATTERIES) */
+    const battM = new Map();
+    for (const el of S.elements) {
+      if (el.kind !== "light") continue;
+      const b = DATA.battOf(el);
+      if (!b) continue;
+      battM.set(b.name, (battM.get(b.name) || 0) + 1);
+    }
+    if (battM.size) {
+      html += "<div><b>Batteries :</b> " + [...battM.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([n, c]) => (c > 1 ? c + "× " : "") + n).join(" · ") + "</div>";
+    }
+    if (furn.length) html += "<div><b>Mobilier (" + furn.length + ") :</b> " + line(cnt(furn)) + "</div>";
+    return html ? '<div class="bil-check" style="margin-top:6px">' + html + "</div>" : "";
+  }
+
+  function ficheHTML() {
+    /* (#4) grabPlanPNG redessine le plan avant capture — sans ça, la fiche
+       (aperçu, PDF, PNG) embarquait la vue 3D ou le radar affiché ; le tick
+       suivant rend la main à la vue courante */
+    let img = grabPlanPNG();
+    requestRender();
+    window.__ficheImg = img;
+    let html = "<h1>Fiche équipe — " + esc(S.name) + "</h1>";
+    html += '<p class="sp-meta">' + new Date().toLocaleDateString("fr-FR") + " · plateau "
+      + S.room.w + " × " + S.room.h + " m · Light on set</p>";
+    if (img) html += '<img class="fiche-plan" src="' + img + '" alt="Plan de lumière">';
+    html += ficheTableHTML(ficheRows());
+    html += ficheGearHTML();
+    return html;
+  }
+
+  function renderFicheModal() {
+    const body = $("ficheBody");
+    const rows = ficheRows();
+    const lights = S.elements.filter(e => e.kind === "light");
+    const gear = S.elements.filter(e => e.kind === "gear");
+    const html = ficheHTML();
+    window.__fiche = {
+      nLights: lights.length, nGear: gear.length, nRows: rows.length,
+      hasImg: !!window.__ficheImg, imgLen: (window.__ficheImg || "").length,
+    };
+    body.innerHTML = html + '<div class="fiche-actions">'
+      + '<button id="btnFichePrint" class="mbtn">🖨 Imprimer la fiche</button>'
+      + '<button id="btnFichePng" class="mbtn">⬇ PNG du plan</button>'
+      + '<span class="hint">Tech print : vue de dessus, lumières, matériel.</span></div>';
+    $("btnFichePrint").onclick = printFiche;
+    $("btnFichePng").onclick = () => {
+      /* (#4) plan redessiné d'abord ; (#16) sceneSlug comme les autres exports */
+      const img = grabPlanPNG();
+      requestRender();
+      if (!img) return;
+      const a = document.createElement("a");
+      a.download = "lumaplan-" + sceneSlug() + ".png";
+      a.href = img;
+      window.__lastPng = { name: a.download, len: a.href.length };
+      a.click();
+    };
+  }
+
+  /* Fiche papier : zone #fichePrint + @media print (app.css) */
+  function printFiche() {
+    let div = $("fichePrint");
+    if (!div) {
+      div = document.createElement("div");
+      div.id = "fichePrint";
+      document.body.appendChild(div);
+    }
+    div.innerHTML = ficheHTML();
+    window.print();
+  }
+
+  /* ══════════ Matériel à prendre / à ramener (2026-12-20) ══════════
+     Checklist consolidée de la scène : lumières, modification et
+     gélatines, supports et lest, matériel plateau, batteries, caméras
+     et optiques, mobilier, objets portés. Cases cochées mémorisées
+     dans la scène (S.packed, clés « section§nom »). Impression papier
+     via #matPrint. */
+  function matLines() {
+    const out = [];
+    const add = (sec, key, txt, note, warn) => out.push({ sec, key, txt, note: note || "", warn: !!warn });
+    const lights = S.elements.filter(e => e.kind === "light");
+    const gear = S.elements.filter(e => e.kind === "gear");
+    const furn = S.elements.filter(e => e.kind === "furniture");
+    const cams = S.elements.filter(e => e.kind === "camera");
+    const cntOf = (arr, nameOf) => {
+      const m = new Map();
+      for (const e of arr) { const k = nameOf(e); m.set(k, (m.get(k) || 0) + 1); }
+      return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    };
+    const line = (n, name) => (n > 1 ? n + "× " : "") + name;
+    const gearName = e => (DATA.gearById[e.defId] || {}).name || e.defId;
+
+    /* Lumières (par modèle) */
+    for (const [nm, n] of cntOf(lights, e => e.name)) add("Lumières", "lum§" + nm, line(n, nm));
+    /* Modification & gélatines (lumières équipées) */
+    const modM = new Map();
+    for (const el of lights) {
+      const gel = el.gel && el.gel !== "none" ? DATA.gelById[el.gel] : null;
+      if (el.modifier === "bare" && !el.silk && !gel) continue;
+      const parts = [(DATA.modById[el.modifier] || {}).name || el.modifier || "—"];
+      if (el.silk) parts.push("soie 216");
+      if (gel) parts.push(gel.name);
+      const k = parts.join(" + ");
+      modM.set(k, (modM.get(k) || 0) + 1);
+    }
+    for (const [nm, n] of [...modM.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])))
+      add("Modification", "mod§" + nm, line(n, nm));
+    /* Supports & lest */
+    const STANDS = DATA.STAND_BAG_IDS; /* (#30) source unique : data.js */
+    const stands = gear.filter(e => STANDS.includes(e.defId));
+    const bags = gear.filter(e => e.defId === "sandbag");
+    for (const [nm, n] of cntOf(stands, gearName)) add("Supports", "sup§" + nm, line(n, nm));
+    if (bags.length) add("Supports", "sup§Sac de lest", line(bags.length, "Sac de lest"), "1 par pied");
+    if (stands.length && bags.length < stands.length)
+      add("Supports", "sup§warn", (stands.length - bags.length) + " pied" + (stands.length - bags.length > 1 ? "s" : "")
+        + " sans sac de lest", "rappel : un par pied", true);
+    /* Matériel plateau (le reste du matériel) */
+    const rest = gear.filter(e => !STANDS.includes(e.defId) && e.defId !== "sandbag");
+    for (const [nm, n] of cntOf(rest, gearName)) add("Matériel plateau", "mat§" + nm, line(n, nm));
+    /* Batteries (V-mount + externes) */
+    for (const g of battGroupsOf(S))
+      add("Batteries", "batt§" + g.id, line(g.n, g.name),
+        "≈ " + g.h.toFixed(1).replace(".", ",") + " h · " + g.day + " pour 8 h · "
+        + (g.kg * g.day).toFixed(1).replace(".", ",") + " kg");
+    /* Caméras (une ligne par caméra — l'objectif a sa propre ligne) */
+    for (const c of cams) {
+      const d = DATA.camById[c.defId] || {};
+      const nm = (c.label ? c.label + " · " : "") + (d.brand ? d.brand + " " : "") + (d.name || c.defId);
+      /* Batterie caméra (item 12) : nom + autonomie sur la ligne */
+      let noteC = c.nd > 0 ? "ND " + String(c.nd).replace(".", ",") + " IL" : "";
+      const cbM = c.battId ? DATA.battById[c.battId] : null;
+      const wM = d.watts || 0;
+      if (cbM && wM) {
+        noteC += (noteC ? " · " : "") + cbM.name + " ≈ "
+          + (cbM.wh * 0.9 / wM).toFixed(1).replace(".", ",") + " h";
+      }
+      add("Caméras", "cam§" + c.id, nm, noteC);
+    }
+    /* Objectifs (par focale, avec les repères des caméras qui les montent) */
+    const lensM = new Map();
+    for (const c of cams) {
+      const k = c.lensName || "—";
+      const g = lensM.get(k) || { n: 0, where: [] };
+      g.n++; if (c.label) g.where.push(c.label);
+      lensM.set(k, g);
+    }
+    for (const [nm, g] of [...lensM.entries()].sort((a, b) => b[1].n - a[1].n || a[0].localeCompare(b[0])))
+      add("Objectifs", "obj§" + nm, (g.n > 1 ? g.n + "× " : "") + nm, g.where.join(", "));
+    /* Accessoires caméra (cartes, trépieds vidéo, micros, batteries…) */
+    const accM = new Map();
+    for (const c of cams) {
+      if (!Array.isArray(c.acc)) continue;
+      for (const aid of c.acc) {
+        const a = DATA.accById[aid];
+        if (!a) continue;
+        const g = accM.get(aid) || { n: 0, name: a.name, kg: a.kg || 0, where: [] };
+        /* n = quantité (doublons), where = caméras sans doublon */
+        g.n++; if (c.label && g.where.indexOf(c.label) < 0) g.where.push(c.label);
+        accM.set(aid, g);
+      }
+    }
+    for (const [aid, g] of [...accM.entries()].sort((a, b) => b[1].n - a[1].n || a[1].name.localeCompare(b[1].name))) {
+      const kgT = g.kg * g.n; /* cartes SD à 0,01 kg → 2 décimales, pas « 0,0 kg » */
+      add("Accessoires caméra", "acc§" + aid, (g.n > 1 ? g.n + "× " : "") + g.name,
+        g.where.join(", ") + (kgT > 0 ? " · " + (kgT < 0.1 ? kgT.toFixed(2) : kgT.toFixed(1)).replace(".", ",") + " kg" : ""));
+    }
+    /* Mobilier */
+    for (const [nm, n] of cntOf(furn, e => (DATA.furnById[e.defId] || {}).name || e.defId))
+      add("Mobilier", "furn§" + nm, line(n, nm));
+    /* Objets portés par les sujets */
+    const carM = new Map();
+    for (const el of S.elements) {
+      if (el.kind !== "subject" || !Array.isArray(el.carried)) continue;
+      for (const cid of el.carried) {
+        const nm = (DATA.carriedById[cid] || {}).name || cid;
+        carM.set(nm, (carM.get(nm) || 0) + 1);
+      }
+    }
+    for (const [nm, n] of [...carM.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])))
+      add("Portés", "car§" + nm, line(n, nm));
+    return out;
+  }
+
+  function matHTML() {
+    const lines = matLines();
+    const packed = S.packed || {};
+    let html = "", sec = "";
+    for (const ln of lines) {
+      if (ln.sec !== sec) { sec = ln.sec; html += '<div class="bil-sec">' + sec + "</div>"; }
+      if (ln.warn) {
+        html += '<div class="bil-warn">⚠ ' + esc(ln.txt) + (ln.note ? " — " + esc(ln.note) : "") + "</div>";
+        continue;
+      }
+      const on = !!packed[ln.key];
+      html += '<div class="mat-line' + (on ? " mat-on" : "") + '" data-k="' + esc(ln.key) + '">'
+        + '<input type="checkbox"' + (on ? " checked" : "") + ">"
+        + '<span class="mat-txt">' + esc(ln.txt) + "</span>"
+        + (ln.note ? '<span class="mat-note">' + esc(ln.note) + "</span>" : "")
+        + "</div>";
+    }
+    return html;
+  }
+
+  function renderMaterielModal() {
+    const body = $("matBody");
+    S.packed = S.packed || {};
+    const lines = matLines();
+    const checkable = lines.filter(l => !l.warn);
+    const nOn = checkable.filter(l => S.packed[l.key]).length;
+    window.__mat = {
+      nLines: checkable.length, nChecked: nOn, nWarn: lines.length - checkable.length,
+      secs: [...new Set(lines.map(l => l.sec))],
+      keys: checkable.map(l => l.key),
+    };
+    body.innerHTML = '<div class="modal-actions"><button id="btnMatPrint" class="mbtn">🖨 Imprimer la liste</button>'
+      + '<button id="btnMatCsv" class="mbtn">⬇ CSV</button>'
+      + '<button id="btnMatReset" class="mbtn">Tout décocher</button>'
+      + '<span class="hint" id="matProg">' + nOn + " / " + checkable.length + " lignes cochées</span></div>"
+      + matHTML();
+    $("btnMatPrint").onclick = printMat;
+    $("btnMatCsv").onclick = () => dlCSV(sceneSlug() + "-materiel.csv", matCSVRows());
+    $("btnMatReset").onclick = () => { S.packed = {}; saveNow(); renderMaterielModal(); };
+    body.onchange = ev => {
+      const t = ev.target;
+      if (!t || t.type !== "checkbox" || !t.parentElement || !t.parentElement.dataset.k) return;
+      const k = t.parentElement.dataset.k;
+      if (t.checked) S.packed[k] = 1; else delete S.packed[k];
+      t.parentElement.classList.toggle("mat-on", t.checked);
+      saveNow();
+      const cl = matLines().filter(l => !l.warn);
+      const on = cl.filter(l => S.packed[l.key]).length;
+      const pr = $("matProg");
+      if (pr) pr.textContent = on + " / " + cl.length + " lignes cochées";
+    };
+  }
+
+  /* Liste partagée (impression #matPrint, CSV, dossier technique) — ☐/☑ */
+  function matRowsHTML() {
+    const lines = matLines();
+    const packed = S.packed || {};
+    let html = "", sec = "";
+    for (const ln of lines) {
+      if (ln.sec !== sec) { sec = ln.sec; html += '<div class="bil-sec">' + sec + "</div>"; }
+      html += ln.warn
+        ? '<div class="bil-warn">⚠ ' + esc(ln.txt) + (ln.note ? " — " + esc(ln.note) : "") + "</div>"
+        : '<div class="mat-print-line">' + (packed[ln.key] ? "☑" : "☐") + " " + esc(ln.txt)
+          + (ln.note ? ' <span class="hint">(' + esc(ln.note) + ")</span>" : "") + "</div>";
+    }
+    return html;
+  }
+  function matCSVRows() {
+    const lines = matLines();
+    const packed = S.packed || {};
+    const rows = [["Section", "Article", "Notes", "Pris"]];
+    for (const ln of lines) {
+      rows.push([ln.sec, (ln.warn ? "⚠ " : "") + ln.txt, ln.note || "",
+        ln.warn ? "" : (packed[ln.key] ? "☑" : "☐")]);
+    }
+    return rows;
+  }
+  /* Liste papier : zone #matPrint + @media print (app.css) — cases ☐/☑ */
+  function printMat() {
+    let html = "<h1>Matériel — " + esc(S.name) + "</h1>";
+    html += '<p class="sp-meta">' + new Date().toLocaleDateString("fr-FR")
+      + " · à prendre / à ramener · Light on set</p>";
+    html += matRowsHTML();
+    printZone("matPrint", html);
+  }
+
+  /* ══════════ Dossier technique (2026-12-20) ══════════
+     Document complet remis aux techniciens qui installent : plan et radar
+     capturés, table des positions de tous les éléments, mise en place pas
+     à pas (lumières puis caméras), alimentation, cadrages, checklist.
+     Impression PDF via #dossierPrint ; PNG plan / radar ; CSV positions. */
+  const KIND_ORD = { subject: 0, camera: 1, light: 2, furniture: 3, gear: 4 };
+  const f2 = v => (Math.round(v * 100) / 100).toFixed(2).replace(".", ",");
+  const rotDeg = el => Math.round((((el.rot || 0) * 180 / Math.PI) % 360) + 360) % 360;
+
+  /* Une ligne par élément, triées par famille (sujet, caméras, lumières,
+     mobilier, matériel) puis par nom. h = hauteur de la lumière (m). */
+  function positionRows() {
+    const rows = [];
+    for (const el of S.elements) {
+      const r = { kind: el.kind, el, nom: "", x: el.x || 0, y: el.y || 0, h: "", det: "" };
+      if (el.kind === "light") {
+        const d = DATA.lightById[el.modelId] || {};
+        const mod = (DATA.modById[el.modifier] || {}).name || el.modifier || "";
+        r.nom = el.name || d.name || "Lumière";
+        r.h = el.height != null ? el.height : 0;
+        r.det = (d.name ? d.name + " · " : "") + (mod || "nu")
+          + (el.silk ? " + soie" : "")
+          + (el.gel && el.gel !== "none" ? " · " + esc((DATA.gelById[el.gel] || {}).name || el.gel) : "");
+      } else if (el.kind === "camera") {
+        const d = DATA.camById[el.defId] || {};
+        r.nom = (el.label ? el.label + " — " : "") + (d.brand ? d.brand + " " : "") + (d.name || el.defId);
+        r.det = esc(el.lensName || "objectif —")
+          + (el.nd > 0 ? " · ND " + String(el.nd).replace(".", ",") : "");
+      } else if (el.kind === "furniture") {
+        const d = DATA.furnById[el.defId] || {};
+        r.nom = d.name || el.defId;
+        r.det = (d.w ? f2(d.w) + " × " + f2(d.d) + " m" : "")
+          + (d.seatH ? " · assise à " + f2(d.seatH) + " m" : "");
+      } else if (el.kind === "subject") {
+        r.nom = el.name || "Sujet";
+        r.det = (el.pose === "assis" ? "assis" : el.pose === "debout" ? "debout" : "")
+          + (el.seat ? " · " + esc((DATA.furnById[el.seat] || {}).name || el.seat) : ""); /* (#18) ternaire mort : branches identiques */
+      } else if (el.kind === "gear") {
+        r.nom = (DATA.gearById[el.defId] || {}).name || el.defId;
+      }
+      rows.push(r);
+    }
+    rows.sort((a, b) => (KIND_ORD[a.kind] - KIND_ORD[b.kind])
+      || String(a.nom).localeCompare(String(b.nom), "fr"));
+    rows.forEach((r, i) => { r.num = i + 1; });
+    return rows;
+  }
+
+  function posTableHTML(rows) {
+    let html = '<table class="sp-t"><thead><tr><th>#</th><th>Type</th><th>Élément</th>'
+      + "<th>X (m)</th><th>Y (m)</th><th>Rot (°)</th><th>Hauteur (m)</th><th>Détails</th></tr></thead><tbody>";
+    for (const r of rows) {
+      html += "<tr><td>" + r.num + "</td><td>" + (DATA.KIND_LABEL[r.kind] || r.kind) + "</td><td><b>"
+        + esc(r.nom) + "</b></td><td>" + f2(r.x) + "</td><td>" + f2(r.y) + "</td><td>" + rotDeg(r.el)
+        + "</td><td>" + (r.h !== "" ? f2(r.h) : "—") + "</td><td>" + r.det + "</td></tr>";
+    }
+    html += "</tbody></table>";
+    return html;
+  }
+
+  function posCSVRows(rows) {
+    const out = [["N°", "Type", "Élément", "X (m)", "Y (m)", "Rot (°)", "Hauteur (m)", "Détails"]];
+    for (const r of rows) {
+      out.push([r.num, DATA.KIND_LABEL[r.kind] || r.kind, r.nom, f2(r.x), f2(r.y), rotDeg(r.el),
+        r.h !== "" ? f2(r.h) : "", String(r.det).replace(/<[^>]+>/g, "")]);
+    }
+    return out;
+  }
+
+  /* Mise en place pas à pas : les lumières allumées d'abord (pas numérotés),
+     support le plus proche (pied ≤ 2,5 m), puis hauteur/visée/intensité/alim,
+     et les avertissements de chemins câbles (§5.10). */
+  function setupStepsHTML() {
+    const lights = S.elements.filter(e => e.kind === "light");
+    const subj = S.elements.find(e => e.kind === "subject");
+    const gear = S.elements.filter(e => e.kind === "gear");
+    const PF = { S: "secteur 230 V", V: "V-mount", P: "batterie intégrée", B: "batterie externe" };
+    let html = "";
+    if (subj) {
+      html += '<div class="ds-step"><b>★ Sujet</b> — placer à <b>X ' + f2(subj.x) + " m · Y "
+        + f2(subj.y) + " m</b>, orientation " + rotDeg(subj) + "°"
+        + (subj.pose === "assis" ? ", position assise" : "") + ".</div>";
+    }
+    if (!lights.length) html += '<div class="hint">Aucune lumière sur le plateau.</div>';
+    const sorted = ficheRows().slice()
+      .sort((a, b) => ((b.on ? 1 : 0) - (a.on ? 1 : 0))
+        || String(a.el.name).localeCompare(String(b.el.name), "fr"));
+    let n = 0;
+    for (const r of sorted) {
+      const el = r.el;
+      n++;
+      const d = DATA.lightById[el.modelId] || {};
+      html += '<div class="ds-step"><b>' + n + ". " + esc(el.name) + "</b> — "
+        + esc(d.name || el.modelId || "lumière")
+        + (r.modTxt && r.modTxt !== "—" ? " · " + r.modTxt : " · nu");
+      if (d.sun) {
+        html += "<br>Soleil : " + r.hgt + " — projection parallèle, aucun pied à régler.</div>";
+      } else {
+        /* (#13) le « pied » = un support qui se leste (STAND_BAG_IDS) —
+           avant, un drapeau ou un sac de lest à 2 m était nommé « pied » */
+        let sup = null, best = 2.5;
+        for (const g of gear) {
+          if (DATA.STAND_BAG_IDS.indexOf(g.defId) < 0) continue;
+          const dd = Math.hypot((g.x || 0) - (el.x || 0), (g.y || 0) - (el.y || 0));
+          if (dd < best) { best = dd; sup = g; }
+        }
+        const supName = sup ? (DATA.gearById[sup.defId] || {}).name || sup.defId : "";
+        html += "<br>Poser le pied" + (supName ? " (" + esc(supName) + ")" : "")
+          + " à <b>X " + f2(el.x) + " m · Y " + f2(el.y) + " m</b>, tête à <b>" + r.hgt + "</b>,"
+          + " visée sujet : <b>" + r.ang + "</b> (0° = devant le sujet)";
+        html += ", intensité <b>" + (r.on ? el.power + " % (" + r.eff + " W)" : "éteinte") + "</b>";
+        html += ", alimentation " + (PF[r.p] || "—")
+          + (r.batt && (r.p === "B" || el.battId) ? " (" + esc(r.batt.name) + ")" : "") + ".</div>";
+      }
+    }
+    const warns = Light.pathWarnings(S, (currentSubject() || {}).id || ""); /* (#28) */
+    if (warns.length) {
+      html += '<div class="bil-warn">⚠ Chemins câbles : '
+        + warns.map(wn => esc(wn.el.name) + " (" + esc(wn.cam.label || wn.cam.name || "caméra") + " → sujet)").join(" · ")
+        + " — matériel au sol sur un couloir caméra : gaffer à plat ou longer le couloir.</div>";
+    }
+    return html;
+  }
+
+  function camSectionHTML() {
+    const cams = S.elements.filter(e => e.kind === "camera");
+    if (!cams.length) return '<div class="hint">Pas de caméra sur le plateau.</div>';
+    let html = "";
+    for (const c of cams) {
+      const d = DATA.camById[c.defId] || {};
+      html += '<div class="ds-step"><b>' + esc((c.label ? c.label + " — " : "")
+        + (d.brand ? d.brand + " " : "") + (d.name || c.defId)) + "</b>";
+      html += "<br>Poser la caméra à <b>X " + f2(c.x) + " m · Y " + f2(c.y) + " m</b>, axe "
+        + rotDeg(c) + "° vers le plateau";
+      html += ", objectif <b>" + esc(c.lensName || "—") + "</b>";
+      if (c.nd > 0) html += ", ND " + String(c.nd).replace(".", ",");
+      const acc = (c.acc || []).map(a => (DATA.accById[a] || {}).name).filter(Boolean);
+      if (acc.length) html += ", accessoires : " + esc(acc.join(" · "));
+      const qs = (S.shots || []).filter(q => q.camId === c.id);
+      if (qs.length) html += ". Cadrages : " + esc(qs.map((q, i) => q.nom || "Prise " + (i + 1)).join(" · "));
+      html += ".</div>";
+    }
+    return html;
+  }
+
+  function alimSectionHTML(B) {
+    let html = '<div class="bil-check">';
+    html += "<div><b>Secteur 230 V :</b> " + B.totS + " W"
+      + (B.totS ? " ≈ " + B.amps.toFixed(1).replace(".", ",") + " A"
+        + (B.c16 ? " · " + B.c16 + " circuit" + (B.c16 > 1 ? "s" : "") + " 16 A" : "") : "") + "</div>";
+    html += "<div><b>Batteries V-mount :</b> " + B.totV + " W"
+      + (B.totV ? " · autonomie ≈ " + B.vmH.toFixed(1).replace(".", ",") + " h" : "") + "</div>";
+    html += "<div><b>Batteries intégrées / externes :</b> " + (B.totP + B.totB) + " W</div>";
+    html += "<div><b>Total plateau :</b> " + B.tot + " W</div>";
+    if (B.battGroups.length) {
+      html += "<div><b>Batteries à transporter :</b> "
+        + B.battGroups.map(g => (g.n > 1 ? g.n + "× " : "") + g.name).join(" · ") + "</div>";
+    }
+    html += "</div>";
+    html += '<div class="hint">Circuits : 16 A utilisables à 80 % (2 944 W), 32 A (5 888 W).'
+      + " Batteries : autonomie ≈ Wh × 90 % utiles ÷ W.</div>";
+    return html;
+  }
+
+  function dossierHTML() {
+    const pos = positionRows();
+    const imgPlan = grabPlanPNG();
+    const imgRadar = grabRadarPNG();
+    requestRender();   /* la vue courante revient au prochain frame */
+    window.__dossier = {
+      nEls: S.elements.length, nRows: pos.length,
+      nLights: S.elements.filter(e => e.kind === "light").length,
+      nCams: S.elements.filter(e => e.kind === "camera").length,
+      hasPlan: !!imgPlan, hasRadar: !!imgRadar,
+      planLen: imgPlan.length, radarLen: imgRadar.length,
+    };
+    const B = bilanData();
+    let html = "<h1>Dossier technique — " + esc(S.name) + "</h1>";
+    html += '<p class="sp-meta">' + new Date().toLocaleDateString("fr-FR")
+      + " · plateau " + S.room.w + " × " + S.room.h + " m · " + S.elements.length + " éléments"
+      + " · Light on set</p>";
+    html += '<div class="bil-sec">Plan de plateau</div>';
+    if (imgPlan) html += '<img class="fiche-plan" src="' + imgPlan + '" alt="Plan de lumière">';
+    html += '<div class="bil-sec">Radar de placement</div>';
+    if (imgRadar) html += '<img class="fiche-plan" src="' + imgRadar + '" alt="Radar de placement">';
+    html += '<div class="bil-sec">Repères</div>';
+    html += '<div class="hint">Coordonnées en mètres depuis le coin haut-gauche du plateau'
+      + " (X le long de la largeur, Y le long de la profondeur). Rotation en degrés trigonométriques"
+      + " (0° = axe +X du plateau). Angle au sujet : 0° = devant le sujet, sens horaire."
+      + " Les hauteurs de lumières se mesurent du sol à la tête (source).</div>";
+    html += '<div class="bil-sec">Position du matériel — ' + pos.length + " élément"
+      + (pos.length > 1 ? "s" : "") + "</div>";
+    html += posTableHTML(pos);
+    html += '<div class="bil-sec">Mise en place — lumières</div>';
+    html += setupStepsHTML();
+    html += '<div class="bil-sec">Caméras</div>';
+    html += camSectionHTML();
+    html += '<div class="bil-sec">Alimentation</div>';
+    html += alimSectionHTML(B);
+    html += '<div class="bil-sec">Cadrages</div>';
+    html += (S.shots && S.shots.length) ? shotsTableHTML() : '<div class="hint">Aucun cadrage défini.</div>';
+    html += '<div class="bil-sec">Checklist plateau — à prendre / à ramener</div>';
+    html += matRowsHTML();
+    html += '<p class="hint" style="margin-top:10px">Document généré par Light on set — scène « '
+      + esc(S.name) + ' » · le fichier JSON de la scène s\'importe via le bouton Import.</p>';
+    return html;
+  }
+
+  /* Dossier papier : zone #dossierPrint + @media print (app.css) */
+  function printDossier() {
+    printZone("dossierPrint", dossierHTML());
+  }
+
+  function renderDossierModal() {
+    const body = $("dossierBody");
+    body.innerHTML = '<div class="modal-actions">'
+      + '<button id="btnDossierPdf" class="mbtn">🖨 PDF / imprimer</button>'
+      + '<button id="btnDossierPlan" class="mbtn">🖼 PNG du plan</button>'
+      + '<button id="btnDossierRadar" class="mbtn">🖼 PNG du radar</button>'
+      + '<button id="btnDossierCsv" class="mbtn">⬇ CSV positions</button>'
+      + '<span class="hint">Document complet pour l\'équipe : positions, mise en place,'
+      + " alimentation, cadrages, checklist.</span></div>"
+      + dossierHTML();
+    $("btnDossierPdf").onclick = printDossier;
+    $("btnDossierPlan").onclick = dlPlanPNG;
+    $("btnDossierRadar").onclick = dlRadarPNG;
+    $("btnDossierCsv").onclick = () => dlCSV(sceneSlug() + "-positions.csv", posCSVRows(positionRows()));
+  }
+
+  /* ══════════ Inspecteur ══════════ */
+  function buildInspector() {
+    const box = els.inspector;
+    const el = selId && S.elements.find(e => e.id === selId);
+    box.innerHTML = "";
+    if (!el) {
+      els.inspType.textContent = "";
+      box.innerHTML = '<div class="insp-empty">Cliquez sur un élément du plan pour régler ses propriétés.<br><br>'
+        + "· Glissez depuis la bibliothèque pour ajouter<br>"
+        + "· <b>R</b> pivoter, <b>Suppr</b> effacer, flèches déplacer<br>"
+        + "· Clic droit : menu de l'élément<br><br>"
+        + "Molette : zoom · Espace/clic milieu : déplacer la vue</div>";
+      return;
+    }
+    els.inspType.textContent = DATA.KIND_LABEL[el.kind];
+
+    /* Titre */
+    const head = document.createElement("div");
+    head.className = "insp-title-el";
+    const icoCv = document.createElement("canvas");
+    icoCv.className = "it-ico";
+    head.appendChild(icoCv);
+    const tt = document.createElement("div");
+    tt.innerHTML = '<div class="it-name">' + esc(el.name) + '</div><div class="it-kind">' + DATA.KIND_LABEL[el.kind] + " · " + esc(el.defId) + "</div>";
+    head.appendChild(tt);
+    box.appendChild(head);
+    Render.drawElementIcon(icoCv, el, 34);
+
+    const row = (label, control) => {
+      const r = document.createElement("div");
+      r.className = "insp-row";
+      const l = document.createElement("label"); l.textContent = label;
+      r.appendChild(l); r.appendChild(control);
+      box.appendChild(r);
+      return r;
+    };
+    const sec = title => {
+      const d = document.createElement("div");
+      d.className = "insp-sec-title";
+      d.textContent = title;
+      box.appendChild(d);
+    };
+    const num = (val, min, max, step, fn) => {
+      const i = document.createElement("input");
+      i.type = "number"; i.value = val; i.min = min; i.max = max; i.step = step;
+      i.addEventListener("change", () => { History.push(S); fn(+i.value); afterChange(true); requestRender(); });
+      return i;
+    };
+    const rng = (val, min, max, step, fn, fmt) => {
+      const wrap = document.createElement("div");
+      wrap.className = "range-wrap";
+      const i = document.createElement("input");
+      i.type = "range"; i.min = min; i.max = max; i.step = step; i.value = val;
+      const v = document.createElement("span");
+      v.className = "range-val";
+      v.textContent = fmt ? fmt(val) : val;
+      i.addEventListener("pointerdown", () => { gesturePushed = false; });
+      i.addEventListener("input", () => {
+        if (!gesturePushed) { History.push(S); gesturePushed = true; }
+        fn(+i.value);
+        v.textContent = fmt ? fmt(+i.value) : +i.value;
+        afterChange(true); requestRender();
+      });
+      wrap.appendChild(i); wrap.appendChild(v);
+      return wrap;
+    };
+    const sel = (opts, cur, fn) => {
+      const s = document.createElement("select");
+      for (const [v, t] of opts) {
+        const o = document.createElement("option");
+        o.value = v; o.textContent = t;
+        if (v === cur) o.selected = true;
+        s.appendChild(o);
+      }
+      s.addEventListener("change", () => { History.push(S); fn(s.value); afterChange(true); buildInspector(); requestRender(); });
+      return s;
+    };
+    const txt = (val, fn) => {
+      const i = document.createElement("input");
+      i.type = "text"; i.value = val;
+      i.addEventListener("change", () => { History.push(S); fn(i.value); afterChange(true); requestRender(); });
+      return i;
+    };
+    const check = (val, fn) => {
+      const i = document.createElement("input");
+      i.type = "checkbox"; i.checked = !!val;
+      i.addEventListener("change", () => { History.push(S); fn(i.checked); afterChange(true); requestRender(); });
+      return i;
+    };
+    const swatches = (colors, cur, fn) => {
+      const wrap = document.createElement("div");
+      wrap.className = "swatches";
+      for (const c of colors) {
+        const b = document.createElement("div");
+        b.className = "swatch" + (c === cur ? " on" : "");
+        b.style.background = c;
+        b.onclick = () => { History.push(S); fn(c); afterChange(true); buildInspector(); requestRender(); };
+        wrap.appendChild(b);
+      }
+      return wrap;
+    };
+    /* Select groupé par marque (optgroup) */
+    const selG = (groups, cur, fn) => {
+      const s = document.createElement("select");
+      for (const [label, opts] of groups) {
+        const og = document.createElement("optgroup");
+        og.label = label;
+        for (const [v, t] of opts) {
+          const o = document.createElement("option");
+          o.value = v; o.textContent = t;
+          if (v === cur) o.selected = true;
+          og.appendChild(o);
+        }
+        s.appendChild(og);
+      }
+      s.addEventListener("change", () => { History.push(S); fn(s.value); afterChange(true); buildInspector(); requestRender(); });
+      return s;
+    };
+    /* Nuancier + couleur libre */
+    const colorRow = (colors, cur, fn) => {
+      const wrap = document.createElement("div");
+      wrap.className = "color-row";
+      wrap.appendChild(swatches(colors, cur, fn));
+      const i = document.createElement("input");
+      i.type = "color"; i.value = cur; i.className = "color-pick";
+      i.title = "Couleur libre";
+      i.addEventListener("pointerdown", () => { gesturePushed = false; });
+      i.addEventListener("input", () => {
+        if (!gesturePushed) { History.push(S); gesturePushed = true; }
+        fn(i.value); afterChange(true); requestRender();
+      });
+      i.addEventListener("change", () => { gesturePushed = false; });
+      wrap.appendChild(i);
+      return wrap;
+    };
+
+    /* — Commun — */
+    sec("Général");
+    row("Nom", txt(el.name, v => { el.name = v; }));
+    row("Position X", num(el.x, -20, 60, 0.05, v => { el.x = v; }));
+    row("Position Y", num(el.y, -20, 60, 0.05, v => { el.y = v; }));
+    row("Orientation", rng(Math.round(el.rot * R2D), -180, 180, 1, v => { el.rot = v * D2R; }, v => v + "°"));
+
+    /* Angle par rapport à la face du sujet — repositionne sur l'arc (distance conservée) */
+    if (el.kind !== "subject") {
+      /* (#2) le lien vit sur le SUJET : subject.camId === id de la caméra */
+      const sbA = (el.kind === "camera" && S.elements.find(e => e.kind === "subject" && e.camId === el.id))
+               || S.elements.find(e => e.kind === "subject");
+      if (sbA) {
+        let relA = Math.atan2(el.y - sbA.y, el.x - sbA.x) - sbA.rot;
+        relA = Math.atan2(Math.sin(relA), Math.cos(relA)) * R2D;
+        row("Angle face", rng(Math.round(relA), -180, 180, 1, v => {
+          const dA = Math.hypot(el.x - sbA.x, el.y - sbA.y);
+          const aA = sbA.rot + v * D2R;
+          el.x = +(sbA.x + Math.cos(aA) * dA).toFixed(3);
+          el.y = +(sbA.y + Math.sin(aA) * dA).toFixed(3);
+        }, v => v === 0 ? "0° face" : Math.abs(v) + "° " + (v > 0 ? "droite" : "gauche")));
+      }
+    }
+
+    /* — Spécialités — */
+    if (el.kind === "subject") {
+      sec("Sujet");
+      row("Taille", rng(el.height, 1.3, 2.15, 0.01, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+      row("Épaules", rng(el.shoulders, 0.3, 0.62, 0.01, v => { el.shoulders = v; }, v => (v * 100).toFixed(0) + " cm"));
+      /* Posture (it8) : la hauteur des yeux nourrit le moteur lumière
+         (élévation des contributions), le cadrage de l'aperçu et le buste 3D. */
+      row("Posture", sel([["debout", "Debout"], ["assis", "Assis"]], el.pose || "debout", v => { el.pose = v; }));
+      /* Nuit 2026-12-20 : assise au choix (la hauteur d'assise alimente
+         la hauteur des yeux du moteur) + objet porté par le sujet. */
+      if ((el.pose || "debout") === "assis") {
+        const seats = DATA.FURNITURE.filter(x => x.cat === "assise");
+        row("Assise", sel([["", "Chaise générique (0,45 m)"]].concat(
+          seats.map(x => [x.id, x.name + " (" + String(x.seatH).replace(".", ",") + " m)"])
+            .sort((a, b) => byLabel(a[1], b[1]))),
+          el.seat || "", v => { el.seat = v; }));
+      }
+      /* Multi-portés (2026-12-20) : plusieurs objets à la fois
+         (micro à main + guitare, perche + cravate…). Cases à cocher. */
+      row("Objets portés", (() => {
+        const grid = document.createElement("div");
+        grid.className = "car-grid";
+        for (const c of [...DATA.CARRIED].sort((a, b) => byLabel(a.name, b.name))) {
+          const lab = document.createElement("label");
+          lab.className = "car-chip";
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = (el.carried || []).indexOf(c.id) >= 0;
+          cb.addEventListener("change", () => {
+            History.push(S); /* (#1) AVANT la mutation (contrat History, scene.js) */
+            if (!Array.isArray(el.carried)) el.carried = [];
+            const i = el.carried.indexOf(c.id);
+            if (cb.checked && i < 0) el.carried.push(c.id);
+            if (!cb.checked && i >= 0) el.carried.splice(i, 1);
+            afterChange(true); requestRender();
+          });
+          lab.appendChild(cb);
+          lab.appendChild(document.createTextNode(c.name));
+          grid.appendChild(lab);
+        }
+        return grid;
+      })());
+      row("Bras", sel(DATA.ARMS.map(a => [a.id, a.name]).sort((a, b) => byLabel(a[1], b[1])),
+        el.arms || "bas", v => { el.arms = v; }));
+      /* V6 : repères de cadrage corporel dans l'aperçu corps entier */
+      row("Repères cadrage", sel([["1", "Affichés"], ["0", "Masqués"]],
+        el.guides === false ? "0" : "1", v => { el.guides = v === "1"; }));
+
+      sec("Visage");
+      row("Sexe", sel(DATA.SEXES.map(x => [x.id, x.name]).sort((a, b) => byLabel(a[1], b[1])),
+        el.sex || "homme", v => { el.sex = v; }));
+      row("Coiffure", sel(DATA.HAIRS.map(h => [h.id, h.name]).sort((a, b) => byLabel(a[1], b[1])),
+        el.hair || "court", v => { el.hair = v; }));
+      row("Cheveux", colorRow(DATA.HAIR_COLORS, el.hairColor || "#2c2620", v => { el.hairColor = v; }));
+      row("Barbe", sel(DATA.BEARDS.map(b => [b.id, b.name]).sort((a, b) => byLabel(a[1], b[1])),
+        el.beard || "none", v => { el.beard = v; }));
+      row("Lunettes", check(el.glasses, v => { el.glasses = v; }));
+      row("Peau", colorRow(DATA.SKINS, el.skin || DATA.SKINS[0], v => { el.skin = v; }));
+      row("Vêtements", colorRow(DATA.SHIRTS, el.shirt || DATA.SHIRTS[0], v => { el.shirt = v; }));
+
+      sec("Caméra liée");
+      const cams = S.elements.filter(e => e.kind === "camera");
+      row("Caméra", sel([["", "— aucune —"]].concat(
+        cams.map(c => [c.id, (c.label || c.name) + " — " + c.lens + " mm"])
+          .sort((a, b) => byLabel(a[1], b[1]))),
+        el.camId || "", v => { el.camId = v || ""; }));
+    }
+
+    if (el.kind === "camera") {
+      sec("Caméra");
+      row("Modèle", selG(DATA.camGroups, el.defId, v => {
+        el.defId = v;
+        const c = DATA.camById[v];
+        el.name = c.brand + " " + c.name;
+        el.sensor = c.sensor.slice();
+        el.lens = c.lens; el.lensName = c.lensName; el.lensId = "";
+        el.camHeight = c.height; el.mount = c.mounts[0];
+        el.lensMount = c.lensMount || "—";
+        delete el.lensEq;
+      }));
+      row("Repère", txt(el.label || "", v => { el.label = v; }));
+      row("Sujet", (() => {
+        const subsC = S.elements.filter(e => e.kind === "subject");
+        const linkedSubj = subsC.find(sb => sb.camId === el.id);
+        return sel([["", "— aucune —"]].concat(subsC.map(sb => [sb.id, (sb.label || sb.name) + (sb.camId ? " · liée" : "")])), linkedSubj ? linkedSubj.id : "", v => {
+          for (const sb of subsC) if (sb.camId === el.id) sb.camId = "";
+          if (v) {
+            const sb = subsC.find(x => x.id === v);
+            if (sb) { sb.camId = el.id; previewSubjectId = sb.id; }
+          }
+        });
+      })());
+      row("Capteur", (() => {
+        const d = document.createElement("div");
+        d.textContent = el.sensor[0].toFixed(2).replace(".", ",") + " × " + el.sensor[1].toFixed(2).replace(".", ",") + " mm · monture " + (el.lensMount || "—");
+        d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+        return d;
+      })());
+      const selLens = DATA.lensById[el.lensId] || null;
+      const curLens = selLens || DATA.LENSES.find(l => l.mm === el.lens);
+      row("Objectif", selG(DATA.lensGroups, curLens ? curLens.id : "", v => {
+        const l = DATA.lensById[v];
+        el.lensId = l.id;
+        /* Zoom : la focale actuelle reste dans la plage réelle ; fixe : verrouillée */
+        el.lens = l.mmMin ? clamp(el.lens, l.mmMin, l.mmMax) : l.mm;
+        el.lensName = l.name;
+      }));
+      if (selLens && selLens.mmMin) {
+        /* Zoom : curseur borné par la plage réelle de l'objectif */
+        row("Focale", rng(clamp(el.lens, selLens.mmMin, selLens.mmMax), selLens.mmMin, selLens.mmMax, 1, v => { el.lens = v; }, v => v + " mm"));
+      } else if (selLens) {
+        /* Fixe : focale verrouillée à celle de l'objectif */
+        row("Focale", (() => {
+          const d = document.createElement("div");
+          d.textContent = el.lens + " mm · fixe";
+          d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+          return d;
+        })());
+      } else {
+        row("Focale", rng(clamp(el.lens, 8, 300), 8, 300, 1, v => { el.lens = v; }, v => v + " mm"));
+      }
+      row("Ratio", sel(DATA.ASPECTS.map(a => [a.id, a.name]), el.aspect, v => { el.aspect = v; }));
+      const fov = Light.fovOf(el);
+      row("Champ", (() => {
+        const d = document.createElement("div");
+        d.innerHTML = (fov.h * R2D).toFixed(1).replace(".", ",") + "° × " + (fov.v * R2D).toFixed(1).replace(".", ",") + "° (h × v)<br>"
+          + "diag " + (fov.d * R2D).toFixed(1).replace(".", ",") + "° · recadrage ×" + fov.crop.toFixed(2).replace(".", ",");
+        d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+        return d;
+      })());
+      row("Hauteur", rng(el.camHeight, 0.3, 2.6, 0.05, v => { el.camHeight = v; }, v => v.toFixed(2) + " m"));
+      row("Support", sel([["tripode", "Trépied"], ["slider", "Slider"], ["dolly", "Dolly"], ["gimbal", "Gimbal"], ["steadicam", "Steadicam"], ["epaule", "Épaule"], ["main", "Main"], ["platine", "Platine"]], el.mount, v => { el.mount = v; }));
+      /* Alimentation caméra (item 12, 2026-12-20) : batterie V-lock /
+         Gold-mount / NP-F du catalogue BATTERIES — conso corps typique +
+         autonomie. Sans choix : batterie interne ou plaque NP-F du modèle. */
+      sec("Caméra — alimentation");
+      const camW = (DATA.camById[el.defId] || {}).watts || 0;
+      const battsC = DATA.BATTERIES.map(x => [x.id, x.name]).sort((a, b) => byLabel(a[1], b[1]));
+      row("Batterie", sel([["", "— interne / plaque —"]].concat(battsC),
+        el.battId || "", v => { el.battId = v; }));
+      const cbC = el.battId ? DATA.battById[el.battId] : null;
+      const diC = document.createElement("div");
+      diC.className = "insp-info";
+      diC.innerHTML = camW
+        ? "Conso corps ≈ <span class='mono'>" + camW + " W</span>"
+          + (cbC
+            ? " · ≈ <span class='mono'>" + (cbC.wh * 0.9 / camW).toFixed(1).replace(".", ",") + " h</span> ("
+              + cbC.wh + " Wh × 90 % ÷ " + camW + " W) · " + String(cbC.kg).replace(".", ",") + " kg · " + cbC.mount
+            : "")
+        : "—";
+      box.appendChild(diC);
+      /* Mise au point (it8) : 0 = auto sur le sujet lié, sinon distance
+         manuelle en mètres — le flou de l'aperçu suit le cercle de confusion. */
+      row("Mise au point", rng(el.focus || 0, 0, 20, 0.05, v => { el.focus = v; },
+        v => v < 0.4 ? "auto · sujet" : v.toFixed(2).replace(".", ",") + " m"));
+      /* Distorsion d'objectif (it8) : boulet grand-angle → coussinet télé */
+      const lnsD = el.lensId ? DATA.lensById[el.lensId] : null;
+      const k1d = Light.k1Of(el.lens, !!(lnsD && lnsD.mmMin));
+      row("Distorsion", (() => {
+        const d = document.createElement("div");
+        const nomD = k1d < -0.0015 ? "boulet" : k1d > 0.0015 ? "coussinet" : "neutre";
+        d.innerHTML = nomD + " <span class='mono'>" + Math.abs(k1d * 100).toFixed(1).replace(".", ",") + " %</span> · k2 " + (k1d / 4).toFixed(3).replace(".", ",");
+        d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+        return d;
+      })());
+      /* Profondeur de champ pour le sujet visé */
+      const focusD = Light.focusDistOf(el, S);
+      if (focusD > 0) {
+        const dof = Light.dofOf(el, focusD);
+        const fr2D = v => v.toFixed(2).replace(".", ",");
+        row("Profondeur", (() => {
+          const d = document.createElement("div");
+          const farS = dof.far === Infinity ? "∞" : fr2D(dof.far);
+          const etend = dof.far === Infinity ? "≥ " + fr2D(dof.far - dof.near) : fr2D(dof.far - dof.near);
+          d.innerHTML = "Net de <span class='mono'>" + fr2D(dof.near) + " m</span> à <span class='mono'>" + farS + "</span><br>"
+            + "Étendue <span class='mono'>" + etend + " m</span> · MD <span class='mono'>" + fr2D(focusD) + " m</span><br>"
+            + "Hyperfocale <span class='mono'>" + dof.hyper.toFixed(1).replace(".", ",") + " m</span>";
+          d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+          return d;
+        })());
+      }
+
+      /* Accessoires caméra (2026-12-20, puis listes déroulantes +
+         quantités) : select groupé par catégorie (alphabétique) pour
+         ajouter, puis une ligne par accessoire posé avec compteurs
+         − / + (plusieurs cartes SD identiques = id répété dans el.acc).
+         Repris dans la checklist « 🎒 Matériel ». */
+      row("Accessoires", (() => {
+        const wrap = document.createElement("div");
+        const list = document.createElement("div");
+        const renderList = () => {
+          list.innerHTML = "";
+          const counts = new Map();
+          for (const aid of (el.acc || [])) counts.set(aid, (counts.get(aid) || 0) + 1);
+          const ids = [...counts.keys()].sort((x, y) => byLabel(DATA.accById[x].name, DATA.accById[y].name));
+          for (const aid of ids) {
+            const a = DATA.accById[aid];
+            const n = counts.get(aid);
+            const line = document.createElement("div");
+            line.className = "acc-line";
+            const nm = document.createElement("span");
+            nm.className = "acc-nm";
+            nm.textContent = (n > 1 ? n + "× " : "") + a.name;
+            nm.title = a.cat + (a.kg ? " · " + String(a.kg).replace(".", ",") + " kg l'unité" : "");
+            line.appendChild(nm);
+            const btns = document.createElement("span");
+            btns.className = "acc-btns";
+            const mk = (lab, title, fn) => {
+              const b = document.createElement("button");
+              b.type = "button"; b.className = "mbtn acc-b"; b.textContent = lab; b.title = title;
+              b.onclick = fn; btns.appendChild(b);
+            };
+            mk("−", "Retirer un", () => {
+              History.push(S); /* (#1) AVANT la mutation */
+              const i = el.acc.indexOf(aid);
+              if (i >= 0) el.acc.splice(i, 1);
+              afterChange(true); renderList(); requestRender();
+            });
+            mk("+", "Ajouter un", () => {
+              History.push(S); /* (#1) AVANT la mutation */
+              el.acc.push(aid);
+              afterChange(true); renderList(); requestRender();
+            });
+            line.appendChild(btns);
+            list.appendChild(line);
+          }
+          if (!ids.length) {
+            const h = document.createElement("div");
+            h.className = "hint";
+            h.textContent = "Aucun accessoire — choisissez-en un ci-dessous.";
+            list.appendChild(h);
+          }
+        };
+        const s = document.createElement("select");
+        const ph = document.createElement("option");
+        ph.value = ""; ph.textContent = "Ajouter un accessoire…";
+        s.appendChild(ph);
+        const cats = [...new Set(DATA.ACCESSORIES.map(a => a.cat))].sort(byLabel);
+        for (const c of cats) {
+          const og = document.createElement("optgroup");
+          og.label = c;
+          for (const a of DATA.ACCESSORIES.filter(x => x.cat === c).sort((x, y) => byLabel(x.name, y.name))) {
+            const o = document.createElement("option");
+            o.value = a.id; o.textContent = a.name;
+            og.appendChild(o);
+          }
+          s.appendChild(og);
+        }
+        s.addEventListener("change", () => {
+          if (!s.value) return;
+          History.push(S); /* (#1) AVANT la mutation (le garde « valeur vide » d'abord) */
+          if (!Array.isArray(el.acc)) el.acc = [];
+          el.acc.push(s.value);
+          afterChange(true); renderList(); requestRender();
+          s.value = "";
+        });
+        const top = document.createElement("div");
+        top.className = "acc-add";
+        top.appendChild(s);
+        wrap.appendChild(top);
+        wrap.appendChild(list);
+        renderList();
+        return wrap;
+      })());
+
+      sec("Exposition");
+      row("ISO", sel(DATA.ISOS.map(i => [String(i), String(i)]), String(el.iso), v => { el.iso = +v; }));
+      row("Ouverture", sel(DATA.APERTURES.map(a => [String(a), "f/" + String(a).replace(".", ",")]), String(el.aperture), v => { el.aperture = +v; }));
+      row("Obturateur", sel(DATA.SHUTTERS.map(s => [s, s]), el.shutter, v => { el.shutter = v; }));
+      /* Règle du 180° (2026-12-20) : rappel sous l'obturateur */
+      row("180°", (() => {
+        const d = document.createElement("div");
+        d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+        d.textContent = "1/(2 × im/s) — 1/50 s pour 25 im/s";
+        return d;
+      })());
+      row("Filtre ND", sel(DATA.ND.map(n => [String(n.il), n.label]), String(el.nd || 0), v => { el.nd = +v; }));
+      /* Profil d'image (it11) : courbe + zebres du visualisateur */
+      const profC = DATA.pictProfileById(el.profile || "709");
+      row("Profil d'image", selG(DATA.profileGroups, el.profile || "709", v => { el.profile = v; }));
+      /* Balance des blancs (item 14, réglage fin 2026-12-21) : continu,
+       plus de paliers — curseur 2 000 → 10 000 K (pas de 10 K), saisie
+       numérique exacte (0 = Auto), case Auto. Le tirage du visualisateur
+       (Light.cctToRGB) était déjà continu ; c'était le menu à 8 options
+       qui sautait de 800 K en 800 K. */
+      const lOn = S.elements.filter(e => e.kind === "light" && e.on !== false && (e.power || 0) > 0)
+        .sort((a, b) => (b.power || 0) - (a.power || 0));
+      const domK = lOn.length ? Light.cctOfRGB(Light.lightColor(lOn[0])) : 0;
+      let wbDw = null;
+      const wbSync = () => {
+        if (!wbDw) return;
+        wbDw.innerHTML = domK
+          ? "Lumière dominante <span class='mono'>" + domK + " K</span>"
+            + (el.wbK
+              ? " · WB " + el.wbK + " K → " + (el.wbK > domK + 300 ? "tirage chaud" : el.wbK < domK - 300 ? "tirage froid" : "quasi neutre")
+              : " · WB auto → neutre")
+          : "— aucune lumière allumée —";
+      };
+      const wbBox = document.createElement("div");
+      wbBox.className = "wb-fine";
+      const wbL1 = document.createElement("div");
+      wbL1.className = "range-wrap";
+      const wbI = document.createElement("input");
+      wbI.type = "range"; wbI.min = 2000; wbI.max = 10000; wbI.step = 10;
+      wbI.value = el.wbK || (domK >= 2000 && domK <= 10000 ? Math.round(domK / 10) * 10 : 5600);
+      const wbV = document.createElement("span");
+      wbV.className = "range-val";
+      wbV.textContent = el.wbK ? el.wbK + " K" : "auto";
+      wbL1.appendChild(wbI); wbL1.appendChild(wbV);
+      const wbL2 = document.createElement("div");
+      wbL2.className = "wb-line";
+      const wbN = document.createElement("input");
+      wbN.type = "number"; wbN.min = 0; wbN.max = 10000; wbN.step = 10;
+      wbN.value = el.wbK || 0;
+      const wbK2 = document.createElement("span");
+      wbK2.className = "wb-k";
+      wbK2.textContent = "K";
+      const wbAutoLab = document.createElement("label");
+      wbAutoLab.className = "wb-auto";
+      const wbA = document.createElement("input");
+      wbA.type = "checkbox"; wbA.checked = !el.wbK;
+      wbAutoLab.appendChild(wbA);
+      wbAutoLab.appendChild(document.createTextNode(" Auto"));
+      wbL2.appendChild(wbN); wbL2.appendChild(wbK2); wbL2.appendChild(wbAutoLab);
+      wbBox.appendChild(wbL1); wbBox.appendChild(wbL2);
+      wbI.addEventListener("pointerdown", () => { gesturePushed = false; });
+      wbI.addEventListener("input", () => {
+        if (!gesturePushed) { History.push(S); gesturePushed = true; }
+        el.wbK = Math.round(+wbI.value);
+        wbN.value = el.wbK;
+        wbA.checked = false;
+        wbV.textContent = el.wbK + " K";
+        wbSync();
+        afterChange(true); requestRender();
+      });
+      wbN.addEventListener("change", () => {
+        let v = Math.round(+wbN.value);
+        if (!(v >= 0)) v = 0;
+        if (v > 10000) v = 10000;
+        History.push(S);
+        el.wbK = v;
+        wbN.value = v;
+        if (v > 0) {
+          wbI.value = Math.max(2000, Math.min(10000, v));
+          wbA.checked = false;
+        } else {
+          wbA.checked = true;
+        }
+        wbV.textContent = v ? v + " K" : "auto";
+        wbSync();
+        afterChange(true); requestRender();
+      });
+      wbA.addEventListener("change", () => {
+        History.push(S);
+        el.wbK = wbA.checked ? 0 : Math.max(2000, Math.min(10000, Math.round(+wbI.value)));
+        wbN.value = el.wbK;
+        if (el.wbK) wbI.value = el.wbK;
+        wbV.textContent = el.wbK ? el.wbK + " K" : "auto";
+        wbSync();
+        afterChange(true); requestRender();
+      });
+      row("Balance des blancs", wbBox);
+      {
+        const dw = document.createElement("div");
+        dw.className = "insp-info";
+        wbDw = dw;
+        box.appendChild(dw);
+        wbSync();
+      }
+      /* Mesure d'exposition face au sujet */
+      const subjEl = S.elements.find(e => e.kind === "subject");
+      if (subjEl) {
+        const finfo = Light.faceInfo(S, subjEl);
+        const totalPct = finfo.contribs.reduce((s2, c) => s2 + Math.max(0, c.pct), 0);
+        const ev = Light.exposureEV(totalPct, el);
+        /* Bande de verdict selon le profil d'image (item 16, 2026-12-20) :
+           les courbes log/HDR gardent de la latitude — le verdict « correcte »
+           s'élargit avec les stops (cf. Light.exposureBandOf) */
+        const bandI = Light.exposureBandOf(profC);
+        const st = ev > bandI ? ["#e2a55a", "surexposée"] : ev < -bandI ? ["#7fb2d6", "sous-exposée"] : ["#8fbf7f", "correcte"];
+        const d = document.createElement("div");
+        d.className = "insp-info";
+        d.innerHTML = "Éclairement sujet : <span class='mono'>" + totalPct.toFixed(0) + " %</span><br>"
+          + "Exposition : <span class='mono' style='color:" + st[0] + "'>" + (ev >= 0 ? "+" : "") + ev.toFixed(1) + " EV</span> · " + st[1]
+          + (profC ? "<br>Profil : " + profC.name + " · latitude " + profC.stops.toFixed(1).replace(".", ",")
+            + " IL avant brûlage · EV correcte ± " + bandI.toFixed(2).replace(".", ",")
+            + " IL · zebres ≥ " + profC.zebra + " %" : "");
+        box.appendChild(d);
+      }
+    }
+
+    if (el.kind === "light") {
+      const model = DATA.lightById[el.modelId];
+      sec("Lumière");
+      row("Modèle", selG(DATA.lightBrandGroups, el.modelId, v => {
+        el.modelId = v;
+        el.defId = v; /* audit (a) : defId suit le modèle (lien #d=, photométrie) */
+        const m = DATA.lightById[v];
+        el.name = m.brand + " " + m.name;
+        el.cct = clamp(el.cct, m.cct[0], m.cct[1]);
+        /* modificateur compatible ? */
+        const mod = DATA.modById[el.modifier];
+        if (mod && !mod.kinds.includes(m.kind)) el.modifier = "bare";
+      }));
+      row("Intensité", rng(el.power, 1, 100, 1, v => { el.power = v; }, v => v + " %"));
+      row("Allumée", check(el.on, v => { el.on = v; }));
+
+      sec("Lumière — couleur");
+      const cctMin = model.cct[0], cctMax = model.cct[1];
+      if (cctMin === cctMax) {
+        row("Température", document.createElement("div"));
+        const d = box.lastChild.lastChild;
+        d.textContent = model.cct[0] + " K (fixe)";
+        d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+      } else {
+        row("CCT", rng(el.cct, cctMin, cctMax, 50, v => { el.cct = v; }, v => v + " K"));
+      }
+      row("Gélatine", sel(DATA.GELS.map(g => [g.id, g.name]).sort((a, b) => byLabel(a[1], b[1])),
+        el.gel, v => { el.gel = v; }));
+      /* CCT filtré par la gélatine (2026-12-20) : balayage du locus de Planck */
+      const gEst = Light.gelCCT(el);
+      if (gEst) {
+        const gDef = DATA.gelById[el.gel];
+        const dm = Math.round(1e6 / el.cct - 1e6 / gEst);
+        row("CCT filtré", (() => {
+          const d = document.createElement("div");
+          d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+          d.textContent = "≈ " + gEst + " K (" + (dm > 0 ? "+" : "") + dm + " mired) · flux "
+            + Math.round((gDef ? gDef.trans : 1) * 100) + " %";
+          return d;
+        })());
+      }
+      const col = Light.lightColor(el);
+      row("Couleur", (() => {
+        const d = document.createElement("div");
+        d.style.cssText = "height:22px;border-radius:5px;border:1px solid var(--line);background:" + Light.cssRGB(col);
+        return d;
+      })());
+      /* Couleur RVB : modèles bi-color / RGB (PavoTube, Titan, SkyPanel…) */
+      if (model && model.color) {
+        row("Couleur RVB", check(el.rgbMode, v => { el.rgbMode = v; }));
+        if (el.rgbMode) {
+          const hx = n => Math.round(clamp(n, 0, 1) * 255).toString(16).padStart(2, "0");
+          const i = document.createElement("input");
+          i.type = "color";
+          i.value = "#" + hx(el.r[0]) + hx(el.r[1]) + hx(el.r[2]);
+          i.style.cssText = "width:100%;height:28px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:2px";
+          i.addEventListener("input", () => {
+            if (!gesturePushed) { History.push(S); gesturePushed = true; }
+            el.r = [parseInt(i.value.slice(1, 3), 16) / 255, parseInt(i.value.slice(3, 5), 16) / 255, parseInt(i.value.slice(5, 7), 16) / 255];
+            afterChange(true); requestRender();
+          });
+          i.addEventListener("pointerdown", () => { gesturePushed = false; });
+          i.addEventListener("change", () => { gesturePushed = false; });
+          row("Teinte RVB", i);
+        }
+      }
+
+      sec("Lumière — équipement");
+      const mods = DATA.MODIFIERS.filter(m => m.kinds.includes(model.kind));
+      row("Modificateur", sel(mods.map(m => [m.id, m.name + (m.spread ? " · " + m.spread + "°" : "")])
+        .sort((a, b) => byLabel(a[1], b[1])), el.modifier, v => { el.modifier = v; }));
+      row("Soie 216", check(el.silk, v => { el.silk = v; }));
+      /* Faisceau : curseur seulement si l'optic du luminaire est zoomable
+         (it11 — model.zoom) ou le modificateur équipé (it12 — mod.zoom,
+         ex. Fresnel Ray 15–45°, Mini Fresnel 15–30°). Sinon le faisceau
+         est une propriété figée du modèle ou du modificateur. */
+      const modZ = DATA.modById[el.modifier];
+      const zr = model.zoom || (modZ && modZ.zoom);
+      if (zr) {
+        row("Faisceau (zoom)", rng(el.beamOverride || (model.zoom ? model.beam : modZ.spread), zr[0], zr[1], 0.5,
+          v => { el.beamOverride = v; }, v => (+v).toString().replace(".", ",") + "°"));
+      }
+
+      /* ── Alimentation (2026-12-20) : auto (par défaut du modèle),
+         forcée secteur ou batterie (catalogue BATTERIES). La batterie
+         choisie rejoint la checklist plateau du bilan électrique. ── */
+      sec("Lumière — alimentation");
+      const pwrAuto = DATA.pwrOf(el.modelId);
+      const PWR_LAB = { S: "Secteur 230 V", V: "V-mount", P: "Batterie intégrée" };
+      row("Alimentation", sel([["auto", "Auto — " + PWR_LAB[pwrAuto]],
+        ["secteur", "Secteur 230 V"], ["batterie", "Batterie"]],
+        el.pwrMode || "auto", v => { el.pwrMode = v; }));
+      if ((el.pwrMode || "auto") === "batterie") {
+        const b = DATA.battOf(el);
+        row("Batterie", sel(DATA.BATTERIES.map(x => [x.id, x.name]).sort((a, b) => byLabel(a[1], b[1])),
+          b ? b.id : "", v => { el.battId = v; }));
+        const wEff = el.on !== false && model ? Math.round(model.watts * (el.power || 80) / 100) : 0;
+        const di = document.createElement("div");
+        di.className = "insp-info";
+        di.innerHTML = b
+          ? (wEff
+            ? "≈ <span class='mono'>" + (b.wh * 0.9 / wEff).toFixed(1).replace(".", ",") + " h</span> à fond ("
+              + b.wh + " Wh × 90 % ÷ " + wEff + " W) · " + String(b.kg).replace(".", ",") + " kg"
+            : "Éteinte — autonomie à recalculer à l'allumage")
+          : "—";
+        box.appendChild(di);
+      }
+
+      sec("Lumière — position");
+      if (model.sun) {
+        /* Soleil (§5.2, 2026-12-20) : azimut (cap où il SE TROUVE) +
+           hauteur solaire, au lieu de hauteur/rotation/inclinaison. */
+        row("Azimut", rng(el.sunAz === undefined ? 215 : el.sunAz, 0, 360, 1,
+          v => { el.sunAz = Math.round(v); }, v => Math.round(v) + "°"));
+        row("Hauteur solaire", rng(el.sunAlt === undefined ? 35 : el.sunAlt, 2, 89, 1,
+          v => { el.sunAlt = Math.round(v); }, v => Math.round(v) + "°"));
+      } else {
+        row("Hauteur", rng(el.height, 0.4, 4.5, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+        /* Inclinaison + repère 0° (it8) : trait et légende sous la piste à
+           l'extrémité gauche — 0° = lumière droite, axe horizontal sur le
+           trépied (au-delà, le tilt baisse l'axe vers le sol). */
+        const tiltW = document.createElement("div");
+        tiltW.className = "range-wrap tilt-wrap";
+        const tiltI = document.createElement("input");
+        tiltI.type = "range"; tiltI.min = 0; tiltI.max = 70; tiltI.step = 1; tiltI.value = el.tilt;
+        const tiltV = document.createElement("span");
+        tiltV.className = "range-val";
+        tiltV.textContent = el.tilt + "°";
+        tiltI.addEventListener("pointerdown", () => { gesturePushed = false; });
+        tiltI.addEventListener("input", () => {
+          if (!gesturePushed) { History.push(S); gesturePushed = true; }
+          el.tilt = +tiltI.value;
+          tiltV.textContent = tiltI.value + "°";
+          afterChange(true); requestRender();
+        });
+        const tiltTick = document.createElement("div");
+        tiltTick.className = "tilt-tick";
+        tiltTick.innerHTML = "<i></i><em>0° · lumière droite</em>";
+        tiltW.appendChild(tiltI); tiltW.appendChild(tiltV); tiltW.appendChild(tiltTick);
+        row("Inclinaison", tiltW);
+      }
+
+      /* Infos calculées */
+      const R = Light.resolve(el);
+      sec("Évaluation");
+      const info = document.createElement("div");
+      info.className = "insp-info";
+      info.innerHTML = model.sun
+        ? "<b>Soleil</b> · parallèle — sans loi inverse du carré<br>"
+          + "Éclairement (constant) : <span class='mono'>" + Math.round(Light.intensityAt(R, R.x, R.y, 1)).toLocaleString("fr-FR") + "</span> lux (relatifs)<br>"
+          + "Réglage courant : 15-30 % (100 % ≈ 123 % de référence)"
+        : "<b>" + model.watts + " W</b> · " + Math.round(R.lumens).toLocaleString("fr-FR") + " lm effectifs<br>"
+          + "Faisceau : <span class='mono'>" + R.spread.toFixed(0) + "°</span> · Ω <span class='mono'>" + R.omega.toFixed(2) + " sr</span> · rétention <span class='mono'>×" + R.gain.toFixed(2) + "</span><br>"
+          + "Éclairement à 2 m : <span class='mono'>" + Math.round(Light.intensityAt(R, R.x + R.dir.x * 2, R.y + R.dir.y * 2, 0.8)).toLocaleString("fr-FR") + "</span> lux (relatifs)<br>"
+          + "Portée utile (100 lx) : <span class='mono'>" + Light.reachOf(R, 100).toFixed(1).replace(".", ",") + " m</span>";
+      box.appendChild(info);
+    }
+
+    if (el.kind === "furniture") {
+      sec("Mobilier");
+      const d = DATA.furnById[el.defId];
+      row("Largeur", num(el.w, 0.2, 8, 0.05, v => { el.w = v; }));
+      row("Profondeur", num(el.d, 0.1, 8, 0.05, v => { el.d = v; }));
+      if (!d || d.shape !== "circle") row("Couleur", (() => {
+        const i = document.createElement("input");
+        i.type = "color"; i.value = el.color;
+        i.style.cssText = "width:100%;height:28px;background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:2px";
+        i.addEventListener("input", () => {
+          if (!gesturePushed) { History.push(S); gesturePushed = true; }
+          el.color = i.value; afterChange(true); requestRender();
+        });
+        i.addEventListener("pointerdown", () => { gesturePushed = false; });
+        i.addEventListener("change", () => { gesturePushed = false; });
+        return i;
+      })());
+    }
+
+    if (el.kind === "gear") {
+      sec("Matériel");
+      const gdI = DATA.gearById[el.defId];
+      if (gdI && gdI.bounce) {
+        /* Faces offertes par le modèle (ex. 5-en-1) */
+        const facesI = gdI.faces || ["argent", "blanc", "or", "noir"];
+        if (facesI.indexOf(el.surface) < 0) el.surface = facesI[0];
+        row("Surface", sel(facesI.map(f => [f, DATA.SURFACE_FR[f] || f]), el.surface, v => { el.surface = v; }));
+        row(gdI.ph ? "Largeur" : "Diamètre", num(el.w, 0.3, 3, 0.05, v => { el.w = v; if (!gdI.ph) el.d = v; }));
+        /* Item 15 (2026-12-20) : hauteur réglable (disque : centre,
+           panneau : haut) + couplage avec un pied de la scène */
+        row("Hauteur", rng(el.height, gdI.ph ? 0.5 : 0.35, gdI.ph ? 3.0 : 2.8, 0.05,
+          v => { el.height = v; }, v => v.toFixed(2) + " m" + (gdI.ph ? " (haut)" : " (centre)")));
+        const standsI = S.elements
+          .filter(q => q.kind === "gear" && DATA.STAND_IDS.indexOf(q.defId) >= 0)
+          .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        row("Trépied", sel([["", "— Pied intégré —"]].concat(standsI.map(q => [q.id, q.name])),
+          el.standId || "", v => { setHold(el, v ? S.elements.find(q => q.id === v) || null : null); }));
+        const stI = el.standId ? S.elements.find(q => q.id === el.standId) : null;
+        const infT = document.createElement("div");
+        infT.className = "insp-info";
+        infT.innerHTML = (stI ? "Monté sur <b>" + esc(stI.name) + "</b>" : "Pied intégré")
+          + " — " + (gdI.ph ? "haut" : "centre") + " à <span class='mono'>"
+          + (+el.height).toFixed(2).replace(".", ",") + " m</span>";
+        box.appendChild(infT);
+      }
+      if (el.defId === "boom") {
+        row("Bras", rng(el.arm, 0.4, 1.6, 0.05, v => { el.arm = v; }, v => v.toFixed(2) + " m"));
+        row("Hauteur", rng(el.height, 0.8, 2.6, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+      }
+      /* Nuit 2026-12-20 : hauteur pour tous les pieds (magic leg bas,
+         C-stand / combo perche grip) + largeur de tout tissu */
+      if (el.defId === "tripod" || el.defId === "magic-leg") {
+        const mlI = el.defId === "magic-leg";
+        row("Hauteur", rng(el.height, mlI ? 0.3 : 0.5, mlI ? 1.2 : 3, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+        if (!mlI) row("Étiquette", txt(el.payload || "", v => { el.payload = v; }));
+      }
+      if (el.defId === "c-stand" || el.defId === "combo-stand") { /* audit (b) : id catalogue « c-stand » */
+        row("Hauteur", rng(el.height, 1.2, 3.6, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+      }
+      if (el.defId === "mic-stand") {
+        row("Hauteur", rng(el.height, 0.6, 2.2, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+      }
+      /* L'inverse (item 15) : monter un réflecteur de la scène sur ce pied */
+      if (DATA.STAND_IDS.indexOf(el.defId) >= 0) {
+        const reflsI = S.elements
+          .filter(q => q.kind === "gear" && (DATA.gearById[q.defId] || {}).bounce)
+          .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        row("Réflecteur", sel([["", "— Aucun —"]].concat(reflsI.map(q => [q.id, q.name])),
+          el.holdId || "", v => { setHold(v ? S.elements.find(q => q.id === v) || null : null, el); }));
+      }
+      if (gdI && gdI.emit) {
+        /* §5.3 pratiques visibles : allumée/éteinte + repère photométrique */
+        row("Allumée", check(el.emitOn !== false, v => { el.emitOn = v; }));
+        const infP = document.createElement("div");
+        infP.className = "insp-info";
+        const pct1M = gdI.emit.lm / (4 * Math.PI) / Light.EXPO_REF * 100;
+        infP.innerHTML = "<b>Pratique</b> · source ponctuelle " + gdI.emit.lm + " lm · " + gdI.emit.cct + " K<br>"
+          + "Émission à " + (gdI.emit.h || 1.2) + " m — ≈ " + pct1M.toFixed(1).replace(".", ",") + " % d'exposition à 1 m (face)<br>"
+          + "E = lm / 4π·d² — sans faisceau, sans orientation";
+        box.appendChild(infP);
+      }
+      if (Light.GEAR_H[el.defId] === null || (gdI && gdI.block === 1 && !gdI.bounce)) {
+        row("Largeur", num(el.w, 0.3, 4, 0.05, v => { el.w = v; }));
+      }
+    }
+
+    /* Boutons d'action */
+    const acts = document.createElement("div");
+    acts.className = "modal-actions";
+    acts.style.marginTop = "12px";
+    const bDup = document.createElement("button"); bDup.className = "mbtn"; bDup.textContent = "Dupliquer";
+    bDup.onclick = () => duplicateEl(el);
+    const bDel = document.createElement("button"); bDel.className = "mbtn"; bDel.textContent = "Supprimer";
+    bDel.onclick = () => deleteEl(el);
+    acts.appendChild(bDup); acts.appendChild(bDel);
+    box.appendChild(acts);
+  }
+
+  /* Couplage trépied ⇄ réflecteur (item 15, 2026-12-20) : refl = le
+     réflecteur, stand = le pied de la scène (null = retirer). Les deux
+     références se désignent ; le disque est ramené à la position du pied
+     et centré sur sa tête (disques seuls — les panneaux ont leurs pieds). */
+  function setHold(refl, stand) {
+    if (refl && refl.standId) {
+      const old = S.elements.find(q => q.id === refl.standId);
+      if (old && old.holdId === refl.id) old.holdId = "";
+      refl.standId = "";
+    }
+    if (stand && stand.holdId) {
+      const oldR = S.elements.find(q => q.id === stand.holdId);
+      if (oldR && oldR.standId === stand.id) oldR.standId = "";
+      stand.holdId = "";
+    }
+    if (refl && stand) {
+      refl.standId = stand.id;
+      stand.holdId = refl.id;
+      refl.x = stand.x;
+      refl.y = stand.y;
+      const gdR = DATA.gearById[refl.defId];
+      if (!(gdR && gdR.ph)) {
+        refl.height = Math.round(Math.min(Math.max(stand.height || 1.5, 0.35), 2.8) * 20) / 20;
+      }
+    }
+  }
+
+  /* ══════════ Divers ══════════ */
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  }
+  let toastTimer = 0;
+  function toast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove("hidden");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 2200);
+  }
+
+  return { start, fitView, requestRender, toast,
+    get scene() { return S; }, set scene(v) { S = v; },
+    get view() { return view; },
+    drawGhost() { return ghostEl; },
+  };
+})();

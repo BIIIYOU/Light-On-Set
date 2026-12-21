@@ -1,0 +1,306 @@
+/* ═══════════════════════════════════════════════════════════
+   Light on set — scene.js : modèle de scène, démo, undo/redo,
+   persistance (localStorage), encodage partage (URL/JSON)
+   ═══════════════════════════════════════════════════════════ */
+"use strict";
+
+const Scene = (() => {
+
+  const LS_KEY = "lumaplans:v1";
+
+  /* ─────────── Scène vierge ─────────── */
+  function newScene(name) {
+    return {
+      v: 1,
+      id: "sc-" + Date.now().toString(36),
+      name: name || "Nouvelle scène",
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      room: { w: 9, h: 6.5 },          // mètres
+      settings: {
+        grid: true, shadows: true, beams: true,
+        heat: false, labels: true, snap: true, angles: true,
+      },
+      elements: [],
+      shots: [],                       // §5.5 : liste de cadrages (shot list)
+      packed: {},                      // checklist matériel : clés cochées
+    };
+  }
+
+  /* ─────────── Scène de démonstration ───────────
+     Une interview classique : sujet de 3/4, caméra de face,
+     key 45°, réflecteur de remplissage, contre-jour, cyc.  */
+  function demoScene() {
+    const s = newScene("Interview — démo");
+    const add = (kind, defId, x, y, props) => {
+      const el = DATA.makeElement(kind, defId, x, y);
+      Object.assign(el, props || {});
+      s.elements.push(el);
+      return el;
+    };
+
+    // Fond : cyc derrière le sujet (côté gauche)
+    add("furniture", "cyclorama", 2.9, 0.75, { rot: Math.PI / 2, name: "Cyc / fond" });
+    add("furniture", "bookshelf", 1.2, 2.6, { rot: Math.PI / 2 });
+    add("furniture", "plant", 1.15, 4.6);
+    add("furniture", "rug", 4.3, 3.5, { rot: 0 });
+
+    // Sujet de 3/4 face caméra (caméra à droite)
+    add("subject", "sub-solo", 4.1, 3.35, { rot: -0.12, name: "Sujet" });
+
+    // Caméra cinéma de face, légèrement axiale
+    add("camera", "alexa-35", 6.55, 3.05, { rot: 3.02, lens: 50, lensName: "50 mm f/1.4", label: "Cam 1",
+      acc: ["cfx-b-160", "tripod-video", "micro-canon", "batt-fz100"] });
+    // Caméra serrée profil
+    add("camera", "sony-fx3", 4.55, 5.35, { rot: -1.79, lens: 85, lensName: "85 mm f/1.3", mount: "gimbal", label: "Cam 2",
+      acc: ["sd-v90-256", "batt-npf", "gimbal-rs3"] });
+
+    // Key : LS 600d à 45° avant (côté caméra haut), sur pied
+    add("light", "aputure-ls-600d", 5.55, 1.45, {
+      rot: 2.22, height: 2.35, tilt: 19, power: 85, name: "Key — LS 600d",
+    });
+    // Remplissage : réflecteur face au sujet, côté caméra bas
+    add("gear", "reflector", 5.7, 4.9, { rot: -2.36, surface: "argent", name: "Réflecteur argent" });
+    // Contre / cheveux : Amaran 300x derrière le sujet.
+    // Power 30 (et non 45) : avec la photométrie Ω it8, Ω(30°) est
+    // 11× plus petit que Ω(105°) de la key — à 45 % le contre
+    // surpasserait la key au visage et les rôles s'inverseraient.
+    add("light", "aputure-amaran-300x", 1.9, 4.3, {
+      rot: -0.41, height: 2.3, tilt: 30, power: 30, name: "Contre — Amaran 300x",
+      modifier: "grid30",
+    });
+    // Décor : drapeau noir pour découper le fond
+    add("gear", "flag", 2.3, 2.7, { rot: 0.6 });
+    // Micro-panicaut au-dessus du sujet
+    add("gear", "boom", 5.1, 2.55, { rot: 2.5, height: 1.9 });
+
+    return s;
+  }
+
+  /* ─────────── Encodage partage ─────────── */
+  /* Audit (k) : TextEncoder/TextDecoder au lieu de btoa(unescape(...))
+     (déprécié) — mêmes octets UTF-8, donc liens #d= existants toujours
+     lisibles ; decode garde le chemin legacy en repli. */
+  function encode(scene) {
+    const json = JSON.stringify(scene);
+    const bytes = new TextEncoder().encode(json);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 4096) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 4096));
+    const b64 = btoa(bin);
+    return b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function decode(str) {
+    let b64 = str.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    let json;
+    try { json = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
+    catch (e) { json = decodeURIComponent(escape(bin)); }
+    return JSON.parse(json);
+  }
+
+  /* Lit la scène depuis l'URL (#d=...) s'il y en a une. */
+  function fromURL() {
+    const m = location.hash.match(/[#&]d=([A-Za-z0-9\-_]+)/);
+    if (!m) return null;
+    try { return decode(m[1]); } catch (e) { return null; }
+  }
+
+  /* ─────────── Persistance ─────────── */
+  function loadStore() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) { /* stockage indisponible (file:// ancien navigateur) */ }
+    return { current: null, scenes: {} };
+  }
+  function saveStore(store) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {}
+  }
+  function persist(scene, store) {
+    scene.updatedAt = Date.now();
+    store.scenes[scene.id] = scene;
+    store.current = scene.id;
+    saveStore(store);
+  }
+
+  /* ─────────── Helpers ─────────── */
+  function elById(scene, id) { return scene.elements.find(e => e.id === id); }
+  function subjects(scene) { return scene.elements.filter(e => e.kind === "subject"); }
+  function lights(scene) { return scene.elements.filter(e => e.kind === "light" && e.on); }
+  function byType(scene, kind) { return scene.elements.filter(e => e.kind === kind); }
+
+  /* Identification des anciens defId de caméras (migration v1 → v2). */
+  const LEGACY_CAM = {
+    "cam-cinema": "alexa-35",
+    "cam-mirrorless": "sony-fx3",
+    "cam-ptz": "cam-ptz",
+    "cam-vlog": "cam-vlog",
+  };
+
+  /* Valide une scène importée (champs manquants → défauts)
+     et migre les anciennes scènes (caméras sans capteur, etc.). */
+  function sanitize(sc) {
+    if (!sc || typeof sc !== "object" || !Array.isArray(sc.elements)) return null;
+    const s = Object.assign(newScene(sc.name), sc);
+    s.room = Object.assign({ w: 9, h: 6.5 }, sc.room);
+    s.settings = Object.assign(newScene().settings, sc.settings);
+    s.elements = s.elements.filter(e => e && typeof e === "object" && e.kind && e.id);
+    for (const e of s.elements) {
+      if (typeof e.x !== "number" || typeof e.y !== "number") { e.x = 4; e.y = 3; }
+      if (typeof e.rot !== "number") e.rot = 0;
+      /* — Migration caméras v1 (lensEq) → v2 (sensor/lens/aspect/expo) — */
+      if (e.kind === "camera") {
+        if (LEGACY_CAM[e.defId]) e.defId = LEGACY_CAM[e.defId];
+        if (!DATA.camById[e.defId]) e.defId = "alexa-35";
+        const d = DATA.camById[e.defId];
+        if (!Array.isArray(e.sensor) || e.sensor.length !== 2) e.sensor = d.sensor.slice();
+        if (typeof e.lens !== "number" || e.lens <= 0) e.lens = e.lensEq || d.lens;
+        if (!e.lensName) e.lensName = e.lens + " mm";
+        if (!e.aspect) e.aspect = "16:9";
+        if (typeof e.iso !== "number") e.iso = 800;
+        if (typeof e.aperture !== "number") e.aperture = 2.8;
+        if (!e.shutter) e.shutter = "1/50";
+        if (typeof e.camHeight !== "number") e.camHeight = d.height;
+        if (!e.mount) e.mount = d.mounts[0];
+        if (!e.lensMount) e.lensMount = d.lensMount || "—";
+        /* it8 : mise au point manuelle (0 = auto sujet) */
+        if (typeof e.focus !== "number" || e.focus < 0) e.focus = 0;
+        /* it9 : filtre ND (IL, 0-8) */
+        if (typeof e.nd !== "number" || e.nd < 0 || e.nd > 8) e.nd = 0;
+        /* Accessoires caméra (2026-12-20) : ids valides ; doublons
+           volontaires (listes déroulantes + quantités, 2026-12-20) =
+           2× la même carte SD, etc. */
+        if (!Array.isArray(e.acc)) e.acc = [];
+        e.acc = e.acc.filter(a => typeof a === "string" && !!DATA.accById[a]);
+        delete e.lensEq;
+      }
+      /* — Migration sujets : visage paramétrable (v3) — */
+      if (e.kind === "subject") {
+        if (!e.hair || !DATA.HAIRS.some(h => h.id === e.hair)) e.hair = "court";
+        if (typeof e.hairColor !== "string" || !e.hairColor) e.hairColor = "#2c2620";
+        if (!e.beard || !DATA.BEARDS.some(b => b.id === e.beard)) e.beard = "none";
+        /* it7 : sexe + lunettes */
+        if (!e.sex || !DATA.SEXES.some(x => x.id === e.sex)) e.sex = "homme";
+        if (typeof e.glasses !== "boolean") e.glasses = false;
+        /* it8 : posture (hauteur des yeux dans tout le moteur) */
+        if (e.pose !== "assis") e.pose = "debout";
+        /* nuit 2026-12-20 : assise choisie + objet porté */
+        if (typeof e.seat !== "string" || (e.seat && !(DATA.furnById[e.seat] && DATA.furnById[e.seat].cat === "assise"))) e.seat = "";
+        /* Multi-portés (2026-12-20) : string → tableau ; ids valides, uniques */
+        if (typeof e.carried === "string") e.carried = e.carried ? [e.carried] : [];
+        if (!Array.isArray(e.carried)) e.carried = [];
+        e.carried = e.carried.filter((c, i) =>
+          typeof c === "string" && !!DATA.carriedById[c] && e.carried.indexOf(c) === i);
+        /* 2026-12-20 : pose des bras */
+        if (e.arms !== "leves") e.arms = "bas";
+        /* V6 : repères de cadrage corporel (défaut : affichés) */
+        if (e.guides !== false) e.guides = true;
+      }
+      /* — Migration matériel : surface valide pour le modèle de réflecteur,
+           hauteur du réflecteur (item 15) + couplage pied standId/holdId — */
+      if (e.kind === "gear") {
+        const gdS = DATA.gearById[e.defId];
+        if (gdS && gdS.bounce && gdS.faces && gdS.faces.indexOf(e.surface) < 0) e.surface = gdS.faces[0];
+        if (gdS && gdS.bounce) {
+          if (!(typeof e.height === "number" && e.height >= 0.2 && e.height <= 3.2)) e.height = gdS.ph || 1.0;
+          if (typeof e.standId !== "string") e.standId = "";
+        }
+        if (DATA.STAND_IDS.indexOf(e.defId) >= 0 && typeof e.holdId !== "string") e.holdId = "";
+      }
+      /* — Migration lumières : champs RVB + alimentation (2026-12-20) — */
+      if (e.kind === "light") {
+        if (typeof e.rgbMode !== "boolean") e.rgbMode = false;
+        if (!Array.isArray(e.r)) e.r = [1, 1, 1];
+        if (typeof e.beamOverride !== "number") e.beamOverride = 0;
+        /* Alimentation : auto (défaut constructeur) | secteur | batterie ;
+           battId = id du catalogue BATTERIES ("" = défaut de classe) */
+        if (e.pwrMode !== "secteur" && e.pwrMode !== "batterie") e.pwrMode = "auto";
+        if (typeof e.battId !== "string" || !DATA.battById[e.battId]) e.battId = "";
+      }
+      /* — Migration caméras : profil d'image (it11), batterie (2026-12-20),
+           balance des blancs (item 14) — */
+      if (e.kind === "camera") {
+        if (!e.profile) e.profile = DATA.BRAND_PROFILE[(DATA.camById[e.defId] || {}).brand] || "709";
+        if (typeof e.battId !== "string" || !DATA.battById[e.battId]) e.battId = "";
+        if (typeof e.wbK !== "number" || !(e.wbK >= 0)) e.wbK = 0;
+      }
+    }
+    /* Couplage trépied ⇄ réflecteur (item 15, 2026-12-20) : les deux
+       références doivent se désigner, sinon chacune est effacée */
+    for (const e of s.elements) {
+      /* Liaison sujet→caméra (audit regard extérieur, 2026-12-21) : le
+         lien vit sur le SUJET (camId = id d'une caméra) ; une scène
+         importée ou partagée peut porter un camId orphelin → effacé */
+      if (e.kind === "subject") {
+        if (typeof e.camId !== "string") e.camId = "";
+        else if (e.camId && !s.elements.some(q => q.kind === "camera" && q.id === e.camId)) e.camId = "";
+        continue;
+      }
+      if (e.kind !== "gear") continue;
+      if (e.standId) {
+        const st = s.elements.find(q => q.id === e.standId);
+        if (!st || st.kind !== "gear" || DATA.STAND_IDS.indexOf(st.defId) < 0 || st.holdId !== e.id) e.standId = "";
+      }
+      if (e.holdId) {
+        const r = s.elements.find(q => q.id === e.holdId);
+        const gdR = r && DATA.gearById[r.defId];
+        if (!r || r.kind !== "gear" || !(gdR && gdR.bounce) || r.standId !== e.id) e.holdId = "";
+      }
+    }
+    /* §5.5 shot list (2026-12-20) : liste de cadrages par scène —
+       ids valides, champs coerceés en chaînes */
+    if (!Array.isArray(s.shots)) s.shots = [];
+    s.shots = s.shots.filter(q => q && typeof q === "object" && q.id).map(q => ({
+      id: String(q.id),
+      nom: typeof q.nom === "string" ? q.nom : "",
+      camId: typeof q.camId === "string" ? q.camId : "",
+      taille: typeof q.taille === "string" ? q.taille : "",
+      notes: typeof q.notes === "string" ? q.notes : "",
+    }));
+    /* Checklist matériel (2026-12-20) : cases cochées (clé → 1) */
+    if (!s.packed || typeof s.packed !== "object" || Array.isArray(s.packed)) s.packed = {};
+    else for (const k of Object.keys(s.packed)) {
+      if (typeof s.packed[k] !== "number") delete s.packed[k];
+      else s.packed[k] = 1;
+    }
+    if (!s.id) s.id = "sc-" + Date.now().toString(36);
+    return s;
+  }
+
+  return { LS_KEY, newScene, demoScene, encode, decode, fromURL, loadStore, saveStore, persist, elById, subjects, lights, byType, sanitize };
+})();
+
+
+/* ═══════════════════════════════════════════════════════════
+   History — pile d'annulation (captures JSON de la scène)
+   ═══════════════════════════════════════════════════════════ */
+const History = (() => {
+  const LIMIT = 80;
+  let undoStack = [], redoStack = [];
+
+  function reset(scene) { undoStack = [JSON.stringify(scene)]; redoStack = []; }
+  /* À appeler AVANT chaque mutation (la scène courante est encore l'état propre). */
+  function push(scene) {
+    undoStack.push(JSON.stringify(scene));
+    if (undoStack.length > LIMIT) undoStack.shift();
+    redoStack = [];
+  }
+  /* Retourne la scène précédente (ou null). */
+  function undo(scene) {
+    if (undoStack.length < 2) return null;
+    redoStack.push(JSON.stringify(scene));
+    return JSON.parse(undoStack.pop());
+  }
+  function redo(scene) {
+    if (!redoStack.length) return null;
+    undoStack.push(JSON.stringify(scene));
+    return JSON.parse(redoStack.pop());
+  }
+  function canUndo() { return undoStack.length >= 2; }
+  function canRedo() { return redoStack.length > 0; }
+
+  return { reset, push, undo, redo, canUndo, canRedo };
+})();
