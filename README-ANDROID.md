@@ -207,7 +207,7 @@ GitHub (pas à pas dans README.md, section « Hébergement GitHub Pages »).
 ### 9. Rebuilder le TWA contre l'URL stable
 
 1. `android/twa-manifest.json` : `"host"` → `biiiyou.github.io`,
-   `"path"` → `/lightonset` (ou `startUrl` → `/lightonset/index.html`),
+   `"path"` → `/Light-On-Set` (ou `startUrl` → `/Light-On-Set/index.html`),
    `"appVersionCode"` / `"appVersionName"` cohérents, `"appVersionCode"`
    +1 à chaque build.
 2. `bubblewrap update --manifest android/twa-manifest.json` (ou ré-init
@@ -222,10 +222,10 @@ Le fichier est **déjà au dépôt** (`.well-known/assetlinks.json`,
 empreinte SHA-256 du keystore `android`, calculée le 2026-12-21 :
 `EF:DF:…:B5:26`). Chrome l'attend à la **racine du domaine** :
 
-- **Sous-chemin `biiiyou.github.io/lightonset`** : l'origine vérifiée est
+- **Sous-chemin `biiiyou.github.io/Light-On-Set`** : l'origine vérifiée est
   `https://biiiyou.github.io` → il faut un **second dépôt
   `biiiyou.github.io`** contenant `.well-known/assetlinks.json` — le
-  chemin `/lightonset/.well-known/…` du dépôt de l'appli est trop profond.
+  chemin `/Light-On-Set/.well-known/…` du dépôt de l'appli est trop profond.
 - **Domaine perso** (recommandé pour le Play Store, ex. `lightonset.fr`,
   ~12-15 €/an chez OVH/Gandi/CF Registrar) : CNAME `lightonset.fr` →
   `biiiyou.github.io` + Pages custom domain → `.well-known/assetlinks.json`
