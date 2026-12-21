@@ -1476,31 +1476,33 @@ links, fiches Play Console, mises à jour) : **README-ANDROID.md**.
 (re-init avec la bonne URL + `assetlinks.json`), compte Play Console (25 $)
 et la période de test fermé (12 testeurs / 14 jours).
 
-## Hébergement GitHub Pages — préparé, en attente du compte
+## Hébergement GitHub Pages — dépôt `BIIIYOU/lightonset`
 
-(2026-12-21) — le projet est sous git (commits de référence et chantiers
-du jour) ; il ne manque que le compte GitHub. Une fois l'hébergement en
-place, l'URL devient stable : PWA installable + hors-ligne sur téléphone
-et tablette, et l'APK TWA se construit une fois pour toutes (voir
-README-ANDROID.md, section « Hébergement stable »).
+(2026-12-21) — hébergement choisi : **GitHub Pages**, dépôt public
+**`lightonset`** (compte `BIIIYOU` — l'appli s'appelle *Light on set*,
+le dépôt porte ce nom). URL stable : PWA installable + hors-ligne sur
+téléphone et tablette, et l'APK TWA se construit une fois pour toutes
+(README-ANDROID.md, section « Hébergement stable »).
 
-1. **Compte + dépôt** : créer un compte github.com, puis un dépôt
-   **public** (ex. `lumapplan`) — vide, sans README.
+1. **Dépôt** : `https://github.com/new` → nom `lightonset`, visibilité
+   **Public**, aucun fichier initial (dépôt vide) → *Create repository*.
 2. **Pousser** (depuis la racine du projet) :
-   `git remote add origin https://github.com/<user>/<repo>.git` puis
-   `git push -u origin main`
-3. **Activer Pages** : Settings → Pages → *Deploy from a branch* →
-   branche `main`, dossier `/ (root)` → Save.
-4. **URL** : `https://<user>.github.io/<repo>/` — l'appli est 100 %
+   `git remote add origin https://github.com/BIIIYOU/lightonset.git`
+   puis `git push -u origin main` — remote déjà configuré ; l'authentification
+   se fait par Personal Access Token (droits *Contents* en écriture) ou
+   par la fenêtre de connexion Git Credential Manager.
+3. **Activer Pages** : le dépôt → Settings → Pages → *Deploy from a
+   branch* → branche `main`, dossier `/ (root)` → Save.
+4. **URL** : `https://biiiyou.github.io/lightonset/` — l'appli est 100 %
    chemins relatifs (manifeste `./index.html`, icônes relatives) → le
-   sous-chemin `/<repo>/` fonctionne tel quel. `.nojekyll` est fourni
+   sous-chemin `/lightonset/` fonctionne tel quel. `.nojekyll` est fourni
    (Jekyll muet, `assetlinks.json` servi tel quel).
 5. **Mises à jour** : commit + push ; le service worker (cache
    `lightonset-vNN`) se ressert au prochain chargement de page.
 6. **TWA / Play** : `startUrl` du manifeste Bubblewrap devient
-   `/<repo>/index.html` ; `assetlinks.json` (déjà au dépôt, empreinte
+   `/lightonset/index.html` ; `assetlinks.json` (déjà au dépôt, empreinte
    SHA-256 du keystore) est vérifié à la **racine du domaine** — soit un
-   second dépôt `<user>.github.io`, soit un domaine perso. Détails dans
+   second dépôt `biiiyou.github.io`, soit un domaine perso. Détails dans
    README-ANDROID.md.
 
 ## Test automatisé
