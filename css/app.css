@@ -474,7 +474,7 @@ body.client #main { grid-template-columns: 1fr; }
    du flux grid (rows 50px / 1fr / 56px = 3 items visibles). */
 #tabbar { display: none; }
 @media (max-width: 900px) {
-  body { grid-template-rows: 50px 1fr 56px; }
+  body { grid-template-rows: 56px 1fr 56px; }
   #statusbar { display: none; }
   #tabbar {
     display: flex; align-items: stretch; user-select: none;
@@ -493,7 +493,7 @@ body.client #main { grid-template-columns: 1fr; }
   #main { grid-template-columns: 1fr !important; }
   /* Palette : tiroir gauche escamotable */
   #palette {
-    position: fixed; left: 0; top: 50px; bottom: 56px; z-index: 35;
+    position: fixed; left: 0; top: 56px; bottom: 56px; z-index: 35;
     width: min(320px, 86vw); border-right: 1px solid var(--line-2);
     box-shadow: 8px 0 24px rgba(0,0,0,.45);
     transform: translateX(-104%); transition: transform .22s ease;
@@ -501,7 +501,7 @@ body.client #main { grid-template-columns: 1fr; }
   body.pal-open #palette { transform: none; }
   /* Inspecteur : tiroir droit escamotable */
   #sidebar {
-    position: fixed; right: 0; top: 50px; bottom: 56px; z-index: 35;
+    position: fixed; right: 0; top: 56px; bottom: 56px; z-index: 35;
     width: min(340px, 88vw); border-left: 1px solid var(--line-2);
     box-shadow: -8px 0 24px rgba(0,0,0,.45);
     transform: translateX(104%); transition: transform .22s ease;
@@ -513,6 +513,29 @@ body.client #main { grid-template-columns: 1fr; }
   #topbar { overflow-x: auto; overflow-y: hidden; }
   #topbar > * { flex-shrink: 0; }
   body.client #tabbar { display: none; }
+}
+
+/* ── Cibles tactiles (2026-12-21, chantier multi-appareils) ───────────
+   Tablette et téléphone : les boutons de toolbar mesuraient 23-24 px
+   (toggles 21 px) — sous la cible tactile. ≤ 900 px la barre passait
+   à 56 px (rows) pour absorber 40 + padding 4×2 + bordure 2 = 50 px,
+   et les tiroirs palette/inspecteur pendait à top: 56 px. ≤ 1200 px
+   (tablette paysage) la barre desktop de 54 px les absorbe déjà.
+   Le PC 1680×1000 (souris) conserve ses boutons compacts.          */
+@media (max-width: 1200px) {
+  .tb-btn {
+    min-height: 40px; padding: 6px 12px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .tb-group { padding: 4px; }
+  .tb-toggles .toggle { min-height: 40px; padding: 6px 9px; }
+  .scene-name { min-height: 40px; }
+  .mbtn { min-height: 38px; }
+  .pv-tab { min-height: 38px; }
+  #palTabs button { min-height: 38px; }
+  select { min-height: 38px; }
+  input[type="number"], input[type="text"] { min-height: 38px; }
+  input[type="range"] { min-height: 28px; }
 }
 
 /* ── Multi-portés (2026-12-20) : cases à cocher des objets portés ── */
