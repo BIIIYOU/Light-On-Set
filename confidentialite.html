@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Politique de confidentialité — Light on set</title>
+<!-- Politique de confidentialité (2026-12-21) : page statique exigée par
+     la fiche Play Store. Aucune donnée ne quitte l'appareil ; la sync
+     Firebase est une configuration optionnelle de l'utilisateur, vers SA
+     propre base. Servie à https://biiiyou.github.io/Light-On-Set/confidentialite.html -->
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0e1013; color: #d7dce4;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.6; padding: 40px 20px 64px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  .head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+  .head img { width: 64px; height: 64px; border-radius: 14px; }
+  h1 { font-size: 26px; color: #f2f4f8; font-weight: 700; }
+  .cap { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #8b94a3; margin-bottom: 32px; }
+  h2 { font-size: 17px; color: #f2f4f8; margin: 30px 0 8px; }
+  p, li { font-size: 15px; color: #b9c1cd; }
+  ul { padding-left: 22px; margin-top: 4px; }
+  li { margin-bottom: 4px; }
+  .card { background: #151922; border: 1px solid #232a37; border-radius: 12px; padding: 16px 18px; margin-top: 6px; }
+  a { color: #7fa7e8; }
+  .maj { margin-top: 36px; font-size: 13px; color: #6d7686; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <img src="icons/icon-192.png" alt="Icône Light on set">
+    <h1>Light on set</h1>
+  </div>
+  <div class="cap">Politique de confidentialité</div>
+
+  <p><b>Light on set</b> est une application de planification de lumière pour
+  plateau vidéo (ordinateur, tablette, téléphone). Elle ne possède <b>pas de
+  serveur</b> : tout ce que vous créez est stocké sur votre appareil.</p>
+
+  <h2>Données stockées sur votre appareil</h2>
+  <p>Les scènes, sujets, positions de matériel, réglages et préférences
+  d'affichage sont enregistrés dans le stockage local du navigateur (ou de
+  l'application installée). Aucun compte n'est nécessaire pour utiliser
+  l'application.</p>
+
+  <h2>Aucune collecte</h2>
+  <ul>
+    <li>pas de mesure d'audience, pas de publicité, pas de traceur ;</li>
+    <li>pas de rapport d'erreur collecté par l'éditeur ;</li>
+    <li>aucune donnée envoyée à l'éditeur de l'application.</li>
+  </ul>
+
+  <h2>Exports</h2>
+  <p>Les fichiers générés (PDF, JPG, PNG, JSON, CSV) sont créés sur votre
+  appareil et enregistrés à l'endroit que vous choisissez — ou partagés via
+  la boîte de partage que vous déclenchez. Ils ne quittent votre appareil
+  que si vous le décidez.</p>
+
+  <h2>Synchronisation optionnelle (PC ⇄ téléphone)</h2>
+  <p>La fonction « Sync » échange les scènes entre deux appareils via une
+  base <b>Firebase Realtime Database que vous configurez vous-même</b>
+  (votre propre projet Google/Firebase). Les données ne sont envoyées qu'à
+  cette base, que vous avez choisie. Sans configuration, tout reste local.
+  Les données qui y transitent relèvent de votre compte Firebase et de la
+  politique de Google pour ce service.</p>
+
+  <h2>Installation (PWA ou application Android)</h2>
+  <p>L'application installable met les ressources en cache sur votre
+  appareil pour fonctionner hors-ligne. Ce cache reste sur votre appareil ;
+  il est vidé par l'application elle-même à chaque mise à jour.</p>
+
+  <h2>Contact</h2>
+  <p>Pour toute question : les <a href="https://github.com/BIIIYOU/Light-On-Set/issues">issues du dépôt</a>
+  du projet.</p>
+
+  <div class="maj">Dernière mise à jour : 21 décembre 2026.</div>
+</div>
+</body>
+</html>

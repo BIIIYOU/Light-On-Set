@@ -3,6 +3,7 @@ tools/.chrome-*/
 tools/out-*.txt
 tools/shot-*.png
 tools/.serve.log
+tools/.serve-err.log
 node_modules/# Tunnel cloudflared (binaire 56 Mo + log) — outil de test local
 tools/.cloudflared/
 
@@ -14,8 +15,7 @@ android/build/
 android/*.apk
 android/*.aab
 android/*.idsig
-android/build.log
-android/build2.log
+android/build*.log
 android/manifest-checksum.txt
 
 # Instantané de l'app de l'ère reg6 (artefact, profil Chrome imbriqué)

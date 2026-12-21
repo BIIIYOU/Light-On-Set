@@ -1,6 +1,6 @@
 {
   "packageId": "fr.lumapset.lightonset",
-  "host": "argued-gospel-specialties-zinc.trycloudflare.com",
+  "host": "biiiyou.github.io",
   "name": "Light on set — plan de lumière",
   "launcherName": "Light on set",
   "display": "standalone",
@@ -12,19 +12,19 @@
   "navigationDividerColorDark": "#000000",
   "backgroundColor": "#131519",
   "enableNotifications": true,
-  "startUrl": "/index.html",
-  "iconUrl": "https://argued-gospel-specialties-zinc.trycloudflare.com/icons/icon-512.png",
-  "maskableIconUrl": "https://argued-gospel-specialties-zinc.trycloudflare.com/icons/icon-512.png",
+  "startUrl": "/Light-On-Set/index.html",
+  "iconUrl": "https://biiiyou.github.io/Light-On-Set/icons/icon-512.png",
+  "maskableIconUrl": "https://biiiyou.github.io/Light-On-Set/icons/icon-512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "C:\\Users\\cecil\\Desktop\\04_QWEN\\05_TEST APPLI 1\\android\\android.keystore",
     "alias": "android"
   },
-  "appVersionName": "1",
-  "appVersionCode": 1,
+  "appVersionName": "3",
+  "appVersionCode": 3,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://argued-gospel-specialties-zinc.trycloudflare.com/manifest.webmanifest",
+  "webManifestUrl": "https://biiiyou.github.io/Light-On-Set/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {
@@ -33,7 +33,7 @@
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://argued-gospel-specialties-zinc.trycloudflare.com/",
+  "fullScopeUrl": "https://biiiyou.github.io/Light-On-Set/",
   "minSdkVersion": 24,
   "orientation": "any",
   "fingerprints": [],
@@ -43,5 +43,5 @@
   "fileHandlers": [],
   "launchHandlerClientMode": "",
   "displayOverride": [],
-  "appVersion": "1"
+  "appVersion": "3"
 }

@@ -245,7 +245,8 @@ empreinte SHA-256 du keystore `android`, calculée le 2026-12-21 :
   git, régénérables via `tools/crop-169.ps1`) ou captures 390×844 dsf2
   de `tools/shot-dev.js` (`phone-*.png`).
 - [ ] Icône 512×512 (`icons/icon-512.png` — déjà là) + **feature
-  graphic 1024×500** (à produire).
+  graphic 1024×500** (`tools/shot-feature.png`, régénérable via
+  `node tools/shot-feature.js`).
 - [ ] Fiches : titres/descriptions courtes et longues (§3), politique de
   confidentialité (URL simple — aucune donnée ne quitte l'appareil ; la
   sync Firebase est une configuration *optionnelle* de l'utilisateur,
@@ -256,6 +257,9 @@ empreinte SHA-256 du keystore `android`, calculée le 2026-12-21 :
   14 jours** avant l'accès production (§4).
 - [ ] **Play App Signing** activé à la première publication (§5), puis
   assetlinks avec l'app signing key (§10).
+
+👉 **Guide complet pas à pas : [`PLAY-STORE.md`](PLAY-STORE.md)** (compte,
+téléversement, fiches prêtes à copier, test fermé, production, mises à jour).
 
 ---
 
