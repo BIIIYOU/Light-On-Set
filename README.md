@@ -1334,6 +1334,31 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       ajoutée aux 30 sondes qui en étaient privées, comme arms et
       shotlist dès reg15.)
 
+
+36. **Audit des interactions mobiles** (2026-12-22) — après les trois
+    correctifs « fenêtre droite » (point 35), audit systématique de ce que
+    probe-responsive (layout), probe-tablette (pinch/pan) et
+    probe-insp-mobile (inspecteur) ne couvraient pas, via
+    **tools/probe-mobile2.js** (vrais taps tactiles, 390×844 + rotation
+    vive) : glisser une lumière au doigt, slider de l'inspecteur au doigt,
+    Annuler/Rétablir, Scènes (Sauver → modale → Doublon → Ouvrir),
+    Supprimer + Annuler, rotation 390×844 ↔ 932×390.
+    - **Résultat** — 15 des 16 vérifications vertes d'emblée (drag,
+      slider, modale Scènes dans le viewport, bascule de scène, fermeture
+      par Ouvrir, suppression, canvas et sujet re-trouvés après rotation).
+    - **Bug trouvé — undo et sliders désynchronisés** : `doUndo` ne
+      reconstruisait l'inspecteur que si l'élément sélectionné avait
+      disparu. Après Annuler, la scène revenait en arrière (le canvas
+      rendait la bonne valeur) mais les sliders/champs de l'inspecteur
+      gardaient la valeur posée au doigt — mesuré : rotation scène 2,22 rad
+      (127°) avec le curseur resté à -141°. Correctif : `doUndo`
+      reconstruit l'inspecteur quand l'élément existe toujours.
+    - **Piège de sonde (consigné)** : mesurer le rect de deux boutons de
+      toolbar défilable puis tapper — le `scrollIntoView` du second déplace
+      la barre, le rect du premier est périmé et le tap tombe sur le
+      bouton voisin. Un rect par tap (tapBtn).
+    - **reg17 — 43/43** ; sw **v46**.
+
 ---
 
 ## Structure du projet
@@ -1478,6 +1503,9 @@ tools/
                       tactiles (Input.dispatchTouchEvent), 390×844, scène
                       démo : ouverture du tiroir, bascule de sélection,
                       ajout bibliothèque, modes 3D/radar et badge
+  probe-mobile2.js    audit des interactions mobiles (point 36) : drag au
+                      doigt, slider inspecteur, undo/redo, modale Scènes,
+                      suppression, rotation vive portrait ↔ paysage
   android-init.js     init Bubblewrap scriptée (prompt injecté, hors TTY) :
                       node tools/android-init.js <manifestUrl> android —
                       mot de passe keystore via la variable d'environnement

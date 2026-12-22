@@ -751,7 +751,15 @@ const UI = (() => {
        l'annulation voyage vers l'autre appareil (persist patché → markDirty) */
     Scene.persist(S, store);
     els.sceneName.value = S.name;
-    if (selId && !S.elements.find(e => e.id === selId)) { selId = null; buildInspector(); }
+    /* Resynchroniser l'inspecteur après annulation/rétablir : l'élément
+       sélectionné existe encore → le reconstruire. Sans ça, sliders et
+       champs gardaient les valeurs d'avant l'undo alors que le canvas
+       rendait déjà la scène restaurée (constaté par probe-mobile2 M3 :
+       slider de rotation resté à -141° avec la lumière revenue à 127°). */
+    if (selId) {
+      if (S.elements.find(e => e.id === selId)) buildInspector();
+      else { selId = null; buildInspector(); }
+    }
     /* Audit (i) : sujet prévisualisé supprimé par l'undo → retour au repli */
     if (previewSubjectId && !S.elements.find(e => e.id === previewSubjectId && e.kind === "subject")) previewSubjectId = null;
     Render.markHeatDirty();
