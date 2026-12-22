@@ -150,6 +150,25 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: var(-
 }
 #stageHint.fade { opacity: 0; }
 
+/* Badge de mode 3D / radar (2026-12-22) : mobile uniquement. La statusbar
+   qui indiquait « · vue 3D » sur bureau est cachée ≤ 900 px ; sans signal
+   visible, un tap en mode 3D ne fait que panorer la vue et la fenêtre
+   droite garde l'élément précédent sans signe avant. Le badge rappelle le
+   mode et remet le plan d'un tap. */
+#modeBadge {
+  display: none; position: absolute; top: 10px; left: 50%;
+  transform: translateX(-50%); z-index: 20;
+  padding: 9px 16px; border: 1px solid var(--line-2); border-radius: 999px;
+  background: var(--bg-3); color: var(--txt); font: 600 12.5px var(--font);
+  box-shadow: 0 2px 10px rgba(0,0,0,.45); cursor: pointer; white-space: nowrap;
+}
+@media (max-width: 900px) {
+  #modeBadge.show { display: block; }
+  /* Élément non-sujet sélectionné : le formulaire prend toute la hauteur
+     du tiroir (l'aperçu Sujet de 404 px masquait les propriétés). */
+  body.insp-el #previewPanel { display: none; }
+}
+
 /* ══════════ LATÉRAL DROIT ══════════ */
 #sidebar {
   display: flex; flex-direction: column;

@@ -34,7 +34,7 @@ const UI = (() => {
   /* ══════════ Démarrage ══════════ */
   function start() {
     els = {
-      plan: $("plan"), stage: $("stage"), hint: $("stageHint"),
+      plan: $("plan"), stage: $("stage"), hint: $("stageHint"), modeBadge: $("modeBadge"),
       preview: $("subjectPreview"), previewName: $("previewSubjectName"),
       pvAspect: $("pvAspect"),
       stats: $("lightStats"), inspector: $("inspector"), inspType: $("inspectorType"),
@@ -288,6 +288,11 @@ const UI = (() => {
     if (kind === "subject") previewSubjectId = el.id;
     afterChange(true);
     buildInspector();
+    /* Mobile (2026-12-22) : le tap sur un item de la bibliothèque ne
+       fermait que la palette — l'inspecteur restait sur l'élément
+       précédent (« le sujet reste ouvert dans la fenêtre droite »).
+       L'ajout bascule désormais le tiroir vers l'inspecteur. */
+    if (isTablet()) setTab("insp");
     toast(el.name + " ajouté");
   }
 
@@ -774,6 +779,11 @@ const UI = (() => {
     $("pv3d").onclick = () => setPvMode("3d");
     $("pvRadar").onclick = () => setPvMode("radar");
     $("btnRadar").onclick = () => setPvMode(modeRadar ? "face" : "radar");
+    /* Badge mobile (2026-12-22) : en mode 3D/radar le plan ne sélectionne
+       plus rien (panorer / vue figée) et la statusbar qui l'indiquait sur
+       bureau est cachée ≤ 900 px — le badge rappelle le mode et remet
+       le plan d'un tap. */
+    els.modeBadge.onclick = () => setPvMode("face");
     /* Ratio d'image dans le visualisateur : pilote la caméra liée
        (ou relie la première caméra du plateau si aucune n'est liée) */
     const pvA = els.pvAspect;
@@ -917,6 +927,9 @@ const UI = (() => {
     } else {
       els.plan.style.cursor = "default";
     }
+    els.modeBadge.textContent = mode3d ? "↩ Vue 3D — revenir au plan"
+      : modeRadar ? "↩ Radar — revenir au plan" : "";
+    els.modeBadge.classList.toggle("show", mode3d || modeRadar);
     window.__radar = { on: modeRadar };   // sonde (§5.9)
     requestRender();
   }
@@ -2189,6 +2202,10 @@ const UI = (() => {
   function buildInspector() {
     const box = els.inspector;
     const el = selId && S.elements.find(e => e.id === selId);
+    /* Mobile ≤ 900 px (2026-12-22) : élément non-sujet sélectionné →
+       l'aperçu Sujet (404 px) cède sa place au formulaire dans le
+       tiroir ; le retour au plan / au sujet le fait réapparaître. */
+    document.body.classList.toggle("insp-el", !!(el && el.kind !== "subject"));
     box.innerHTML = "";
     if (!el) {
       els.inspType.textContent = "";

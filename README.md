@@ -1286,6 +1286,29 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       nommés via le mapping enrichi texte+parent) ; **reg13 — 41/41** ;
       sw **v42**.
 
+35. **Fenêtre droite mobile — badge de mode, tiroir à l'ajout, formulaire
+    plein hauteur** (2026-12-22) — signalement : « quand je clique sur un
+    élément, le sujet reste ouvert dans la fenêtre droite » (aussi depuis
+    la bibliothèque). Diagnostic par `tools/probe-insp-mobile.js`
+    (vrais taps tactiles via `Input.dispatchTouchEvent`, 390×844) :
+    en **mode 3D ou radar**, un tap sur le plan ne fait que panorer (ou
+    est ignoré) — la sélection reste figée sur l'élément précédent, et
+    le seul indicateur du mode (la statusbar « · vue 3D ») est caché
+    ≤ 900 px ; un **ajout depuis la bibliothèque** laissait le tiroir
+    palette ouvert sans jamais ouvrir l'inspecteur.
+    - **Correctifs** — (a) badge `#modeBadge` sur le plan, visible
+      ≤ 900 px en mode 3D/radar : « ↩ Vue 3D — revenir au plan », un tap
+      dessus rend la main au plan ; (b) `addElement` bascule le tiroir
+      vers l'inspecteur sur mobile (`setTab("insp")`) ; (c) classe
+      `body.insp-el` posée par `buildInspector` : élément non-sujet
+      sélectionné → l'aperçu Sujet (404 px) masque le formulaire, qui
+      prend alors toute la hauteur du tiroir (732 px).
+    - **Preuve** — probe-insp-mobile : P6a ajout bibliothèque → tiroir
+      inspecteur ouvert sur le nouvel élément ; P7a badge visible en 3D ;
+      P7c tap badge → retour au plan ; P1 lumière → formulaire plein
+      hauteur ; P5 sujet → aperçu de retour. **reg14 — 42/42** ;
+      sw **v43**.
+
 ---
 
 ## Structure du projet
@@ -1426,6 +1449,10 @@ tools/
                       modales hub/dossier
   shot-dev.js         captures d'audit multi-appareils — 7 PNG via
                       Emulation.setDeviceMetricsOverride (shot-dev-*.png)
+  probe-insp-mobile.js sonde CDP : fenêtre droite au téléphone — vrais taps
+                      tactiles (Input.dispatchTouchEvent), 390×844, scène
+                      démo : ouverture du tiroir, bascule de sélection,
+                      ajout bibliothèque, modes 3D/radar et badge
   android-init.js     init Bubblewrap scriptée (prompt injecté, hors TTY) :
                       node tools/android-init.js <manifestUrl> android —
                       mot de passe keystore via la variable d'environnement
