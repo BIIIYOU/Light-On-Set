@@ -25,6 +25,13 @@ const Sync = (() => {
   const LS_KEY = "lumaplans:sync";
   const POLL_MS = 15000;
   const PUSH_MS = 2000;
+  /* URL de la base par défaut (sync simplifiée, 2026-12-22) : une fois le
+     projet Firebase créé, on cuit son databaseURL ici — la modale ☁ n'a
+     plus de URL à coller. "" → saisie manuelle comme avant. */
+  const DEFAULT_DB = "";
+  /* Adresse publique de l'appli : le lien « 📱 Envoyer au téléphone »
+     pointe toujours là (le téléphone est en PWA en ligne). */
+  const PUBLIC_APP = "https://biiiyou.github.io/Light-On-Set/index.html";
 
   let cfg = loadCfg();
   let hooks = null;
@@ -36,7 +43,7 @@ const Sync = (() => {
       const c = JSON.parse(localStorage.getItem(LS_KEY) || "null");
       if (!c || typeof c !== "object") return { db: "", secret: "", on: false };
       return {
-        db: typeof c.db === "string" ? c.db.trim().replace(/\/+$/, "") : "",
+        db: (typeof c.db === "string" ? c.db.trim().replace(/\/+$/, "") : "") || DEFAULT_DB,
         secret: typeof c.secret === "string" ? c.secret.trim() : "",
         on: c.on === true,
       };
@@ -127,7 +134,7 @@ const Sync = (() => {
   function stop() { clearInterval(pollTimer); pollTimer = null; clearTimeout(pushTimer); }
   function setConfig(c) {
     cfg = {
-      db: typeof c.db === "string" ? c.db.trim().replace(/\/+$/, "") : "",
+      db: (typeof c.db === "string" ? c.db.trim().replace(/\/+$/, "") : "") || DEFAULT_DB,
       secret: typeof c.secret === "string" ? c.secret.trim() : "",
       on: c.on === true,
     };
@@ -136,6 +143,14 @@ const Sync = (() => {
     if (ready()) pullScene(hooks ? hooks.currentId() : null);
   }
   function config() { return { db: cfg.db, secret: cfg.secret, on: cfg.on }; }
+  /* Lien de configuration « 📱 Envoyer au téléphone » (sync simplifiée) :
+     ouvert sur le téléphone, il pose la config (?syncdb & syncsecret, lus
+     au boot par ui.js) et active la synchro — rien à ressaisir. */
+  function phoneLink() {
+    const c = config();
+    return PUBLIC_APP + "?syncdb=" + encodeURIComponent(c.db || DEFAULT_DB)
+      + "&syncsecret=" + encodeURIComponent(c.secret);
+  }
   function state() {
     return { db: cfg.db, secret: cfg.secret, on: cfg.on, ready: ready(),
              lastPush: lastPush, lastPull: lastPull, lastErr: lastErr,
@@ -146,5 +161,5 @@ const Sync = (() => {
 
   return { bind: bind, start: start, stop: stop, pushNow: pushNow, pullNow: pullNow,
            pushScene: pushScene, pullScene: pullScene, tombstone: tombstone,
-           config: config, setConfig: setConfig, state: state };
+           config: config, setConfig: setConfig, state: state, phoneLink: phoneLink };
 })();

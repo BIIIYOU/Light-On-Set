@@ -927,6 +927,15 @@ const UI = (() => {
       else if (qp.get("fiche") === "1") $("btnFiche").click();
       else if (qp.get("materiel") === "1") $("btnMateriel").click();
       else if (qp.get("radar") === "1") setPvMode("radar");
+      /* ?syncdb= & syncsecret= : config envoyée par l'autre appareil via le
+         bouton « 📱 Envoyer au téléphone » de la modale ☁ (sync simplifiée,
+         2026-12-22) — posée, activée, puis l'URL est nettoyée. */
+      const pdb = qp.get("syncdb"), psc = qp.get("syncsecret");
+      if (pdb && psc) {
+        Sync.setConfig({ db: pdb, secret: psc, on: true });
+        history.replaceState(null, "", location.pathname);
+        toast("☁ Sync configurée depuis le lien");
+      }
     } catch (e) {}
 
     syncToggles();
@@ -1235,12 +1244,15 @@ const UI = (() => {
     const st = Sync.state();
     const hhmmss = ms => (ms ? new Date(ms).toLocaleTimeString("fr-FR") : "—");
     body.innerHTML =
-      '<p class="hint">Synchronise la scène courante entre PC et téléphone — REST pur sur un projet <b>Firebase</b> (Realtime Database), sans SDK. Créez un projet, ajoutez une Realtime Database, puis saisissez ici l’<b>URL de la base</b> et un <b>secret</b> (une clé de votre choix — elle figure dans le chemin d’accès). Les deux appareils doivent recevoir le même couple URL + secret.</p>'
+      + '<p class="hint">Synchronise la scène courante entre PC et téléphone — REST pur sur un projet <b>Firebase</b> (Realtime Database), sans SDK. Le plus simple : <b>🎲 Générer</b> un secret, cochez <b>Activer</b>, puis <b>📱 Envoyer au téléphone</b> — ouvrez le lien sur le téléphone, la synchro se configure toute seule. (URL de la base : cuite dans l’appli une fois le projet Firebase créé ; sinon collez-la ici, une seule fois.)</p>'
       + '<div class="insp-row"><label>URL de la base</label><input type="text" id="syncDb" placeholder="https://mon-projet-default-rtdb.firebaseio.com" value="' + esc(st.db) + '"></div>'
       + '<div class="insp-row"><label>Secret de sync</label><input type="text" id="syncSecret" placeholder="ex. ma-cle-de-sync" value="' + esc(st.secret) + '"></div>'
+      + '<div class="insp-row"><label>Envoyer au téléphone</label><input type="text" id="syncLink" readonly placeholder="Lien de configuration à ouvrir sur le téléphone"></div>'
       + '<div class="insp-row"><label>Activer</label><input type="checkbox" id="syncOn"' + (st.on ? " checked" : "") + '></div>'
       + '<div id="syncState" class="insp-info"></div>'
       + '<div class="modal-actions" style="margin-top:12px">'
+      + '<button id="syncGen" class="mbtn">🎲 Générer</button>'
+      + '<button id="syncSend" class="mbtn">📱 Envoyer au téléphone</button>'
       + '<button id="btnSyncPush" class="mbtn">⬆ Pousser maintenant</button>'
       + '<button id="btnSyncPull" class="mbtn">⬇ Tirer maintenant</button>'
       + '<span id="syncMsg" class="hint"></span></div>';
@@ -1258,6 +1270,32 @@ const UI = (() => {
     $("syncDb").addEventListener("change", applyCfg);
     $("syncSecret").addEventListener("change", applyCfg);
     $("syncOn").addEventListener("change", applyCfg);
+    /* 🎲 Générer un secret (sync simplifiée, 2026-12-22) */
+    $("syncGen").onclick = () => {
+      $("syncSecret").value = "cle-" + Math.random().toString(36).slice(2, 10);
+      applyCfg();
+      line();
+    };
+    /* 📱 Envoyer au téléphone : lien ?syncdb&syncsecret copié dans le
+       presse-papiers (repli : champ sélectionnable à copier à la main) */
+    $("syncSend").onclick = async () => {
+      applyCfg();
+      const c2 = Sync.config();
+      if (!c2.db || !c2.secret) {
+        $("syncMsg").textContent = "renseignez l'URL de la base et un secret d'abord";
+        return;
+      }
+      const link = Sync.phoneLink();
+      $("syncLink").value = link;
+      $("syncLink").select();
+      let copied = false;
+      try { await navigator.clipboard.writeText(link); copied = true; } catch (e) {}
+      $("syncMsg").textContent = copied
+        ? "lien copié — envoyez-le au téléphone et ouvrez-le"
+        : "lien prêt — sélectionnez-le, copiez-le, envoyez-le au téléphone";
+      toast(copied ? "📱 Lien de sync copié" : "📱 Lien de sync prêt");
+      line();
+    };
     $("btnSyncPush").onclick = async () => {
       applyCfg();
       $("syncMsg").textContent = "poussée…";

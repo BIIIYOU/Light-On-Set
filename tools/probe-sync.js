@@ -16,6 +16,9 @@
              Tirer → scène retirée du store, repli sur une nouvelle scène.
    Phase 5 : tombstone poussé — modale Scènes → « Suppr » sur la scène
              courante → le mock contient {deleted:1}.
+   Phase 6 : sync simplifiée (2026-12-22) — URL ?syncdb&syncsecret →
+             config posée+activée au boot et URL nettoyée ; 🎲 Génère un
+             secret ; 📱 Envoyer au téléphone → lien vers l'appli publique.
    Erreurs page : Log.enable (level error). */
 "use strict";
 const { spawn } = require("child_process");
@@ -46,12 +49,17 @@ const srv = http.createServer((req, res) => {
     res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET,PUT,OPTIONS", "Access-Control-Allow-Headers": "*" });
     res.end(); return;
   }
-  if (!m || m[1] !== SEC) { res.writeHead(404, cors); res.end("{}"); return; }
+  /* Fidélité RTDB réelle (2026-12-22, phase 6) : un GET sur un chemin
+     inconnu (ou un secret inconnu) renvoie 200 + null, PAS 404 — en mode
+     test, Firebase répond null ; le secret généré par le 🎲, inconnu du mock
+     produisait sinon une erreur page. Le 404 ne subsiste que pour un PUT
+     sur une URL malformée. */
   if (req.method === "GET") {
     res.writeHead(200, cors);
-    res.end(rt.has(m[2]) ? JSON.stringify(rt.get(m[2])) : "null");
+    res.end(m && rt.has(m[2]) ? JSON.stringify(rt.get(m[2])) : "null");
     return;
   }
+  if (!m) { res.writeHead(404, cors); res.end("{}"); return; }
   if (req.method === "PUT") {
     let b = "";
     req.on("data", d => { b += d; });
@@ -205,6 +213,32 @@ async function main() {
   console.log("-- 5 : tombstone poussé (Suppr) --");
   console.log("   mock:", JSON.stringify(r5 ? { deleted: r5.deleted, upd: typeof r5.updatedAt } : null));
 
+  /* ── Phase 6 : sync simplifiée — lien « Envoyer au téléphone » ── */
+  await send("Page.navigate", { url: URL + "?syncdb=http://127.0.0.1:" + RT_PORT + "&syncsecret=SEC-P6" });
+  await sleep(3400);
+  const p6 = parseOr(await evalJs(`(function () {
+    const s6 = Sync.state();
+    return JSON.stringify({ on: s6.on, ready: s6.ready, db: s6.db, secret: s6.secret,
+      search: location.search });
+  })()`));
+  console.log("-- 6 : ?syncdb&syncsecret → config auto au boot --");
+  console.log("   ", JSON.stringify(p6));
+  await evalJs(`(function () { document.getElementById("btnSync").click(); return 1; })()`);
+  await sleep(300);
+  await evalJs(`(function () { document.getElementById("syncGen").click(); return 1; })()`);
+  await sleep(300);
+  const p6b = parseOr(await evalJs(`(function () {
+    return JSON.stringify({ dom: document.getElementById("syncSecret").value, cfg: Sync.config().secret });
+  })()`));
+  console.log("-- 6b : bouton 🎲 Générer --");
+  console.log("   ", JSON.stringify(p6b));
+  await evalJs(`(function () { document.getElementById("syncSend").click(); return 1; })()`);
+  await sleep(400);
+  const p6c = parseOr(await evalJs(`(function () {
+    return JSON.stringify({ link: document.getElementById("syncLink").value });
+  })()`));
+  console.log("-- 6c : lien 📱 Envoyer au téléphone --");
+  console.log("   ", JSON.stringify(p6c));
   /* ── Verdict ── */
   const checks = [
     ["0 ready", p0.ready === true && p0.on === true && p0.db === "http://127.0.0.1:" + RT_PORT && p0.secret === SEC],
@@ -219,6 +253,10 @@ async function main() {
     ["4 tombstone → nouvelle scène", p4.now !== p0.id && p4.name.length > 0 && p4.inStore === true],
     ["4 sans erreur", p4.err === ""],
     ["5 tombstone poussé", !!r5 && r5.deleted === 1],
+    ["6 lien → config auto (on, ready, SEC-P6)", p6.on === true && p6.ready === true && p6.secret === "SEC-P6" && p6.db === "http://127.0.0.1:" + RT_PORT],
+    ["6 URL nettoyée après config", p6.search === ""],
+    ["6b 🎲 génère un secret appliqué", p6b.dom.length > 3 && p6b.dom !== "SEC-P6" && p6b.cfg === p6b.dom],
+    ["6c lien vers l'appli publique", p6c.link.indexOf("https://biiiyou.github.io/Light-On-Set/index.html?syncdb=") === 0 && p6c.link.indexOf("&syncsecret=") > 0],
     ["aucune erreur page", pageErrors.length === 0],
   ];
   let bad = 0;

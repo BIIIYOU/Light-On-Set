@@ -1359,6 +1359,33 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       bouton voisin. Un rect par tap (tapBtn).
     - **reg17 — 43/43** ; sw **v46**.
 
+
+37. **Synchro simplifiée PC ⇄ téléphone** (2026-12-22) — la synchro du
+    point 27 marchait mais exigeait : créer le projet Firebase, relever
+    l'URL de la base, inventer un secret, **saisir l'URL + le secret à la
+    main sur les deux appareils**. Trois correctifs de confort (`js/sync.js`,
+    modale ☁) :
+    - **`DEFAULT_DB` cuit dans l'appli** : une fois le projet Firebase créé,
+      son databaseURL est injecté dans la constante — la modale n'a plus de
+      URL à coller (`""` → saisie manuelle comme avant) ;
+    - **🎲 Générer** : un bouton pose un secret aléatoire (`cle-…`) dans le
+      champ, plus de clé à inventer ;
+    - **📱 Envoyer au téléphone** : construit le lien public
+      `…index.html?syncdb=…&syncsecret=…` (copié dans le presse-papiers,
+      repli champ sélectionnable). Ouvert sur le téléphone, le lien pose la
+      configuration (`?syncdb`/`?syncsecret` lus au boot par ui.js, sync
+      activée, URL nettoyée par `history.replaceState`) — **rien à ressaisir**.
+    - **Fidélité du mock RTDB** (probe-sync) : un GET sur un chemin ou un
+      secret inconnu renvoie désormais **200 + null** comme la vraie Realtime
+      Database en mode test — le secret 🎲 (inconnu du mock) produisait un 404
+      et donc une erreur page factice.
+    - **Flux simplifié** : créer Firebase une fois → coller son URL dans
+      `DEFAULT_DB` (une ligne) → sur le PC : ☁ Sync → 🎲 → Activer → 📱 →
+      envoyer le lien au téléphone → l'ouvrir. C'est tout.
+    - **probe-sync : 17 vérifications** (phase 6 : lien → config auto au boot
+      et URL nettoyée, 🎲 appliqué, lien vers l'appli publique) — **vertes**.
+    - **reg18 — 43/43** ; sw **v47**.
+
 ---
 
 ## Structure du projet
