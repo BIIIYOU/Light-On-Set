@@ -1313,12 +1313,26 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       and (max-height: 500px)` sur les blocs D6 (tabbar/tiroirs) et badge,
       même seuil que `isTablet()` côté JS ; sur écran court, canvas
       d'aperçu réduit à 140 px, bilan lumière masqué, sidebar défilable.
+    - **« Deuxième clic » (3e signalement, même jour)** — tap sur un
+      élément visible pendant que le tiroir était déjà ouvert : la
+      sélection bascule mais `setTab("insp")` a une sémantique toggle
+      (re-tap = fermeture) → le tiroir se **refermait**, cachant le
+      résultat ; le tap suivant le rouvrait sur l'élément. Correctif :
+      `setTab(which, force)` — le tap sur un élément passe `force`
+      (le tiroir reste ouvert sur l'élément) ; le toggle ne sert qu'au
+      bouton d'onglet.
     - **Preuve** — probe-insp-mobile (viewport paramétrable) : P6a ajout
       bibliothèque → tiroir inspecteur ouvert sur le nouvel élément ;
       P7a badge visible en 3D ; P7c tap badge → retour au plan ; P1
       lumière → formulaire plein hauteur ; P5 sujet → aperçu de retour ;
-      932×390 et 844×390 : tiroirs actifs, formulaire visible (y=250).
-      **reg15 — 42/42** ; sw **v44**.
+      932×390 et 844×390 : tiroirs actifs, formulaire visible (y=250) ;
+      P8 tap lumière tiroir ouvert → avant : refermé (« insp-el » seul),
+      après : « insp-el insp-open » sur « Key — LS 600d ». **reg16 —
+      42/42** ; sw **v45**. (Le seul rouge du premier passage, probe-
+      soleil dAlt=0, était un résidu de profil : la scène du run
+      précédent gardait le soleil à la hauteur cible. Garde `rmSync`
+      ajoutée aux 30 sondes qui en étaient privées, comme arms et
+      shotlist dès reg15.)
 
 ---
 

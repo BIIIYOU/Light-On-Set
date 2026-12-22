@@ -308,14 +308,18 @@ const UI = (() => {
       || matchMedia("(orientation: landscape) and (max-height: 500px)").matches;
   }
 
-  function setTab(which) {
+  /* force = true : ouvrir même si le tiroir est déjà ouvert (tap sur un
+     élément du plan, 2026-12-22 — sans ça le toggle wasOpen le refermait
+     et le résultat du premier clic restait caché : « ça marche au
+     deuxième clic »). Le toggle ne sert qu'au bouton d'onglet. */
+  function setTab(which, force) {
     if (!isTablet()) return;
     if (which === "scenes") { $("btnScenes").click(); return; }
     const cls = which === "pal" ? "pal-open" : "insp-open";
     const other = which === "pal" ? "insp-open" : "pal-open";
     const wasOpen = document.body.classList.contains(cls);
     document.body.classList.remove(cls, other);
-    if (!wasOpen) document.body.classList.add(cls);
+    if (!wasOpen || force) document.body.classList.add(cls);
     syncTabs();
     requestRender();
   }
@@ -485,8 +489,10 @@ const UI = (() => {
     const hit = hitTest(px, py);
     if (hit) {
       if (selId !== hit.id) { selId = hit.id; buildInspector(); }
-      /* Tablette : le tap sur un élément ouvre l'inspecteur (D6) */
-      if (ev.pointerType !== "mouse" && isTablet()) setTab("insp");
+      /* Tablette : le tap sur un élément ouvre l'inspecteur (D6) —
+         force : un tap sur élément visible pendant que le tiroir est
+         déjà ouvert doit le LAISSER ouvert sur l'élément (2026-12-22) */
+      if (ev.pointerType !== "mouse" && isTablet()) setTab("insp", true);
       const p = s2w(px, py);
       drag = { mode: "move", el: hit, gx: p.x - hit.x, gy: p.y - hit.y, pushed: false };
       capture(ev);

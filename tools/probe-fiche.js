@@ -21,6 +21,11 @@ const PORT = 9373;
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const DIR = path.resolve(__dirname, "..");
 const PROFILE = path.join(DIR, "tools", ".chrome-probefsiche");
+
+/* Profil neuf à chaque run (2026-12-22, régression reg16) : sans rmSync, la scène
+   du run précédent traîne dans le localStorage — probe-soleil mesurait dAlt 0
+   (soleil déjà à la hauteur cible). Même garde que probe-arms/shotlist/insp-mobile. */
+try { require("fs").rmSync(PROFILE, { recursive: true, force: true }); } catch (e) {}
 const URL = "file:///" + DIR.replace(/\\/g, "/") + "/index.html";
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

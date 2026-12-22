@@ -182,6 +182,21 @@ async function main() {
   console.log("P5 (tap sujet) " + JSON.stringify(await evalJs(MEASURE)));
   await shot("5-subject");
 
+  /* P8 — tap sur un élément VISIBLE dans la bande pendant que le tiroir
+     est ouvert (typique en paysage : 504 px de plan visibles) : la
+     sélection bascule-t-elle SANS refermer le tiroir ? (hyp 56 : le
+     toggle de setTab le refermait — « ça marche au deuxième clic »).
+     Sauté en portrait où l'élément serait sous le tiroir. */
+  if (light.cx < VW - 340) {
+    await tap(light.cx, light.cy);
+    console.log("P8 (tap lumière, tiroir ouvert) " + JSON.stringify(await evalJs(MEASURE)));
+    await shot("5b-light-open");
+    await tap(25, Math.round(VH * 0.8)); /* referme pour la suite */
+    await sleep(300);
+  } else {
+    console.log("P8 SAUTÉ (lumière sous le tiroir en " + VW + " px)");
+  }
+
   /* P6 — bibliothèque : ouverture, tap sur un item LUMIÈRE (pas le
      premier — c'est un sujet, faux positif), puis tiroir droit */
   await evalJs(`(document.getElementById("tabPal").click(), '"ok"')`);
