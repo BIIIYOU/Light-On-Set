@@ -300,7 +300,13 @@ const UI = (() => {
      Barre basse : Bibliothèque (palette en tiroir), Scènes (modale),
      Inspecteur (sidebar en tiroir). Un seul tiroir ouvert à la fois ;
      re-tap sur l'onglet ouvert = fermeture. */
-  function isTablet() { return matchMedia("(max-width: 900px)").matches; }
+  /* Seuil aligné sur les media queries CSS (2026-12-22) : ≤ 900 px de
+     large OU paysage court (hauteur ≤ 500 px) — un téléphone en paysage
+     à 932 px (Pro Max) doit obtenir les tiroirs et la tabbar. */
+  function isTablet() {
+    return matchMedia("(max-width: 900px)").matches
+      || matchMedia("(orientation: landscape) and (max-height: 500px)").matches;
+  }
 
   function setTab(which) {
     if (!isTablet()) return;

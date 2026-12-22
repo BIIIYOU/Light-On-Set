@@ -20,6 +20,11 @@ const path = require("path");
 const PORT = 9402;
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const DIR = path.resolve(__dirname, "..");
+/* Viewport paramétrable : node tools/probe-insp-mobile.js [largeur] [hauteur]
+   Défaut 390×844 (téléphone portrait). Paysage : 844×390 (≤900, tiroirs)
+   ou 932×390 (>900, mise en page bureau sans tabbar — iPhone Pro Max). */
+const VW = Number(process.argv[2] || 390);
+const VH = Number(process.argv[3] || 844);
 const PROFILE = path.join(DIR, "tools", ".chrome-inspm");
 const URL = "file:///" + DIR.replace(/\\/g, "/") + "/index.html";
 
@@ -133,7 +138,7 @@ async function main() {
 
   await send("Page.enable");
   await send("Log.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: VW, height: VH, deviceScaleFactor: 2, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
   await sleep(1800);
   /* Le chargement s'est fait en 900 px de large : re-cadrer la vue comme
@@ -162,7 +167,7 @@ async function main() {
 
   /* P3 — fermeture réaliste : tap dans la bande de 50 px (x = 25),
      zone vide en bas à gauche du plan */
-  await tap(25, 700);
+  await tap(25, Math.round(VH * 0.8));
   console.log("P3a (tap bande 50 px) " + JSON.stringify(await evalJs(MEASURE)));
   await shot("3-close");
 
@@ -172,7 +177,7 @@ async function main() {
   await shot("4-light2");
 
   /* P5 — sujet d'abord (tiroir fermé) : tap sujet → tiroir sur le sujet */
-  await tap(25, 700); /* referme */
+  await tap(25, Math.round(VH * 0.8)); /* referme */
   await tap(subject.cx, subject.cy);
   console.log("P5 (tap sujet) " + JSON.stringify(await evalJs(MEASURE)));
   await shot("5-subject");

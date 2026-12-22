@@ -1303,11 +1303,22 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       `body.insp-el` posée par `buildInspector` : élément non-sujet
       sélectionné → l'aperçu Sujet (404 px) masque le formulaire, qui
       prend alors toute la hauteur du tiroir (732 px).
-    - **Preuve** — probe-insp-mobile : P6a ajout bibliothèque → tiroir
-      inspecteur ouvert sur le nouvel élément ; P7a badge visible en 3D ;
-      P7c tap badge → retour au plan ; P1 lumière → formulaire plein
-      hauteur ; P5 sujet → aperçu de retour. **reg14 — 42/42** ;
-      sw **v43**.
+    - **Paysage téléphone** (2e signalement, même jour) — à 932×390
+      (Pro Max : au-delà de 900 px de large) la mise en page bureau
+      s'appliquait : la colonne droite de 310 px était engloutie par
+      l'aperçu Sujet (404 px), le formulaire reconstruit se retrouvait
+      à y ≈ 458, hauteur 0, **jamais visible** — la fenêtre droite ne
+      montrait que le sujet, quel que soit l'élément cliqué. Correctif :
+      double condition média `(max-width: 900px), (orientation: landscape)
+      and (max-height: 500px)` sur les blocs D6 (tabbar/tiroirs) et badge,
+      même seuil que `isTablet()` côté JS ; sur écran court, canvas
+      d'aperçu réduit à 140 px, bilan lumière masqué, sidebar défilable.
+    - **Preuve** — probe-insp-mobile (viewport paramétrable) : P6a ajout
+      bibliothèque → tiroir inspecteur ouvert sur le nouvel élément ;
+      P7a badge visible en 3D ; P7c tap badge → retour au plan ; P1
+      lumière → formulaire plein hauteur ; P5 sujet → aperçu de retour ;
+      932×390 et 844×390 : tiroirs actifs, formulaire visible (y=250).
+      **reg15 — 42/42** ; sw **v44**.
 
 ---
 

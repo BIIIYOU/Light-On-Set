@@ -20,6 +20,13 @@ const PORT = 9372;
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const DIR = path.resolve(__dirname, "..");
 const PROFILE = path.join(DIR, "tools", ".chrome-probeshotlist");
+
+/* Profil neuf à chaque run (2026-12-22, régression reg15) : sans
+   rmSync, la scène et les cadrages du run précédent traînent dans le
+   localStorage — probe-shotlist comptait 4 cadrages au lieu de 2 et
+   probe-arms trouvait sa caméra absente (failures de résidu, pas de
+   l'app). Même garde que tools/probe-insp-mobile.js. */
+try { require("fs").rmSync(PROFILE, { recursive: true, force: true }); } catch (e) {}
 const URL = "file:///" + DIR.replace(/\\/g, "/") + "/index.html";
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));

@@ -162,7 +162,13 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: var(-
   background: var(--bg-3); color: var(--txt); font: 600 12.5px var(--font);
   box-shadow: 0 2px 10px rgba(0,0,0,.45); cursor: pointer; white-space: nowrap;
 }
-@media (max-width: 900px) {
+/* Paysage téléphone (2026-12-22) : ≤ 900 px de large OU écran court en
+   paysage (hauteur ≤ 500 px — ex. 932×390, iPhone Pro Max : au-delà de
+   900 px de large, la mise en page bureau s'appliquait, la colonne droite
+   de 310 px était engloutie par l'aperçu Sujet de 404 px et le formulaire,
+   reconstruit à y ≈ 458 de hauteur 0, jamais visible). La condition double
+   aligne le CSS sur isTablet() côté JS. */
+@media (max-width: 900px), (orientation: landscape) and (max-height: 500px) {
   #modeBadge.show { display: block; }
   /* Élément non-sujet sélectionné : le formulaire prend toute la hauteur
      du tiroir (l'aperçu Sujet de 404 px masquait les propriétés). */
@@ -492,7 +498,11 @@ body.client #main { grid-template-columns: 1fr; }
    La statusbar cède sa place à la tabbar : display none la sort
    du flux grid (rows 50px / 1fr / 56px = 3 items visibles). */
 #tabbar { display: none; }
-@media (max-width: 900px) {
+/* Double condition (2026-12-22) : ≤ 900 px de large OU paysage court
+   (hauteur ≤ 500 px) — même seuil que isTablet() côté JS ; sans elle,
+   un téléphone en paysage à 932 px de large restait en mise en page
+   bureau sans tabbar ni tiroirs. */
+@media (max-width: 900px), (orientation: landscape) and (max-height: 500px) {
   body { grid-template-rows: 56px 1fr 56px; }
   #statusbar { display: none; }
   #tabbar {
@@ -664,4 +674,13 @@ body.client #main { grid-template-columns: 1fr; }
   #bilanPrint .bil-check, #dossierPrint .bil-check, #fichePrint .bil-check { font-size: 10.5pt; }
   #bilanPrint .bil-check > div, #dossierPrint .bil-check > div, #fichePrint .bil-check > div { padding: 2px 0; border-bottom: 1px dotted #ccc; }
   #dossierPrint .ds-step { margin: 0 0 6px; font-size: 10.5pt; break-inside: avoid; }
+}
+
+/* Écran court en paysage : le tiroir ne fait que ~278 px — l'aperçu
+   Sujet (canvas 218 px + bilan lumière) le remplissait seul. Canvas
+   réduit, bilan masqué (détail), sidebar défilable en filet de sécurité. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #subjectPreview { height: 140px; }
+  #lightStats { display: none; }
+  #sidebar { overflow-y: auto; }
 }
