@@ -1,0 +1,222 @@
+Aputure | LS 1200x | spot | 45 | 55 | 5600 | 
+Aputure | LS 600c Pro | spot | 45 | 40 | 5600 | rgb
+Aputure | MC Pro | panel | 100 | 8 | 5600 | rgb
+Aputure | Nova P600c | panel | 110 | 25 | 5600 | rgb
+Aputure | Nova P300c | panel | 110 | 20 | 5600 | rgb
+Aputure | Storm 80c | spot | 30 | 22 | 5600 | rgb
+Aputure | Storm 400x | spot | 35 | 34 | 5600 | 
+Aputure | Storm 700x | spot | 35 | 59 | 5600 | 
+Aputure | Storm 1000c | spot | 45 | 58 | 5600 | rgb
+Aputure | Storm XT52 | spot | 50 | 110 | 5600 | 
+Aputure | Electro Storm XT26 | spot | 50 | 84 | 5600 | 
+Aputure | Electro Storm CS15 | spot | 50 | 65 | 5600 | 
+Aputure | LS 600c Pro II | spot | 45 | 49 | 5600 | rgb
+Aputure | LS 600d Pro | spot | 55 | 45 | 5600 | 
+Aputure | LS 1200d Pro | spot | 45 | 62 | 5600 | 
+Aputure | LS 300d II | spot | 55 | 28 | 5600 | 
+Aputure | LS 300x | spot | 55 | 19 | 5600 | 
+Aputure | LS 60d | spot | 30 | 42 | 5600 | 
+Aputure | LS 60x | spot | 30 | 31 | 5600 | 
+Aputure | Nova II 2x1 | panel | 35 | 110 | 5600 | rgb
+Aputure | Nova II 1x1 | panel | 35 | 77 | 5600 | rgb
+Aputure | Nova 9° 2x1 | panel | 9 | 110 | 5600 | 
+Aputure | INFINIBAR PB6 | tube | 120 | 9 | 5600 | rgb
+Aputure | INFINIBAR PB12 | tube | 120 | 12 | 5600 | rgb
+Aputure | INFINIMAT 8x8 | panel | 110 | 66 | 5600 | rgb
+Aputure | INFINIMAT 20x20 | panel | 110 | 81 | 5600 | rgb
+Aputure | Accent B7c | omni |  | 11 | 3200 | rgb
+amaran | COB 60d S | spot | 14 | 32 | 5600 | 
+amaran | COB 60x S | spot | 14 | 29 | 5600 | 
+amaran | 100d S | spot | 17 | 29 | 5600 | 
+amaran | 100x S | spot | 18 | 28 | 5600 | 
+amaran | 200d S | spot | 26 | 37 | 5600 | 
+amaran | 200x S | spot | 26 | 33 | 5600 | 
+amaran | 150c | spot | 63 | 17 | 5600 | rgb
+amaran | 300c | spot | 65 | 24 | 5600 | rgb
+amaran | F22c | panel | 115 | 16 | 5600 | rgb
+amaran | F21c | panel | 120 | 13 | 5600 | rgb
+amaran | F21x | panel | 120 | 13 | 5600 | 
+amaran | F22x | panel | 120 | 20 | 5600 | 
+amaran | T2c | tube | 140 | 11 | 5600 | rgb
+amaran | T4c | tube | 140 | 14 | 5600 | rgb
+amaran | PT2c | tube | 160 | 8 | 5600 | rgb
+amaran | PT4c | tube | 160 | 9 | 5600 | rgb
+amaran | P60c | panel | 45 | 17 | 5600 | rgb
+amaran | P60x | panel | 45 | 16 | 5600 | 
+ARRI | SkyPanel S60-C | panel | 110 | 30 | 5600 | rgb
+ARRI | M18 (HMI) | spot | 50 | 60 | 5600 | 
+ARRI | 650 Plus | spot | 40 | 25 | 3200 | 
+ARRI | 300 Plus | spot | 35 | 18 | 3200 | 
+ARRI | SkyPanel S30-C | panel | 105 | 18 | 5600 | rgb
+ARRI | SkyPanel S120-C | panel | 105 | 26 | 5600 | rgb
+ARRI | SkyPanel S360-C | panel | 105 | 53 | 5600 | rgb
+ARRI | SkyPanel X21 | panel | 11 | 110 | 5600 | rgb
+ARRI | SkyPanel X22 | panel | 11 | 110 | 5600 | rgb
+ARRI | SkyPanel X23 | panel | 11 | 110 | 5600 | rgb
+ARRI | Orbiter | spot | 30 | 38 | 5600 | rgb
+ARRI | L7-C | spot | 32 | 42 | 5600 | rgb
+ARRI | L10-C | spot | 32 | 61 | 5600 | rgb
+ARRI | M8 | spot | 38 | 104 | 5600 | 
+ARRI | M40 | spot | 35 | 110 | 5600 | 
+ARRI | M90 | spot | 32 | 110 | 5600 | 
+ARRI | ARRIMAX 18/12 | spot | 32 | 110 | 5600 | 
+ARRI | D12 (HMI) | spot | 29 | 110 | 5600 | 
+ARRI | D25 (HMI) | spot | 32 | 110 | 5600 | 
+ARRI | ARRISUN 40/25 | spot | 29 | 110 | 5600 | 
+ARRI | 150 Fresnel | spot | 29 | 10 | 3200 | 
+ARRI | T1 1K | spot | 32 | 62 | 3200 | 
+ARRI | T2 2K | spot | 36 | 72 | 3200 | 
+ARRI | T5 5K | spot | 34 | 99 | 3200 | 
+ARRI | T12 12K | spot | 34 | 110 | 3200 | 
+ARRI | T24 24K | spot | 34 | 110 | 3200 | 
+Astera | Titan Tube 4' | tube |  | 15 | 5600 | rgb
+Astera | Helios Tube 2' | tube |  | 10 | 5600 | rgb
+Astera | NYX Bulb | omni |  | 11 | 3200 | rgb
+Creamsource | Vortex4 | panel | 20 | 58 | 5600 | rgb
+Creamsource | Vortex8 | panel | 20 | 80 | 5600 | rgb
+Creamsource | Vortex24 | panel | 20 | 110 | 5600 | rgb
+Creamsource | Micro Colour | panel | 20 | 24 | 5600 | rgb
+K5600 | Joker2 400 | spot | 29 | 110 | 5600 | 
+K5600 | Joker2 800 | spot | 26 | 110 | 5600 | 
+K5600 | Joker2 1600 | spot | 24 | 110 | 5600 | 
+KNOWLED | MG1200Bi | spot | 45 | 84 | 5600 | 
+KNOWLED | MG1200R | spot | 45 | 72 | 5600 | rgb
+KNOWLED | MG2400Bi | spot | 45 | 104 | 5600 | 
+KNOWLED | MG2400R | spot | 45 | 88 | 5600 | rgb
+KNOWLED | MG4K | spot | 30 | 110 | 5600 | 
+KNOWLED | MG4KR | spot | 20 | 110 | 5600 | rgb
+KNOWLED | MG6K | spot | 30 | 110 | 5600 | 
+KNOWLED | M1000R | spot | 30 | 69 | 5600 | rgb
+KNOWLED | M600Bi Pro | spot | 30 | 58 | 5600 | 
+KNOWLED | M600R | spot | 45 | 55 | 5600 | rgb
+KNOWLED | M300R | spot | 30 | 46 | 5600 | rgb
+KNOWLED | MS60Bi | spot | 28 | 22 | 5600 | 
+KNOWLED | MS60R | spot | 28 | 17 | 5600 | rgb
+KNOWLED | P1200R Hard Pro | panel | 60 | 79 | 5600 | rgb
+KNOWLED | P1200R Hard | panel | 60 | 81 | 5600 | rgb
+KNOWLED | P600R Hard Pro | panel | 60 | 60 | 5600 | rgb
+KNOWLED | P600R Hard | panel | 60 | 58 | 5600 | rgb
+KNOWLED | P600Bi Hard | panel | 60 | 66 | 5600 | 
+KNOWLED | P600R | panel | 120 | 40 | 5600 | rgb
+KNOWLED | P300R | panel | 120 | 29 | 5600 | rgb
+KNOWLED | F100R | panel | 120 | 13 | 5600 | rgb
+KNOWLED | F200R | panel | 120 | 19 | 5600 | rgb
+KNOWLED | F200SR | panel | 120 | 18 | 5600 | rgb
+KNOWLED | F400R | panel | 120 | 25 | 5600 | rgb
+KNOWLED | F800R | panel | 120 | 36 | 5600 | rgb
+KNOWLED | AM800R | panel | 120 | 35 | 5600 | rgb
+KNOWLED | AM1600R 4x8 | panel | 120 | 50 | 5600 | rgb
+KNOWLED | AM1600R 8x8 | panel | 120 | 50 | 5600 | rgb
+KNOWLED | TP2R | tube |  | 12 | 5600 | rgb
+KNOWLED | TP4R | tube |  | 14 | 5600 | rgb
+KNOWLED | TP8R | tube |  | 22 | 5600 | rgb
+KNOWLED | C5R | panel | 100 | 8 | 5600 | rgb
+LiteGear | LiteMat Spectrum 1 | panel | 50 | 10 | 5600 | rgb
+LiteGear | LiteMat Spectrum 2 | panel | 56 | 13 | 5600 | rgb
+LiteGear | LiteMat Spectrum 2L | panel | 55 | 13 | 5600 | rgb
+LiteGear | LiteMat Spectrum 4 | panel | 53 | 19 | 5600 | rgb
+LiteGear | LiteMat Spectrum 8 | panel | 53 | 27 | 5600 | rgb
+Nanlux | Evoke 1200B | spot | 45 | 55 | 5600 | 
+Nanlux | Evoke 600c | spot | 45 | 48 | 5600 | rgb
+Nanlux | Evoke 150c | spot | 45 | 28 | 5600 | rgb
+Nanlux | Evoke 5000B | spot | 45 | 110 | 5600 | 
+Nanlux | Matrix 2500B | spot | 30 | 110 | 5600 | 
+Nanlux | Matrix 2500C | spot | 30 | 110 | 5600 | rgb
+Nanlite | Forza 60C | spot | 45 | 18 | 5600 | rgb
+Nanlite | Forza 60B II | spot | 45 | 18 | 5600 | 
+Nanlite | Forza 300B II | spot | 55 | 31 | 5600 | 
+Nanlite | Forza 500B II | spot | 55 | 39 | 5600 | 
+Nanlite | Forza 720B | spot | 55 | 44 | 5600 | 
+Nanlite | FC-120C | spot | 45 | 17 | 5600 | rgb
+Nanlite | FC-500B | spot | 45 | 48 | 5600 | 
+Nanlite | FC-500C | spot | 55 | 37 | 5600 | rgb
+Nanlite | FS-300B | spot | 55 | 29 | 5600 | 
+Nanlite | PavoSlim 60C | panel | 60 | 17 | 5600 | rgb
+Nanlite | PavoSlim 120C | panel | 60 | 23 | 5600 | rgb
+Nanlite | PavoSlim 240C | panel | 60 | 33 | 5600 | rgb
+Nanlite | Alien 150C | panel | 60 | 22 | 5600 | rgb
+Nanlite | Alien 300C | panel | 60 | 33 | 5600 | rgb
+Nanlite | LitoLite 5C | panel | 45 | 8 | 5600 | rgb
+Nanlite | PavoTube II 6C | tube |  | 7 | 5600 | rgb
+Nanlite | PavoTube II 15C | tube |  | 12 | 5600 | rgb
+Nanlite | PavoTube II 30C | tube |  | 15 | 5600 | rgb
+Nanlite | PavoTube II 15XR | tube |  | 10 | 5600 | rgb
+Nanlite | PavoTube II 30X | tube |  | 12 | 5600 | rgb
+Nanlite | PavoTube II 60XR | tube |  | 22 | 5600 | rgb
+Litepanels | Gemini 2x1 | panel | 95 | 25 | 5600 | rgb
+Litepanels | Astra 6X Bi-Color | panel | 46 | 23 | 5600 | 
+Quasar | Rainbow 2 4ft | tube | 160 | 14 | 5600 | rgb
+Quasar | Double Rainbow 4ft | tube | 160 | 18 | 5600 | rgb
+ETC | Source Four | spot | 26 | 69 | 3200 | 
+Kino Flo | 4Bank 4ft | panel | 120 | 13 | 5600 | 
+Kino Flo | 4Bank 2ft | panel | 120 | 8 | 5600 | 
+Kino Flo | Diva-Lite 401 | panel | 120 | 13 | 5600 | 
+Kino Flo | Celeb 250 | panel | 120 | 13 | 5600 | rgb
+Kino Flo | FreeStyle 31 | panel | 160 | 12 | 5600 | rgb
+Mole-Richardson | Tweenie II 650 | spot | 35 | 44 | 3200 | 
+Mole-Richardson | Baby 1K | spot | 30 | 69 | 3200 | 
+Mole-Richardson | Junior 2K | spot | 30 | 104 | 3200 | 
+Mole-Richardson | Maxi-Brute 9-Light | spot | 21 | 110 | 3200 | 
+De Sisti | F4.7 D | spot | 28 | 43 | 5600 | 
+De Sisti | F4.7 T | spot | 28 | 40 | 3200 | 
+De Sisti | F4.7 VW | spot | 35 | 41 | 5600 | 
+De Sisti | F4.7 VW+C | spot | 34 | 31 | 5600 | rgb
+De Sisti | F6 D | spot | 36 | 54 | 5600 | 
+De Sisti | F6 T | spot | 36 | 51 | 3200 | 
+De Sisti | F6 VW | spot | 36 | 56 | 5600 | 
+De Sisti | F7 D | spot | 33 | 62 | 5600 | 
+De Sisti | F7 T | spot | 33 | 59 | 3200 | 
+De Sisti | F7 VW | spot | 37 | 63 | 5600 | 
+De Sisti | F7 VW+C | spot | 44 | 38 | 5600 | rgb
+De Sisti | F10 D | spot | 34 | 76 | 5600 | 
+De Sisti | F10 T | spot | 34 | 74 | 3200 | 
+De Sisti | F10 VW | spot | 32 | 77 | 5600 | 
+De Sisti | F10 VW+C | spot | 37 | 48 | 5600 | rgb
+De Sisti | F10 HP D | spot | 34 | 88 | 5600 | 
+De Sisti | F10 HP T | spot | 34 | 80 | 3200 | 
+De Sisti | F10 HP VW | spot | 34 | 93 | 5600 | 
+De Sisti | F10 SHP D | spot | 47 | 77 | 5600 | 
+De Sisti | F10 SHP T | spot | 47 | 68 | 3200 | 
+De Sisti | F10 SHP VW | spot | 47 | 83 | 5600 | 
+De Sisti | F14 HP D | spot | 32 | 110 | 5600 | 
+De Sisti | F14 HP T | spot | 32 | 110 | 3200 | 
+De Sisti | F14 HP VW | spot | 36 | 110 | 5600 | 
+De Sisti | F20 D | spot | 37 | 110 | 5600 | 
+De Sisti | F20 T | spot | 37 | 110 | 3200 | 
+De Sisti | F6 Lite D | spot | 30 | 35 | 5600 | 
+De Sisti | F6 Lite T | spot | 30 | 33 | 3200 | 
+De Sisti | F6 Lite VW | spot | 36 | 28 | 5600 | 
+De Sisti | SoftLED 1 D | panel | 76 | 10 | 5600 | 
+De Sisti | SoftLED 1 T | panel | 76 | 9 | 3200 | 
+De Sisti | SoftLED 1 VW | panel | 76 | 11 | 5600 | 
+De Sisti | SoftLED 1XL D | panel | 79 | 16 | 5600 | 
+De Sisti | SoftLED 1XL T | panel | 79 | 15 | 3200 | 
+De Sisti | SoftLED 1XL VW | panel | 79 | 18 | 5600 | 
+De Sisti | SoftLED 2 D | panel | 77 | 16 | 5600 | 
+De Sisti | SoftLED 2 T | panel | 77 | 14 | 3200 | 
+De Sisti | SoftLED 2 VW | panel | 77 | 17 | 5600 | 
+De Sisti | SoftLED 2 VW+C | panel | 77 | 17 | 5600 | rgb
+De Sisti | SoftLED 2XL D | panel | 80 | 23 | 5600 | 
+De Sisti | SoftLED 2XL T | panel | 80 | 20 | 3200 | 
+De Sisti | SoftLED 2XL VW | panel | 80 | 25 | 5600 | 
+De Sisti | SoftLED 2XL VW+C | panel | 78 | 24 | 5600 | rgb
+De Sisti | SoftLED 4 D | panel | 79 | 20 | 5600 | 
+De Sisti | SoftLED 4 T | panel | 79 | 17 | 3200 | 
+De Sisti | SoftLED 4 VW | panel | 79 | 21 | 5600 | 
+De Sisti | SoftLED 4 VW+C | panel | 80 | 24 | 5600 | rgb
+De Sisti | SoftLED 8 D | panel | 82 | 32 | 5600 | 
+De Sisti | SoftLED 8 T | panel | 82 | 27 | 3200 | 
+De Sisti | SoftLED 8 VW | panel | 82 | 33 | 5600 | 
+De Sisti | SoftLED 8 VW+C | panel | 80 | 35 | 5600 | rgb
+De Sisti | SoftLED 8XL D | panel | 87 | 33 | 5600 | 
+De Sisti | SoftLED 8XL T | panel | 87 | 30 | 3200 | 
+De Sisti | SoftLED 8XL VW | panel | 87 | 37 | 5600 | 
+De Sisti | SoftLED 8XL VW+C | panel | 86 | 39 | 5600 | rgb
+De Sisti | SoftLED 1 Lite VW+RGB | panel | 100 | 10 | 5600 | rgb
+De Sisti | SoftLED 2 Lite D | panel | 100 | 17 | 5600 | 
+De Sisti | SoftLED 2 Lite T | panel | 100 | 16 | 3200 | 
+De Sisti | SoftLED 2 Lite VW | panel | 100 | 17 | 5600 | 
+Practicals | Lamp | omni |  | 5.7 | 2700 | 
+Practicals | 60W Bulb | omni |  | 8 | 2700 | 
+Practicals | China Ball | omni |  | 12 | 3000 | 
+Practicals | Candle | omni |  | 4 | 1900 | 

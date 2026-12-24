@@ -1561,6 +1561,39 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     2) ; CDP — modale Matériel contient « Rallonges » + « Rallonge 10 m »,
     prise rendue, 0 erreur — **verte**. — sw **v50**.
 
+41. **Redo Blushtools — catalogue : 195 lumières blush** (2026-12-24, P3)
+    — Blushtools référence **222 lumières** ; LoS n'en avait que 91. Le
+    catalogue passe de 91 à **286** (+195), dédupiqué contre l'existant.
+
+    - **Générateur** (`tools/_blush2los.js`) : lit le catalogue blush extrait
+      (`_blush-catalog-readable.txt` — 222 lignes groupe|nom|type|spread|b$|cct|rgb)
+      + les noms LoS, **déduplique par tokens + cœur numérique** (pas de
+      sous-chaîne : « storm 400x » contenait « m 40 », « evoke 5000b »
+      « evoke 500 », les runs {d,2} de « D2 (éclair) » tombaient dans
+      « SoftLED 2 D ») → **27 doublons** écartés, **195 entrées** émises.
+      Blush n'a pas de watts : **numéro du nom** d'abord (LS 600→600, M40→40 000,
+      T24→24 000, MG1200→1200, PavoTube 60XR→60…), puis **classes calibrées**
+      sur la portée b$ et les ancres LoS (Storm Electro ×100, ARRIMAX/ARRISUN
+      ×1000, D-series ×100, Orbiter 80 W ancré b$38, SkyPanel S120 800 W calé
+      LoS, INFINIMAT 800/2000, tubes par longueur, De Sisti F 30+55×v avec
+      HP×1,4 / SHP×1,6 / Lite×0,5, SoftLED ×90 avec XL×1,5). kind blush
+      spot/panel/tube/omni → fresnel/panel/tube/fresnel 170°, lmw 17-90 par
+      technique (HMI 90, tungstène 17, LED 80-90), cct blush (rgb → 2700-7500),
+      beam = spread, size par classe. Entrées dans `tools/_blush-entries.txt`,
+      splicées dans LIGHTS (`tools/_blush-paste.js`, marque « Redo Blushtools (P3) »).
+    - **Marques ajoutées** : De Sisti 59, KNOWLED 32, Aputure 20, Nanlite 16,
+      ARRI 21 (M8/M90, T-series, SkyPanel X + S120, Orbiter, ARRIMAX/ARRISUN),
+      amaran 13, LiteGear 5, Kino Flo 5, Nanlux 4, Creamsource 4,
+      Mole-Richardson 4, Practicals 4, K5600 3, Astera 2, Litepanels 2,
+      Quasar 2, ETC 1. La palette **Lumières** (byBrand au chargement) les
+      récupère toutes sans toucher à l'UI.
+
+    **Sonde** — `probe-catalogue.js` (9377) : phase 0 vm — 286 lumières, ids
+    uniques, champs/kind/watts/lmw/cct/beam 9-180/size valides, resolve M90
+    8,1 Mlm / De Sisti F20 101,7 klM / PavoTube 6C 480 lm ; CDP — trois
+    nouvelles posées, faisceaux dessinés (diff 44 439 px), 0 erreur — **verte**.
+    — sw **v51**.
+
 ---
 
 ## Structure du projet
@@ -1568,7 +1601,7 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
 ```
 index.html            page unique
 css/app.css           thèmes Nuit / Atelier / Jour (variables CSS + surcouches)
-js/data.js            catalogues (91 lumières, 42 modificateurs, 12 gélatines,
+js/data.js            catalogues (286 lumières, 42 modificateurs, 12 gélatines,
                       33 caméras à capteurs réels, 150 objectifs par marque,
                       21 profils d'image, 41 pièces de matériel (dont 4
                       pratiques émettrices et 1 nappe de câbles), 16 meubles
@@ -1829,6 +1862,7 @@ node tools/probe-soleil2.js                             # soleil : ciel ambiant 
 node tools/probe-faisceau.js                            # faisceau : gaussien + spill + rendement zoom (CDP + vm)
 node tools/probe-faisceau2.js                           # faisceau DESSINÉ progressif : profondeur + angulaire (CDP + vm)
 node tools/probe-outlets.js                             # prises + rallonges + liste matériel (CDP + vm)
+node tools/probe-catalogue.js                           # catalogue blush 286 lumières : intégrité + rendu (CDP + vm)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
