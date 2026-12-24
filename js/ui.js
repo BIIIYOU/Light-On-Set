@@ -1951,9 +1951,21 @@ const UI = (() => {
     if (stands.length && bags.length < stands.length)
       add("Supports", "sup§warn", (stands.length - bags.length) + " pied" + (stands.length - bags.length > 1 ? "s" : "")
         + " sans sac de lest", "rappel : un par pied", true);
-    /* Matériel plateau (le reste du matériel) */
-    const rest = gear.filter(e => !STANDS.includes(e.defId) && e.defId !== "sandbag");
+    /* Matériel plateau (le reste du matériel — les prises murales sont une
+       infra, pas du transport : écartées, ce sont leurs RALLONGES qui se plient) */
+    const rest = gear.filter(e => !STANDS.includes(e.defId) && e.defId !== "sandbag" && e.defId.indexOf("outlet") !== 0);
     for (const [nm, n] of cntOf(rest, gearName)) add("Matériel plateau", "mat§" + nm, line(n, nm));
+    /* Rallonges secteur (redo Blushtools, 2026-12-24) : chaque lumière secteur
+       tire sa course de la prise la plus proche + 1,5 m de mou → cordes
+       standard (25 m empilées, dernière 10 ou 25 m). */
+    const cp = DATA.cordPlan(S);
+    if (cp.runs.length || cp.noOutlet) {
+      for (const [len, n] of [...cp.cords.entries()].sort((a, b) => b[0] - a[0]))
+        add("Rallonges", "cord§" + len, line(n, "Rallonge " + len + " m"));
+      if (cp.noOutlet)
+        add("Rallonges", "cord§warn", cp.noOutlet + " lumière" + (cp.noOutlet > 1 ? "s" : "") + " secteur sans prise",
+          "poser une prise murale ou alimenter au plateau", true);
+    }
     /* Batteries (V-mount + externes) */
     for (const g of battGroupsOf(S))
       add("Batteries", "batt§" + g.id, line(g.n, g.name),

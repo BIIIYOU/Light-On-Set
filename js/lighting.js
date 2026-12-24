@@ -204,6 +204,8 @@ const Light = (() => {
     "lampe-chevet":0.62, "neon":1.80, "tube-ledo":1.35, "guirlande":1.05,
     /* §5.10 chemins/câbles : nappe plate, posée au sol */
     "nappe-cables":0.03,
+    /* redo Blushtools : prise murale (plaque basse, n'occulte rien) */
+    "outlet-16":0.30, "outlet-32":0.30,
   };
 
   function rotPts(pts, cx, cy, rot) {

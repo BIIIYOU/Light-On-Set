@@ -641,6 +641,12 @@ const DATA = (() => {
     /* §5.10 chemins/câbles : nappe plate posée sur les passages — si elle
        croise un couloir caméra → sujet, avertissement ⚠ (bilan + plan) */
     { id:"nappe-cables", brand:"Générique", name:"Nappe de câbles", sub:"Passage au sol · 1,2 m", shape:"rect", w:1.20, d:0.18 },
+    /* §5.x électrique (redo Blushtools, 2026-12-24) : prises posées au plan —
+       repères d'alimentation. Chaque lumière SUR SECTEUR tire sa rallonge de
+       la prise la plus proche (DATA.cordPlan) → section « Rallonges » du
+       matériel. La prise elle-même n'est pas transportée (infra murale). */
+    { id:"outlet-16", brand:"Élec", name:"Prise murale 16 A", sub:"230 V · 16 A",           shape:"outlet", w:0.16, d:0.09, cap:16 },
+    { id:"outlet-32", brand:"Élec", name:"Prise murale 32 A", sub:"230 V · 32 A (battement)", shape:"outlet", w:0.22, d:0.11, cap:32 },
   ];
 
   /* ─────────── Objets portés (nuit 2026-12-20) ───────────
@@ -755,6 +761,7 @@ const DATA = (() => {
         if (d.shape === "tripod")   { el.height = d.id === "magic-leg" ? 0.90 : 1.50; el.payload = ""; }
         if (d.shape === "cstand")   { el.height = d.id === "combo-stand" ? 2.60 : 2.10; }  /* it10 : perche grip */
         if (d.shape === "micstand") { el.height = 1.45; }
+        if (d.shape === "outlet")   { el.height = 0.30; }   /* plaque murale basse */
         /* Item 15 (2026-12-20) : réflecteur — hauteur réglable (disque :
            centre, rendu depuis l'aube 0,45 + rayon ; panneau : hauteur
            totale) + standId = pied couplé ("" = pied intégré) */
@@ -916,6 +923,36 @@ const DATA = (() => {
     return p;
   };
 
+  /* ─────────── Rallonges (redo Blushtools, 2026-12-24) ───────────
+     Chaque lumière SUR SECTEUR (pwrEffOf « S ») est alimentée par la prise
+     murale la plus proche : course = distance droite + 1,5 m de mou, découpée
+     en cordes standard — 25 m empilées, dernière de 10 ou 25 m (logique
+     Blushtools Yd). Les prises (gear defId « outlet* ») sont des repères
+     posés au plan ; les cordes obtenues rejoignent la checklist « 🎒 Matériel »
+     (section « Rallonges »). Les lumières sur batterie (V/P/B) n'en ont pas. */
+  const CORD_STD = 25, CORD_LAST = 10, CORD_SLACK = 1.5;
+  function cordPlan(S) {
+    const els = (S && S.elements) || [];
+    const lights = els.filter(e => e.kind === "light" && e.on !== false);
+    const outlets = els.filter(e => e.kind === "gear" && e.defId && e.defId.indexOf("outlet") === 0);
+    const cords = new Map();   /* longueur (m) → nombre */
+    const runs = [];           /* { el, run, cords } par lumière secteur */
+    let noOutlet = 0;
+    for (const L of lights) {
+      if (pwrEffOf(L) !== "S") continue;
+      let bd = Infinity;
+      for (const o of outlets) { const d = Math.hypot(o.x - L.x, o.y - L.y); if (d < bd) bd = d; }
+      if (!isFinite(bd)) { noOutlet++; continue; }
+      let s = bd + CORD_SLACK;
+      const list = [];
+      while (s > CORD_STD) { list.push(CORD_STD); s -= CORD_STD; }
+      list.push(s <= CORD_LAST ? CORD_LAST : CORD_STD);
+      for (const c of list) cords.set(c, (cords.get(c) || 0) + 1);
+      runs.push({ el: L, run: +bd.toFixed(1), cords: list });
+    }
+    return { cords, runs, noOutlet, slack: CORD_SLACK };
+  }
+
   /* ─────────── Accessoires caméra (2026-12-20) ───────────
      Les plus utilisés sur un plateau : cartes, supports, son, alim,
      suivi/image. Assignés caméra par caméra (inspecteur, el.acc) et
@@ -950,6 +987,6 @@ const DATA = (() => {
     lightById, modById, gelById, camById, subById, furnById, gearById, lensById, carriedById,
     pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf,
     ACCESSORIES, accById,
-    makeElement, uid,
+    makeElement, uid, cordPlan,
   };
 })();

@@ -1536,6 +1536,31 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     reachOf(50) spot 15° = 113 m > nu 105° = 21,5 m > lanterne 340° = 9,3 m —
     **verte**. Phase 0 vm : portées par type. — sw **v49**.
 
+40. **Redo Blushtools — prises + rallonges + liste matériel** (2026-12-24, P2)
+    — l'utilisateur veut poser des **prises électriques** sur le plan, voir
+    **combien mesure chaque rallonge** et les retrouver dans la **liste
+    matériel** (comme Blushtools outlets + f2/Yd).
+
+    - **Prises** (`js/data.js`, catalogue GEAR) : `outlet-16` (16 A) et
+      `outlet-32` (32 A battement), shape « outlet » — petite plaque claire +
+      deux contacts au plan (`drawGear`), plaque basse en 3D ; posables par
+      glisser-déposer depuis l'onglet Matériel. GEAR_H 0,30 m (n'occultent
+      rien), écartées du « Matériel plateau » (infra, pas du transport).
+    - **Rallonges** (`DATA.cordPlan(S)`) : chaque lumière **sur secteur**
+      (`pwrEffOf` « S ») est alimentée par la **prise la plus proche** — course
+      = distance droite + **1,5 m de mou**, découpée en cordes standard
+      (25 m empilées, dernière de 10 ou 25 m — logique Blushtools Yd). Les
+      lumières sur batterie (V/P/B) en sont dispensées ; une lumière secteur
+      sans prise nulle part lève un avertissement.
+    - **Liste matériel** (`ui.js matLines`) : nouvelle section **« Rallonges »**
+      — « Rallonge 25 m × N », « Rallonge 10 m × N » + le rappel « sans prise »
+      — reprise automatiquement par le CSV et l'impression.
+
+    **Sonde** — `probe-outlets.js` (9376) : phase 0 vm — 3 m→10, 19 m→25,
+    31,5 m→25+10, batterie dispensée (runs 3→2), sans prise comptée (noOutlet
+    2) ; CDP — modale Matériel contient « Rallonges » + « Rallonge 10 m »,
+    prise rendue, 0 erreur — **verte**. — sw **v50**.
+
 ---
 
 ## Structure du projet
@@ -1803,6 +1828,7 @@ node tools/probe-responsive.js                          # layout multi-appareils
 node tools/probe-soleil2.js                             # soleil : ciel ambiant + 3 états (CDP + vm)
 node tools/probe-faisceau.js                            # faisceau : gaussien + spill + rendement zoom (CDP + vm)
 node tools/probe-faisceau2.js                           # faisceau DESSINÉ progressif : profondeur + angulaire (CDP + vm)
+node tools/probe-outlets.js                             # prises + rallonges + liste matériel (CDP + vm)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

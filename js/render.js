@@ -1160,6 +1160,23 @@ const Render = (() => {
       return;
     }
 
+    /* Prise murale (redo Blushtools, 2026-12-24) : petite plaque claire +
+       deux contacts — repère d'alimentation posé au plan ; les rallonges des
+       lumières secteur en découlent (DATA.cordPlan). */
+    if (gdD && gdD.shape === "outlet") {
+      const w = el.w * S, dpt = Math.max(el.d * S, 7);
+      ctx.fillStyle = "#dfe3e8";
+      rr(ctx, -w / 2, -dpt / 2, w, dpt, 2.5);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.55)"; ctx.stroke();
+      ctx.fillStyle = "#23262d";
+      const r = Math.min(w, dpt) * 0.17;
+      ctx.beginPath(); ctx.arc(-w * 0.19, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(w * 0.19, 0, r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      return;
+    }
+
     switch (shape) {
       case "circle": { /* (#17) l'ancien case "reflector" était mort : le
                           5-en-1 a shape "circle" (data.js) — chute identique */
@@ -3585,6 +3602,18 @@ const Render = (() => {
           rr(ctx, p.sx + dir3 * armL3 - 3, topY - 2.5, 6, 4, 1.5);
           ctx.fill();
           ctx.strokeStyle = "#6a7383"; ctx.stroke();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "outlet") {
+          /* Prise murale (redo Blushtools) : petite plaque claire au ras du sol */
+          const bwO = Math.max(6, (el.w || 0.16) * scaleX);
+          const bhO = Math.max(3, 0.10 * scaleY);
+          ctx.fillStyle = "#dfe3e8";
+          rr(ctx, p.sx - bwO / 2, p.py - bhO, bwO, bhO, 1.5);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = "#23262d";
+          ctx.beginPath(); ctx.arc(p.sx - bwO * 0.2, p.py - bhO * 0.5, 1.1, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(p.sx + bwO * 0.2, p.py - bhO * 0.5, 1.1, 0, Math.PI * 2); ctx.fill();
           labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
         } else {
           /* Objets bas (nuit 2026-12-20) : brique (bois + couture couvercle),
