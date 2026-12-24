@@ -834,11 +834,14 @@ const UI = (() => {
     if (key === "heat" && S.settings.heat) Render.markHeatDirty();
     syncToggles();
     afterChange(true);
+    requestRender(); /* (P4b) aprèsChange ne redessine pas : sans ceci le
+                        canvas ne suit le toggle qu'au prochain survol/geste */
   }
   function syncToggles() {
     $("tgGrid").classList.toggle("on", S.settings.grid);
     $("tgShadows").classList.toggle("on", S.settings.shadows);
     $("tgBeams").classList.toggle("on", S.settings.beams);
+    $("tgPower").classList.toggle("on", S.settings.power);
     $("tgHeat").classList.toggle("on", S.settings.heat);
     $("tgLabels").classList.toggle("on", S.settings.labels);
     $("tgSnap").classList.toggle("on", S.settings.snap);
@@ -852,6 +855,7 @@ const UI = (() => {
     $("tgGrid").onclick = () => toggleSetting("grid");
     $("tgShadows").onclick = () => toggleSetting("shadows");
     $("tgBeams").onclick = () => toggleSetting("beams");
+    $("tgPower").onclick = () => toggleSetting("power");
     $("tgHeat").onclick = () => toggleSetting("heat");
     $("tgLabels").onclick = () => toggleSetting("labels");
     $("tgSnap").onclick = () => toggleSetting("snap");
@@ -1486,14 +1490,19 @@ const UI = (() => {
         return { el, d, b, w, h: w ? +(b.wh * 0.9 / w).toFixed(2) : 0 };
       });
     const battGroups = battGroupsOf(S);
+    /* P4b : circuits réels par source (prise, lunchbox, groupe) + chutes
+       de tension + breakers — DATA.circuits */
+    const circ = DATA.circuits(S);
     window.__bilan = { n: rows.length, nOn: onR.length, totS, totV, totP, totB, tot,
                        amps: +amps.toFixed(2), c16, rest16, c32, vmH: +vmH.toFixed(2), vmDay,
-                       batts: battGroups };
-    return { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, vmH, vmDay, battGroups, camRows };
+                       batts: battGroups,
+                       circ: { n: circ.circs.length, over: circ.circs.filter(c => c.over).length,
+                               worstVd: circ.worstVd, noSource: circ.noSource } };
+    return { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, vmH, vmDay, battGroups, camRows, circ };
   }
 
   function bilanContentHTML(B) {
-    const { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, battGroups, camRows } = B;
+    const { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, battGroups, camRows, circ } = B;
     const P_FR = { S: "Secteur 230 V", V: "V-mount", P: "Batterie intégrée", B: "Batterie externe" };
     let html = '<div class="bil-sec">Lumières — ' + onR.length + " allumée" + (onR.length > 1 ? "s" : "") + " sur " + rows.length + "</div>";
     if (!rows.length) {
@@ -1540,6 +1549,45 @@ const UI = (() => {
       + '<div class="bil-s">' + (tot ? "toutes alimentations" : "—") + "</div></div>";
     html += "</div>";
     html += '<div class="hint" style="margin-top:8px">Conso estimée = puissance constructeur × intensité. Circuits : 16 A utilisables à 80 % (2 944 W), 32 A (5 888 W). Batteries : autonomie ≈ Wh × 90 % utiles ÷ W, journée de 8 h.</div>';
+
+    /* redo Blushtools P4b (2026-12-24) : circuits RÉELS par source posée —
+       prise / lunchbox / groupe, charge, breaker (règle 80 %), chutes de
+       tension > 3 %, sorties lunchbox > 16 A, lumières sans source */
+    if (circ && (circ.circs.length || circ.noSource)) {
+      const SRC_FR = { outlet: "Prise", distro: "Lunchbox", gen: "Groupe" };
+      const fr = v => String(v).replace(".", ",");
+      html += '<div class="bil-sec">Circuits & breakers — ' + circ.circs.length + " circuit" + (circ.circs.length > 1 ? "s" : "") + "</div>";
+      if (circ.circs.length) {
+        html += '<table class="bil-t"><thead><tr><th>Source</th><th class="num">Capacité</th>'
+          + '<th class="num">Charge</th><th class="num">A</th><th class="num">%</th><th>Breaker</th></tr></thead><tbody>';
+        for (const c of circ.circs) {
+          const st = c.over ? '<b style="color:#e2725c">⚠ sauté</b>' : c.full ? "chargé" : "✓";
+          html += "<tr><td>" + SRC_FR[c.kind] + " · " + esc(c.name) + "</td><td class=\"num\">" + c.cap + " A</td>"
+            + '<td class="num"><b>' + c.load + " W</b></td><td class=\"num\">" + fr(c.amps) + "</td>"
+            + '<td class="num">' + c.pct + " %</td><td>" + st + "</td></tr>";
+        }
+        html += "</tbody></table>";
+      }
+      for (const c of circ.circs.filter(c => c.over))
+        html += '<div class="bil-warn">⚠ ' + esc(c.name) + " : " + c.load + " W (" + fr(c.amps) + " A) au-delà de "
+          + c.capW + " W — breaker " + c.cap + " A sauté : répartir sur un autre circuit</div>";
+      const vdW = circ.assigns.filter(a => a.vd > 3);
+      if (vdW.length)
+        html += '<div class="bil-warn">⚠ chute de tension > 3 % sur ' + vdW.length + " course" + (vdW.length > 1 ? "s" : "") + " : "
+          + vdW.map(a => esc(a.el.name) + " (" + fr(a.run) + " m → " + fr(a.vd) + " %)").join(" · ")
+          + " — rapprocher la source ou partager la charge</div>";
+      const outO = circ.assigns.filter(a => a.outOver);
+      if (outO.length)
+        html += '<div class="bil-warn">⚠ ' + outO.length + " lumière" + (outO.length > 1 ? "s" : "")
+          + " au-delà de 16 A sur une sortie de lunchbox : " + outO.map(a => esc(a.el.name)).join(" · ") + "</div>";
+      if (circ.noSource)
+        html += '<div class="bil-warn">⚠ ' + circ.noSource + " lumière" + (circ.noSource > 1 ? "s" : "")
+          + " secteur sans source — poser une prise, un lunchbox (≤ " + circ.stingerR + " m) ou un groupe (≤ " + circ.genR + " m)</div>";
+      const gensC = circ.circs.filter(c => c.kind === "gen");
+      if (gensC.length)
+        html += '<div class="hint">Groupes : ' + gensC.map(c => esc(c.name) + " · " + fr(c.amps) + " A / " + c.cap + " A").join(" · ") + "</div>";
+      html += '<div class="hint" style="margin-top:6px">Capacité = règle des 80 % (cap × 230 V × 0,8). Chute de tension : 2·L·I·ρ/A (ρ cuivre 0,0175 — 2,5 mm² en rallonge, 16 mm² en feeder).</div>';
+    }
 
     /* Batteries caméras (item 12, 2026-12-20) : affichées seulement si au
        moins une caméra a une batterie choisie — le bilan des lumières et
@@ -1958,15 +2006,19 @@ const UI = (() => {
       && e.defId.indexOf("outlet") !== 0 && (DATA.GEAR_SHAPE[e.defId] || "") !== "note");
     for (const [nm, n] of cntOf(rest, gearName)) add("Matériel plateau", "mat§" + nm, line(n, nm));
     /* Rallonges secteur (redo Blushtools, 2026-12-24) : chaque lumière secteur
-       tire sa course de la prise la plus proche + 1,5 m de mou → cordes
-       standard (25 m empilées, dernière 10 ou 25 m). */
+       tire sa course de la source la plus proche (prise, lunchbox ≤ 15 m,
+       groupe ≤ 40 m) + 1,5 m de mou → cordes standard (25 m empilées,
+       dernière 10 ou 25 m) ; P4b : feeders des lunchbox en plus. */
     const cp = DATA.cordPlan(S);
-    if (cp.runs.length || cp.noOutlet) {
+    if (cp.runs.length || cp.noOutlet || cp.feeders.size) {
       for (const [len, n] of [...cp.cords.entries()].sort((a, b) => b[0] - a[0]))
         add("Rallonges", "cord§" + len, line(n, "Rallonge " + len + " m"));
+      /* P4b : feeders des lunchbox (source → lunchbox), coupes 25 m */
+      for (const [len, n] of [...cp.feeders.entries()].sort((a, b) => b[0] - a[0]))
+        add("Rallonges", "feed§" + len, line(n, "Feeder " + len + " m"), "lunchbox ← prise ou groupe");
       if (cp.noOutlet)
-        add("Rallonges", "cord§warn", cp.noOutlet + " lumière" + (cp.noOutlet > 1 ? "s" : "") + " secteur sans prise",
-          "poser une prise murale ou alimenter au plateau", true);
+        add("Rallonges", "cord§warn", cp.noOutlet + " lumière" + (cp.noOutlet > 1 ? "s" : "") + " secteur sans source",
+          "poser une prise murale, un lunchbox ou alimenter au plateau", true);
     }
     /* Batteries (V-mount + externes) */
     for (const g of battGroupsOf(S))

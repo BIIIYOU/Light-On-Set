@@ -1630,6 +1630,38 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     diff 2D 19 325 px, vue 3D 483 908 px, modale Matériel avec la truss et
     sans la note, 0 erreur — **verte 16/16**. — sw **v52**.
 
+43. **Redo Blushtools — électrique : circuits, breakers, power paths (P4b)**
+    (2026-12-24) — chaque lumière secteur est **affectée à une source** du
+    plan : prise murale, lunchbox (stinger ≤ 15 m) ou groupe (feeder ≤ 40 m)
+    — la source la plus proche gagne, sans candidat avertissement « sans
+    source ». `DATA.circuits(S)` le calcule et `cordPlan` s'y appuie désormais
+    (rallonges P2 inchangées).
+
+    - **Par circuit** : règle des 80 % (capacité × 184 W — 16 A → 2 944 W,
+      32 A → 5 888 W, 63 A → 11 592 W, 125 A → 23 000 W, 750 A → 138 kW,
+      1400 A → 257,6 kW), charge, ampérage et **chute de tension**
+      2·L·I·ρ/A (ρ cuivre 0,0175 ; 2,5 mm² rallonge/stinger, 16 mm² feeder)
+      en % de 230 V. Un lunchbox s'alimente de la prise ou du groupe le
+      plus proche (feeder) ; une lumière > 16 A sur une sortie de lunchbox
+      est signalée.
+    - **Power paths** (bouton « **câbles** », actif par défaut) : câbles
+      ambre source → lumière sur le plan, feeders en orange épais ; section
+      « **Circuits & breakers** » du bilan électrique (table
+      source/capacité/charge/%/breaker, breaker sauté ⚠, chute de tension
+      > 3 %, sans source) + indices de règles. Liste matériel : lignes
+      « Feeder X m » + avertissement « sans source ».
+    - **Correctif** (révélé par la sonde) : `toggleSetting` n'appelait pas
+      `requestRender()` — le canvas ne suivait les toggles qu'au prochain
+      survol ou geste (faille latente pour tous les toggles).
+
+    **Sonde** — `probe-p4b.js` (9379) : phase 0 vm × 3 scénarios — régression
+    rallonges P2 (4,5/20,5/33 m + circuit 16 A), 5 200 W → breaker sauté
+    177 % + chute 5,71 %, groupe → lunchbox 6,5 m (stingers, 91 130 W,
+    breaker lunchbox sauté) ; CDP — scène prise + lunchbox + groupe + 3
+    lumières secteur : diff 2D 509 110 px, câbles qui disparaissent au
+    toggle (715 px), « Feeder 6 m » + « Rallonge 10 m » à la liste matériel,
+    sections du bilan + 3 circuits, 0 erreur — **verte 16/16**. — sw **v53**.
+
 ---
 
 ## Structure du projet
@@ -1901,6 +1933,7 @@ node tools/probe-faisceau2.js                           # faisceau DESSINÉ prog
 node tools/probe-outlets.js                             # prises + rallonges + liste matériel (CDP + vm)
 node tools/probe-catalogue.js                           # catalogue blush 286 lumières : intégrité + rendu (CDP + vm)
 node tools/probe-p4a.js                                 # éléments plateau P4a : 10 gear, 2D/3D, palette (CDP + vm)
+node tools/probe-p4b.js                                 # électrique P4b : circuits, breakers, power paths (CDP + vm)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

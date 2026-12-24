@@ -20,6 +20,7 @@ const Scene = (() => {
       settings: {
         grid: true, shadows: true, beams: true,
         heat: false, labels: true, snap: true, angles: true,
+        power: true,               /* P4b : power paths (câbles source → lumières) */
       },
       elements: [],
       shots: [],                       // §5.5 : liste de cadrages (shot list)

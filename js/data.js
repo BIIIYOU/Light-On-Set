@@ -1143,34 +1143,112 @@ const DATA = (() => {
     return p;
   };
 
-  /* ─────────── Rallonges (redo Blushtools, 2026-12-24) ───────────
-     Chaque lumière SUR SECTEUR (pwrEffOf « S ») est alimentée par la prise
-     murale la plus proche : course = distance droite + 1,5 m de mou, découpée
-     en cordes standard — 25 m empilées, dernière de 10 ou 25 m (logique
-     Blushtools Yd). Les prises (gear defId « outlet* ») sont des repères
-     posés au plan ; les cordes obtenues rejoignent la checklist « 🎒 Matériel »
-     (section « Rallonges »). Les lumières sur batterie (V/P/B) n'en ont pas. */
+  /* ─────────── Rallonges + circuits (redo Blushtools, 2026-12-24) ───────────
+     Chaque lumière SUR SECTEUR (pwrEffOf « S ») tire sa course de la source
+     la plus proche : lunchbox à ≤ 15 m (stinger), prise murale (rallonge),
+     groupe électrogène à ≤ 40 m (feeder). Chaque lunchbox tire son feeder de
+     la prise ou du groupe les plus proches. Course = distance droite + 1,5 m
+     de mou, découpée en cordes standard (25 m empilées, dernière 10 ou 25 m —
+     logique Blushtools Yd). Par circuit (DATA.circuits) : charge, ampères,
+     capacité (règle 80 % : cap × 230 V × 0,8), breaker, chute de tension par
+     course (2,5 mm² rallonge/stinger, 16 mm² feeder). Les lumières sur
+     batterie (V/P/B) en sont dispensées. */
   const CORD_STD = 25, CORD_LAST = 10, CORD_SLACK = 1.5;
-  function cordPlan(S) {
+  const STINGER_R = 15, GEN_R = 40, CAP80 = 230 * 0.8;
+  const srcKindOf = e => e.defId.indexOf("distro") === 0 ? "distro"
+    : e.defId.indexOf("gen-") === 0 ? "gen" : "outlet";
+  function circuits(S) {
     const els = (S && S.elements) || [];
-    const lights = els.filter(e => e.kind === "light" && e.on !== false);
-    const outlets = els.filter(e => e.kind === "gear" && e.defId && e.defId.indexOf("outlet") === 0);
+    const lights = els.filter(e => e.kind === "light" && e.on !== false && pwrEffOf(e) === "S");
+    const srcs = els.filter(e => e.kind === "gear" && e.defId &&
+      (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 || e.defId.indexOf("gen-") === 0));
+    const outlets = srcs.filter(e => srcKindOf(e) === "outlet");
+    const distros = srcs.filter(e => srcKindOf(e) === "distro");
+    const gens = srcs.filter(e => srcKindOf(e) === "gen");
+    /* 1 — Feeder des lunchbox : prise ou groupe les plus proches */
+    const feeds = [];
+    for (const d of distros) {
+      let bd = Infinity, bs = null;
+      for (const s of outlets.concat(gens)) {
+        const dd = Math.hypot(s.x - d.x, s.y - d.y);
+        if (dd < bd) { bd = dd; bs = s; }
+      }
+      feeds.push({ distro: d, feed: bs ? { src: bs, d: bd } : null });
+    }
+    /* 2 — Affectation des lumières : la source la plus proche parmi
+          lunchbox (≤ 15 m), prises (toutes), groupes (≤ 40 m) */
+    const assigns = [];
+    let noSource = 0;
+    for (const L of lights) {
+      const cands = [];
+      for (const d of distros) { const dd = Math.hypot(d.x - L.x, d.y - L.y); if (dd <= STINGER_R) cands.push({ src: d, d: dd }); }
+      for (const o of outlets) { const dd = Math.hypot(o.x - L.x, o.y - L.y); cands.push({ src: o, d: dd }); }
+      for (const g of gens) { const dd = Math.hypot(g.x - L.x, g.y - L.y); if (dd <= GEN_R) cands.push({ src: g, d: dd }); }
+      cands.sort((a, b) => a.d - b.d);
+      const n = cands[0] || null;
+      if (!n) { noSource++; assigns.push({ el: L, src: null, via: "", run: 0, eff: 0, vd: 0 }); continue; }
+      const kind = srcKindOf(n.src);
+      const run = +(n.d + CORD_SLACK).toFixed(1);
+      const eff = Math.round(((DATA.lightById[L.modelId] || {}).watts || 0) * (L.power || 80) / 100);
+      const area = kind === "gen" ? 16 : 2.5;   /* mm² : feeder épais, rallonge fine */
+      const vd = 2 * run * (eff / 230) * 0.0175 / area;
+      assigns.push({
+        el: L, src: n.src, via: kind === "distro" ? "stinger" : kind === "gen" ? "feeder" : "cord",
+        run, eff, vd: +(vd / 230 * 100).toFixed(2),
+        outOver: kind === "distro" && eff / 230 > 16,
+        x1: n.src.x, y1: n.src.y, x2: L.x, y2: L.y,
+      });
+    }
+    /* 3 — Agrégation par circuit : lumières directes + feeder des lunchbox */
+    const bySrc = new Map();
+    const addLoad = (src, w) => {
+      const c = bySrc.get(src.id) || {
+        src, kind: srcKindOf(src), name: src.name,
+        cap: (DATA.gearById[src.defId] || {}).cap || 16, load: 0, n: 0,
+      };
+      c.load += w; c.n++;
+      bySrc.set(src.id, c);
+    };
+    for (const a of assigns) if (a.src) addLoad(a.src, a.eff);
+    for (const f of feeds) {
+      if (!f.feed) continue;
+      const dLoad = assigns.reduce((s, a) => s + (a.src === f.distro ? a.eff : 0), 0);
+      f.load = dLoad;
+      if (dLoad) addLoad(f.feed.src, dLoad);
+    }
+    const circs = [...bySrc.values()].map(c => {
+      c.capW = Math.round(c.cap * CAP80);
+      c.amps = +(c.load / 230).toFixed(1);
+      c.pct = c.capW ? Math.round(c.load / c.capW * 100) : 0;
+      c.over = c.load > c.capW;
+      c.full = !c.over && c.pct > 80;
+      c.lights = assigns.filter(a => a.src === c.src);
+      return c;
+    }).sort((a, b) => b.load - a.load);
+    const worstVd = assigns.reduce((m, a) => Math.max(m, a.vd), 0);
+    return { circs, assigns, feeds, noSource, stingerR: STINGER_R, genR: GEN_R, worstVd };
+  }
+  function cordPlan(S) {
+    const cp = circuits(S);
     const cords = new Map();   /* longueur (m) → nombre */
     const runs = [];           /* { el, run, cords } par lumière secteur */
-    let noOutlet = 0;
-    for (const L of lights) {
-      if (pwrEffOf(L) !== "S") continue;
-      let bd = Infinity;
-      for (const o of outlets) { const d = Math.hypot(o.x - L.x, o.y - L.y); if (d < bd) bd = d; }
-      if (!isFinite(bd)) { noOutlet++; continue; }
-      let s = bd + CORD_SLACK;
+    const feeders = new Map(); /* cours de feeder 25 m / coupe → nombre */
+    for (const a of cp.assigns) {
+      if (!a.src) continue;
+      let s = a.run;
       const list = [];
       while (s > CORD_STD) { list.push(CORD_STD); s -= CORD_STD; }
       list.push(s <= CORD_LAST ? CORD_LAST : CORD_STD);
       for (const c of list) cords.set(c, (cords.get(c) || 0) + 1);
-      runs.push({ el: L, run: +bd.toFixed(1), cords: list });
+      runs.push({ el: a.el, run: a.run, cords: list });
     }
-    return { cords, runs, noOutlet, slack: CORD_SLACK };
+    for (const f of cp.feeds) {
+      if (!f.feed) continue;
+      let s = f.feed.d + CORD_SLACK;
+      while (s > CORD_STD) { feeders.set(CORD_STD, (feeders.get(CORD_STD) || 0) + 1); s -= CORD_STD; }
+      if (s > 0.5) feeders.set(Math.ceil(s), (feeders.get(Math.ceil(s)) || 0) + 1);
+    }
+    return { cords, runs, feeders, noOutlet: cp.noSource, slack: CORD_SLACK };
   }
 
   /* ─────────── Accessoires caméra (2026-12-20) ───────────
@@ -1207,6 +1285,6 @@ const DATA = (() => {
     lightById, modById, gelById, camById, subById, furnById, gearById, lensById, carriedById,
     pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf,
     ACCESSORIES, accById,
-    makeElement, uid, cordPlan,
+    makeElement, uid, cordPlan, circuits,
   };
 })();

@@ -180,6 +180,8 @@ const Render = (() => {
        matériel posé au sol qui le traverse — */
     const warnsC = pathWarnCached(scene, view);
     drawPaths(ctx, scene, view, warnsC);
+    /* — Power paths (P4b) : câbles source → lumières secteur, sous les éléments — */
+    drawPowerPaths(ctx, scene, view);
     window.__chemins = {
       nWarn: warnsC.length,
       cams: scene.elements.filter(e => e.kind === "camera").length,
@@ -1484,6 +1486,28 @@ const Render = (() => {
     ctx.strokeStyle = "rgba(240,168,60,0.4)";
     ctx.lineWidth = 1.2;
     ctx.beginPath(); ctx.arc(cx, cy, selRadius(el, S) + 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
+  /* ── Power paths (redo Blushtools P4b, 2026-12-24) ──
+     Routage des câbles : source (prise, lunchbox, groupe) → chaque lumière
+     secteur (DATA.circuits). Ligne ambre (feeder de groupe : plus épaisse,
+     orangée) + point de fiche à la source. Dessous les éléments. */
+  function drawPowerPaths(ctx, scene, view) {
+    if (scene.settings && scene.settings.power === false) return;
+    const cp = DATA.circuits(scene);
+    if (!cp.assigns.length) return;
+    ctx.save();
+    for (const a of cp.assigns) {
+      if (!a.src) continue;
+      const x1 = X(view, a.x1), y1 = Y(view, a.y1), x2 = X(view, a.x2), y2 = Y(view, a.y2);
+      const feeder = a.via === "feeder";
+      ctx.strokeStyle = feeder ? "rgba(226,120,60,0.55)" : "rgba(240,168,60,0.42)";
+      ctx.lineWidth = feeder ? 2.4 : 1.5;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      ctx.fillStyle = feeder ? "#e2783c" : "#f0a83c";
+      ctx.beginPath(); ctx.arc(x1, y1, feeder ? 3.4 : 2.6, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 
