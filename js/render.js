@@ -564,6 +564,18 @@ const Render = (() => {
     ctx.restore();
   }
 
+  /* ── Faisceau progressif (redo Blushtools, 2026-12-24) ──
+     Le wedge 2 arrêts uniforme (plein au bord, linéaire) laisse un cône
+     « découpé » : bord dur, longueur constante quel que soit le type.
+     Nouveau rendu à la Blushtools : N tranches angulaires sur le spread,
+     chaque tranche = un quad lampe→arc peint avec un dégradé radial de
+     PROFONDEUR (cœur lumineux près de la source, extinction au bout) dont
+     le pic d'alpha porte le profil ANGULAIRE cos(L·π/2)^f — bright sur
+     l'axe, bords mous. f dépend de la diffusion et du type (soie → très
+     mou, fresnel nu → net, lanterne ≥ 170° → enveloppe plate). La longueur
+     visible est bornée par la portée optique reachOf (un spot serré porte
+     loin, une lanterne large courtes), elle-même plafonnée par la
+     géométrie (impact au sol + nappe, 30 m). Composite « lighter » hérité. */
   function drawCone(ctx, el, view) {
     const R = Light.resolve(el);
     /* Soleil (§5.2, 2026-12-20) : flèche de direction + petit disque —
@@ -596,10 +608,14 @@ const Render = (() => {
     }
     const S = view.scale;
     const P = Light.pool(R);
-    /* Longueur : point d'impact au sol + rayon du pied de cône, plafonné à
-       30 m (nappe à 60 m ; au-delà, lavage rasant — pool() corrige le rayon
-       de l'obliquité). */
-    const len = Math.min(R.poolDist * 1.05 + P.rad, 30) * S;
+    /* Étendue GÉOMÉTRIQUE : impact au sol + rayon de nappe, plafonné 30 m. */
+    const geoLen = Math.min(R.poolDist * 1.05 + P.rad, 30);
+    /* Portée OPTIQUE (throw) : où le faisceau retombe sous ~50 lx
+       (reachOf = √(Φ·gain/(Ω·lx))). Bornée par la géométrie mais jamais
+       sous 4 m — c'est elle qui donne la longueur « réaliste » par type. */
+    const throwM = Light.reachOf(R, 50);
+    let lenM = Math.min(geoLen, Math.max(throwM, Math.min(geoLen, 4)));
+    const len = lenM * S;
     /* Demi-angle VU DE DESSUS : un cône incliné s'élargit au sol —
        tan(β) = tan(half)/cos(tilt) (audit faisceau, nuit 2026-12-20).
        ≥ 90° (lanterne, dôme 330°) : le cône enveloppe, pas de correction. */
@@ -613,16 +629,47 @@ const Render = (() => {
     ctx.clip();
     ctx.translate(cx, cy);
     ctx.rotate(el.rot);
-    const a = clamp(0.05 + (el.power / 100) * 0.09, 0.04, 0.16) * (R.mod.diffusion ? 0.7 : 1);
-    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
-    grad.addColorStop(0, ca(R.color, a * 1.4));
-    grad.addColorStop(1, ca(R.color, 0));
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.arc(0, 0, len, -half, half);
-    ctx.closePath();
-    ctx.fill();
+
+    /* Alpha de base ∝ puissance (le rhéostat). */
+    const a0 = clamp(0.05 + (el.power / 100) * 0.09, 0.04, 0.16);
+    /* Dureté du bord — exposant du cosinus centre→bord (Blush : ^0,65).
+       Soie/diffusion → bords très mous ; panneau/tube → souples ;
+       fresnel/spot nu → net ; lanterne ≥ 170° → enveloppe douce. */
+    let f = 1.15;
+    if (R.mod.diffusion || el.silk) f = 0.55;
+    if (R.model.kind === "panel" || R.model.kind === "tube") f = Math.min(f, 0.72);
+    if (R.spread >= 170) f = 0.35;
+
+    /* Lueur à la source : le corps de lumière brille (blobe radial doux). */
+    const gr = Math.max(0.5 * S, 12);
+    const gg = ctx.createRadialGradient(0, 0, 0, 0, 0, gr);
+    gg.addColorStop(0, ca(R.color, a0 * 0.55));
+    gg.addColorStop(1, ca(R.color, 0));
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(0, 0, gr, 0, Math.PI * 2); ctx.fill();
+
+    /* Tranches angulaires — ~1 tranche tous les 4° de spread. */
+    const N = clamp(Math.round(R.spread / 4), 16, 40);
+    for (let i = 0; i < N; i++) {
+      const aA = -half + (i / N) * 2 * half;
+      const aB = -half + ((i + 1) / N) * 2 * half;
+      const L = Math.abs((aA + aB) / 2) / half;          // 0 axe → 1 bord
+      const angF = Math.pow(Math.cos(Math.min(1, L) * Math.PI / 2), f);
+      const A = a0 * angF;
+      if (A < 0.004) continue;
+      /* Dégradé de profondeur : cœur près de la source, extinction au bout. */
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
+      g.addColorStop(0, ca(R.color, A * 1.2));
+      g.addColorStop(0.5, ca(R.color, A * 0.85));
+      g.addColorStop(0.8, ca(R.color, A * 0.4));
+      g.addColorStop(1, ca(R.color, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, len, aA, aB);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.restore();
   }
   /* ── Audit (j) : cache pathWarnings / floorShadows ──

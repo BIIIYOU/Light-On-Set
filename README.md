@@ -1502,6 +1502,40 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       hairTop 406 (attendu 404,8 ± 3) — **verte**.
     - **reg22 — 47/47** ; sw **v48**.
 
+39. **Redo Blushtools — faisceaux progressifs** (2026-12-24) — poursuite du
+    benchmark (point 38) : l'utilisateur veut voir **que la lumière s'estompe**
+    le long du faisceau, avec des calculs réalistes par type de lumière,
+    diffusion et spread — comme les faisceaux de Blushtools, pas le wedge
+    uniforme de LoS.
+
+    **Avant** — `drawCone` (`js/render.js`) peignait un wedge 2 arrêts
+    (`a·1,4` au centre → 0 au bout) : bord dur, luminance uniforme en angle,
+    longueur constante quel que soit le type. **Après** — rendu à la Blushtools :
+    - **N tranches angulaires** (N = clamp(spread/4, 16, 40)) réparties sur
+      [−half, +half] ; chaque tranche = un quad lampe→arc peint avec un
+      **dégradé radial de profondeur** (cœur `A·1,2` près de la source,
+      `A·0,85` à mi-course, `A·0,4` à 80 %, 0 au bout) — la lumière s'estompe
+      au bout du faisceau.
+    - Le **pic d'alpha** de chaque tranche porte le **profil angulaire**
+      `cos(L·π/2)^f` (L = écart normalisé à l'axe) : bright sur l'axe, bords
+      mous. **f** dépend du type et de la diffusion — 1,15 fresnel/spot nu
+      (bord net), 0,55 sous soie/diffusion (bords très mous), ≤ 0,72
+      panneau/tube, 0,35 lanterne ≥ 170° (enveloppe douce).
+    - **Portée par type** : la longueur visible est bornée par le **throw**
+      `reachOf(R, 50)` = √(Φ·gain/(Ω·50)) — un spot serré porte loin, une
+      lanterne large courtes — elle-même plafonnée par la géométrie (impact au
+      sol + nappe, 30 m, plancher 4 m).
+    - **Lueur à la source** : blobe radial doux (a0·0,55) — le corps de lumière
+      brille. Composite `lighter` + clip pièce hérités.
+
+    **Sonde** — `probe-faisceau2.js` (9374, diff beams on/off dans une pièce
+    30×20 vide, LS 600d tilt 0) : profondeur le long de l'axe
+    [118, 112, 98, 80, 53, 18] décroissante (cœur 6,4× le bout), angulaire
+    axe/bord 3,6×, profil fin 33 samples = cloche lisse [7…105…7] sd2/range
+    0,045 (coutures invisibles), glow source 77,8 non saturé, throw
+    reachOf(50) spot 15° = 113 m > nu 105° = 21,5 m > lanterne 340° = 9,3 m —
+    **verte**. Phase 0 vm : portées par type. — sw **v49**.
+
 ---
 
 ## Structure du projet
@@ -1768,6 +1802,7 @@ node tools/probe-regard.js                              # audit regard extérieu
 node tools/probe-responsive.js                          # layout multi-appareils, 4 viewports émulés (CDP)
 node tools/probe-soleil2.js                             # soleil : ciel ambiant + 3 états (CDP + vm)
 node tools/probe-faisceau.js                            # faisceau : gaussien + spill + rendement zoom (CDP + vm)
+node tools/probe-faisceau2.js                           # faisceau DESSINÉ progressif : profondeur + angulaire (CDP + vm)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
