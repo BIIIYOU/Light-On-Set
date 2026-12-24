@@ -206,6 +206,11 @@ const Light = (() => {
     "nappe-cables":0.03,
     /* redo Blushtools : prise murale (plaque basse, n'occulte rien) */
     "outlet-16":0.30, "outlet-32":0.30,
+    /* redo Blushtools P4a : rigging (truss/goalpost overhead, obstruction
+       partielle via transmit), mouvement au sol, note = annotation (0,01 :
+       sous le seuil 0,02 → n'occulte jamais), élec lourde opaque */
+    "truss-3":3.60, "goalpost":3.00, "track-3":0.05, "jib":1.80, "slider-1":0.35,
+    "note-flchee":0.01, "gen-plant":1.10, "gen-truck":1.80, "distro-6":0.45, "distro-12":0.45,
   };
 
   function rotPts(pts, cx, cy, rot) {
@@ -649,6 +654,9 @@ const Light = (() => {
     if (!subj || !cams.length) return out;
     for (const g of scene.elements) {
       if (g.kind !== "gear") continue;
+      /* P4a : la note fléchée est une annotation posée au sol (0,01 m) —
+         pas un obstacle, épargnée comme le matériel sur pied */
+      if (DATA.GEAR_SHAPE[g.defId] === "note") continue;
       /* GEAR_H null (boom, trépied : hauteur variable) → el.height */
       const hRaw = GEAR_H[g.defId];
       const hgt = hRaw != null ? hRaw : (g.height != null ? g.height : 1.3);

@@ -1594,6 +1594,42 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     nouvelles posées, faisceaux dessinés (diff 44 439 px), 0 erreur — **verte**.
     — sw **v51**.
 
+42. **Redo Blushtools — éléments plateau (P4a)** (2026-12-24) — les **16
+    candidats** Blushtools retenus sont découpés en 4 sous-phases : P4a
+    éléments plateau, P4b électrique (circuits/breakers, voltage drop,
+    power paths), P4c plan (underlay photo, murs courbes, rotation canvas,
+    layers), P4d export & UI (batch 1/2/4-up, table photométrie cd,
+    mirrorLine/fixtureScale, thèmes + polices). P4a ajoute **10 pièces de
+    matériel** en 8 shapes dédiées :
+
+    - **Rigging** : truss aluminium 3 m (overhead — 2 longerons + croisillons
+      en zigzag, occultation partielle trans 0,7 à 3,6 m), goalpost (2 pieds
+      + perche 2 m, trans 0,5). **Mouvement** : voie dolly 3 m (2 rails +
+      traverses), jib (bras + contrepoids à disques + tête caméra), slider
+      1 m (rail + carrosse).
+    - **Note fléchée** : annotation du plan — étiquette texte éditable
+      (inspecteur, champ « Texte », affiché sur l'étiquette 2D) + flèche
+      orientable par la rotation. Hauteur 0,01 m → sous le seuil d'occultation (jamais
+      bloquante), épargnée par pathWarnings (« risque de marche ») et par la
+      liste de transport (matLines), comme les prises murales.
+    - **Élec lourde** : groupe sur remorque 750 A, groupe sur camion
+      1400 A, lunchbox 6 sorties (entrée 63 A) et 12 sorties (entrée 125 A)
+      — coffres + capot/échappement/roue en 2D et 3D, rangée de sorties.
+    - Chaque shape : cas **2D** dans `drawGear` (avant le switch), cas
+      **3D** dans la chaîne render.js (treillis à hauteur sur montants,
+      perche sur pieds, rails au sol, jib sur trépied, fanion note),
+      **GEAR_H** + hauteurs `makeElement`. Marques **Grip** (truss,
+      goalpost) et **Mouvement** (voie, jib, slider) ajoutées ; palette
+      Matériel + icônes automatiques (byBrand + drawGear). Inspecteur :
+      hauteur réglable (truss/goalpost/jib), texte de la note.
+      GEAR : 43 → **53**.
+
+    **Sonde** — `probe-p4a.js` (9378) : phase 0 vm — GEAR 53, ids/shapes/
+    GEAR_H/hauteurs exacts, note non occultante + épargnée par
+    pathWarnings, palette 10/10 ; CDP — 10 éléments + sujet + caméra posés,
+    diff 2D 19 325 px, vue 3D 483 908 px, modale Matériel avec la truss et
+    sans la note, 0 erreur — **verte 16/16**. — sw **v52**.
+
 ---
 
 ## Structure du projet
@@ -1603,8 +1639,9 @@ index.html            page unique
 css/app.css           thèmes Nuit / Atelier / Jour (variables CSS + surcouches)
 js/data.js            catalogues (286 lumières, 42 modificateurs, 12 gélatines,
                       33 caméras à capteurs réels, 150 objectifs par marque,
-                      21 profils d'image, 41 pièces de matériel (dont 4
-                      pratiques émettrices et 1 nappe de câbles), 16 meubles
+                      21 profils d'image, 53 pièces de matériel (dont 4
+                      pratiques émettrices, 1 nappe de câbles, 2 prises
+                      murales et 10 éléments plateau P4a), 16 meubles
                       dont 5 assises (seatH), 9 objets portés, 2 poses de
                       bras, 11 ratios,
                       6 batteries amovibles, 17 accessoires
@@ -1863,6 +1900,7 @@ node tools/probe-faisceau.js                            # faisceau : gaussien + 
 node tools/probe-faisceau2.js                           # faisceau DESSINÉ progressif : profondeur + angulaire (CDP + vm)
 node tools/probe-outlets.js                             # prises + rallonges + liste matériel (CDP + vm)
 node tools/probe-catalogue.js                           # catalogue blush 286 lumières : intégrité + rendu (CDP + vm)
+node tools/probe-p4a.js                                 # éléments plateau P4a : 10 gear, 2D/3D, palette (CDP + vm)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

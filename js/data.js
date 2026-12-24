@@ -843,6 +843,21 @@ const DATA = (() => {
        matériel. La prise elle-même n'est pas transportée (infra murale). */
     { id:"outlet-16", brand:"Élec", name:"Prise murale 16 A", sub:"230 V · 16 A",           shape:"outlet", w:0.16, d:0.09, cap:16 },
     { id:"outlet-32", brand:"Élec", name:"Prise murale 32 A", sub:"230 V · 32 A (battement)", shape:"outlet", w:0.22, d:0.11, cap:32 },
+    /* redo Blushtools P4a (2026-12-24) : éléments plateau — rigging
+       overhead (truss, goalpost), mouvement caméra (voie, jib, slider),
+       annotation (note fléchée) et élec lourde (groupes, lunchbox). Shapes
+       dédiées : drawGear 2D + chaîne 3D + GEAR_H. La note est une annotation
+       comme les prises : écartée du transport (matLines). */
+    { id:"truss-3",     brand:"Grip",      name:"Truss aluminium 3 m", sub:"Overhead · lumière suspendue", shape:"truss",     w:3.00, d:0.30, transmit:0.7 },
+    { id:"goalpost",    brand:"Grip",      name:"Goalpost (perche)",   sub:"2 pieds + perche 2 m",         shape:"goalpost",  w:2.00, d:0.50, transmit:0.5 },
+    { id:"track-3",     brand:"Mouvement", name:"Voie dolly 3 m",      sub:"Dolly track · traversée",      shape:"track",     w:3.00, d:0.30 },
+    { id:"jib",         brand:"Mouvement", name:"Jib",                 sub:"Mouvement caméra vertical",    shape:"jib",       w:2.20, d:0.60 },
+    { id:"slider-1",    brand:"Mouvement", name:"Slider 1 m",          sub:"Traverse caméra courte",       shape:"slider",    w:1.00, d:0.16 },
+    { id:"note-flchee", brand:"Générique", name:"Note fléchée",        sub:"Annotation du plan",           shape:"note",      w:0.90, d:0.34 },
+    { id:"gen-plant",   brand:"Élec",      name:"Groupe sur remorque", sub:"750 A · alim. plateau",        shape:"generator", w:1.60, d:0.85, cap:750 },
+    { id:"gen-truck",   brand:"Élec",      name:"Groupe sur camion",   sub:"1400 A · grosses charges",     shape:"generator", w:2.60, d:1.00, cap:1400 },
+    { id:"distro-6",    brand:"Élec",      name:"Lunchbox 6 sorties",  sub:"6 × 16 A · entrée 63 A",       shape:"distro",    w:0.60, d:0.35, cap:63 },
+    { id:"distro-12",   brand:"Élec",      name:"Lunchbox 12 sorties", sub:"12 × 16 A · entrée 125 A",     shape:"distro",    w:0.80, d:0.40, cap:125 },
   ];
 
   /* ─────────── Objets portés (nuit 2026-12-20) ───────────
@@ -958,6 +973,15 @@ const DATA = (() => {
         if (d.shape === "cstand")   { el.height = d.id === "combo-stand" ? 2.60 : 2.10; }  /* it10 : perche grip */
         if (d.shape === "micstand") { el.height = 1.45; }
         if (d.shape === "outlet")   { el.height = 0.30; }   /* plaque murale basse */
+        /* redo Blushtools P4a : hauteurs des shapes plateau */
+        if (d.shape === "truss")    { el.height = 3.60; }   /* overhead */
+        if (d.shape === "goalpost") { el.height = 3.00; }
+        if (d.shape === "jib")      { el.height = 1.80; }
+        if (d.shape === "track")    { el.height = 0.05; }
+        if (d.shape === "slider")   { el.height = 0.35; }
+        if (d.shape === "note")     { el.noteTxt = ""; el.height = 0.01; }
+        if (d.shape === "generator"){ el.height = (d.cap || 0) >= 1000 ? 1.80 : 1.10; }
+        if (d.shape === "distro")   { el.height = 0.45; }
         /* Item 15 (2026-12-20) : réflecteur — hauteur réglable (disque :
            centre, rendu depuis l'aube 0,45 + rayon ; panneau : hauteur
            totale) + standId = pied couplé ("" = pied intégré) */

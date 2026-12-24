@@ -1952,8 +1952,10 @@ const UI = (() => {
       add("Supports", "sup§warn", (stands.length - bags.length) + " pied" + (stands.length - bags.length > 1 ? "s" : "")
         + " sans sac de lest", "rappel : un par pied", true);
     /* Matériel plateau (le reste du matériel — les prises murales sont une
-       infra, pas du transport : écartées, ce sont leurs RALLONGES qui se plient) */
-    const rest = gear.filter(e => !STANDS.includes(e.defId) && e.defId !== "sandbag" && e.defId.indexOf("outlet") !== 0);
+       infra, pas du transport : écartées, ce sont leurs RALLONGES qui se plient ;
+       idem la note fléchée (P4a) : annotation, pas un objet) */
+    const rest = gear.filter(e => !STANDS.includes(e.defId) && e.defId !== "sandbag"
+      && e.defId.indexOf("outlet") !== 0 && (DATA.GEAR_SHAPE[e.defId] || "") !== "note");
     for (const [nm, n] of cntOf(rest, gearName)) add("Matériel plateau", "mat§" + nm, line(n, nm));
     /* Rallonges secteur (redo Blushtools, 2026-12-24) : chaque lumière secteur
        tire sa course de la prise la plus proche + 1,5 m de mou → cordes
@@ -3134,6 +3136,14 @@ const UI = (() => {
       }
       if (el.defId === "mic-stand") {
         row("Hauteur", rng(el.height, 0.6, 2.2, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+      }
+      /* redo Blushtools P4a : hauteur du rigging (truss/goalpost/jib) +
+         texte libre de la note fléchée */
+      if (gdI && ["truss", "goalpost", "jib"].indexOf(gdI.shape) >= 0) {
+        row("Hauteur", rng(el.height, 0.5, 5, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+      }
+      if (gdI && gdI.shape === "note") {
+        row("Texte", txt(el.noteTxt || "", v => { el.noteTxt = v; }));
       }
       /* L'inverse (item 15) : monter un réflecteur de la scène sur ce pied */
       if (DATA.STAND_IDS.indexOf(el.defId) >= 0) {

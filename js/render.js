@@ -1250,6 +1250,147 @@ const Render = (() => {
         ctx.strokeStyle = "#6a7383"; ctx.stroke();
         break;
       }
+      /* ── redo Blushtools P4a (2026-12-24) : shapes plateau ── */
+      case "truss": {
+        /* Truss vue de dessus : 2 longerons + croisillons en zigzag */
+        const wT = el.w * S, dT = Math.max(el.d * S, 6);
+        ctx.fillStyle = "rgba(86,94,109,0.28)";
+        rr(ctx, -wT / 2, -dT / 2, wT, dT, 2);
+        ctx.fill();
+        ctx.strokeStyle = "#8b93a1"; ctx.lineWidth = 1.4;
+        rr(ctx, -wT / 2, -dT / 2, wT, dT, 2);
+        ctx.stroke();
+        ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1;
+        ctx.beginPath();
+        const nT = Math.max(3, Math.round(el.w / 0.5));
+        for (let i = 0; i < nT; i++) {
+          const x0 = -wT / 2 + (wT * i) / nT, x1 = -wT / 2 + (wT * (i + 1)) / nT;
+          ctx.moveTo(x0, i % 2 ? -dT / 2 : dT / 2);
+          ctx.lineTo(x1, i % 2 ? dT / 2 : -dT / 2);
+        }
+        ctx.stroke();
+        break;
+      }
+      case "goalpost": {
+        /* Goalpost : perche horizontale épaisse + 2 bases de pieds */
+        const wG = el.w * S, dG = Math.max(el.d * S, 6);
+        ctx.strokeStyle = "#8b93a1"; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(-wG / 2, 0); ctx.lineTo(wG / 2, 0); ctx.stroke();
+        ctx.fillStyle = "#3d434e";
+        for (const sg of [-1, 1]) {
+          rr(ctx, sg * wG / 2 - 5, -dG / 2, 10, dG, 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1; ctx.stroke();
+        }
+        break;
+      }
+      case "track": {
+        /* Voie dolly : 2 rails + traverses */
+        const wR = el.w * S, dR = Math.max(el.d * S, 6);
+        ctx.strokeStyle = "#8b93a1"; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-wR / 2, -dR / 2); ctx.lineTo(wR / 2, -dR / 2);
+        ctx.moveTo(-wR / 2, dR / 2); ctx.lineTo(wR / 2, dR / 2);
+        ctx.stroke();
+        ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 1;
+        ctx.beginPath();
+        const nR = Math.max(3, Math.round(el.w / 0.4));
+        for (let i = 0; i <= nR; i++) {
+          const xR = -wR / 2 + (wR * i) / nR;
+          ctx.moveTo(xR, -dR / 2); ctx.lineTo(xR, dR / 2);
+        }
+        ctx.stroke();
+        break;
+      }
+      case "jib": {
+        /* Jib : pivot (moyeu), bras avant, contrepoids à disques arrière */
+        ctx.fillStyle = "#2b303a";
+        ctx.beginPath(); ctx.arc(0, 0, 0.08 * S, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-el.w * 0.30 * S, 0); ctx.lineTo(el.w * 0.62 * S, 0);
+        ctx.stroke();
+        ctx.fillStyle = "#3d434e";
+        ctx.beginPath(); ctx.arc(-el.w * 0.30 * S, 0, 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(-el.w * 0.22 * S, 0, 3.2, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1; ctx.stroke();
+        /* tête caméra (plaque) à l'extrémité */
+        ctx.fillStyle = "#23262d";
+        rr(ctx, el.w * 0.62 * S - 3, -4, 8, 8, 2);
+        ctx.fill();
+        break;
+      }
+      case "slider": {
+        /* Slider : rail fin + carrosse */
+        const wS = el.w * S, dS = Math.max(el.d * S, 5);
+        ctx.fillStyle = "#3d434e";
+        rr(ctx, -wS / 2, -dS / 2, wS, dS, dS / 2);
+        ctx.fill();
+        ctx.strokeStyle = "#8b93a1"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = "#23262d";
+        rr(ctx, -wS * 0.12, -dS, wS * 0.24, dS * 2, 2);
+        ctx.fill();
+        ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1; ctx.stroke();
+        break;
+      }
+      case "note": {
+        /* Note fléchée : étiquette texte + flèche vers l'axe +x (la
+           rotation oriente la flèche). Texte = noteTxt sinon le nom. */
+        const wN = el.w * S, hN = Math.max(el.d * S, 14);
+        ctx.fillStyle = "rgba(240,168,60,0.14)";
+        rr(ctx, -wN / 2, -hN / 2, wN, hN, 4);
+        ctx.fill();
+        ctx.strokeStyle = "#f0a83c"; ctx.lineWidth = 1.2;
+        rr(ctx, -wN / 2, -hN / 2, wN, hN, 4);
+        ctx.stroke();
+        ctx.fillStyle = "#f0c88a";
+        ctx.font = "600 " + Math.max(8, hN * 0.42) + "px 'Segoe UI', sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        const txtN = (el.noteTxt || el.name || "").slice(0, 22);
+        ctx.fillText(txtN, 0, 0.5);
+        /* Flèche : hampe + pointe, côté +x */
+        ctx.strokeStyle = "#f0a83c"; ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(wN / 2, 0); ctx.lineTo(wN / 2 + 12, 0);
+        ctx.moveTo(wN / 2 + 12, 0); ctx.lineTo(wN / 2 + 7, -4);
+        ctx.moveTo(wN / 2 + 12, 0); ctx.lineTo(wN / 2 + 7, 4);
+        ctx.stroke();
+        break;
+      }
+      case "generator": {
+        /* Groupe électrogène : châssis + capot + échappement + roue */
+        const wP = el.w * S, dP = Math.max(el.d * S, 8);
+        ctx.fillStyle = "#4a515e";
+        rr(ctx, -wP / 2, -dP / 2, wP, dP, 3);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = "#3d434e";
+        rr(ctx, -wP / 2 + 3, -dP / 2 + 3, wP * 0.42, dP - 6, 2);
+        ctx.fill();                                   /* capot moteur */
+        ctx.fillStyle = "#23262d";
+        ctx.beginPath(); ctx.arc(wP * 0.28, -dP * 0.2, Math.min(3, dP * 0.16), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1; ctx.stroke();   /* bourreleur/départeur */
+        ctx.fillStyle = "#2b303a";
+        ctx.beginPath(); ctx.arc(-wP * 0.36, dP / 2, Math.min(4, dP * 0.2), 0, Math.PI * 2); ctx.fill();  /* roue */
+        break;
+      }
+      case "distro": {
+        /* Lunchbox : coffret + rangée de breakers/sorties */
+        const wD = el.w * S, dD = Math.max(el.d * S, 8);
+        ctx.fillStyle = "#3d434e";
+        rr(ctx, -wD / 2, -dD / 2, wD, dD, 2.5);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.fillStyle = "#dfe3e8";
+        const nD = gdD && gdD.cap === 125 ? 12 : 6;
+        const rD = Math.min(2.2, dD * 0.22);
+        for (let i = 0; i < nD; i++) {
+          const xD = -wD / 2 + wD * (i + 0.5) / nD;
+          ctx.beginPath(); ctx.arc(xD, 0, rD, 0, Math.PI * 2); ctx.fill();
+        }
+        break;
+      }
       default: {
         /* Apple box, sac de lest, roulotte */
         const w = el.w * S, dpt = el.d * S;
@@ -3614,6 +3755,158 @@ const Render = (() => {
           ctx.fillStyle = "#23262d";
           ctx.beginPath(); ctx.arc(p.sx - bwO * 0.2, p.py - bhO * 0.5, 1.1, 0, Math.PI * 2); ctx.fill();
           ctx.beginPath(); ctx.arc(p.sx + bwO * 0.2, p.py - bhO * 0.5, 1.1, 0, Math.PI * 2); ctx.fill();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "truss") {
+          /* Truss overhead (redo Blushtools P4a) : treillis à hauteur —
+             2 cordes + zigzag, montants aux extrémités */
+          const HT8 = (el.height || 3.6) * scaleY;
+          const wT8 = el.w * scaleX, dT8 = Math.max(4, el.d * 0.35 * scaleY);
+          const yT8 = p.py - HT8;
+          ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - wT8 / 2, yT8); ctx.lineTo(p.sx + wT8 / 2, yT8);
+          ctx.moveTo(p.sx - wT8 / 2, yT8 + dT8); ctx.lineTo(p.sx + wT8 / 2, yT8 + dT8);
+          ctx.stroke();
+          ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 1;
+          ctx.beginPath();
+          const nT8 = Math.max(3, Math.round(el.w / 0.5));
+          for (let i = 0; i < nT8; i++) {
+            const x0 = p.sx - wT8 / 2 + (wT8 * i) / nT8, x1 = p.sx - wT8 / 2 + (wT8 * (i + 1)) / nT8;
+            ctx.moveTo(x0, i % 2 ? yT8 : yT8 + dT8);
+            ctx.lineTo(x1, i % 2 ? yT8 + dT8 : yT8);
+          }
+          ctx.stroke();
+          ctx.strokeStyle = "#454c58"; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - wT8 / 2, yT8 + dT8); ctx.lineTo(p.sx - wT8 / 2, p.py);
+          ctx.moveTo(p.sx + wT8 / 2, yT8 + dT8); ctx.lineTo(p.sx + wT8 / 2, p.py);
+          ctx.stroke();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "goalpost") {
+          /* Goalpost : 2 pieds + perche horizontale à hauteur */
+          const HG8 = (el.height || 3.0) * scaleY;
+          const wG8 = el.w * scaleX;
+          const yG8 = p.py - HG8;
+          ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - wG8 / 2, p.py); ctx.lineTo(p.sx - wG8 / 2, yG8);
+          ctx.moveTo(p.sx + wG8 / 2, p.py); ctx.lineTo(p.sx + wG8 / 2, yG8);
+          ctx.moveTo(p.sx - wG8 / 2 - 4, p.py); ctx.lineTo(p.sx - wG8 / 2 + 4, p.py);
+          ctx.moveTo(p.sx + wG8 / 2 - 4, p.py); ctx.lineTo(p.sx + wG8 / 2 + 4, p.py);
+          ctx.stroke();
+          ctx.strokeStyle = "#8b93a1"; ctx.lineWidth = 2.4;
+          ctx.beginPath(); ctx.moveTo(p.sx - wG8 / 2 - 3, yG8); ctx.lineTo(p.sx + wG8 / 2 + 3, yG8); ctx.stroke();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "track") {
+          /* Voie dolly à plat : 2 rails + traverses */
+          const wR8 = el.w * scaleX;
+          const gapR8 = Math.max(3, el.d * 0.5 * scaleX);
+          ctx.strokeStyle = "#8b93a1"; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - wR8 / 2, p.py - gapR8 / 2); ctx.lineTo(p.sx + wR8 / 2, p.py - gapR8 / 2);
+          ctx.moveTo(p.sx - wR8 / 2, p.py + gapR8 / 2); ctx.lineTo(p.sx + wR8 / 2, p.py + gapR8 / 2);
+          ctx.stroke();
+          ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 1;
+          ctx.beginPath();
+          const nR8 = Math.max(3, Math.round(el.w / 0.4));
+          for (let i = 0; i <= nR8; i++) {
+            const xR8 = p.sx - wR8 / 2 + (wR8 * i) / nR8;
+            ctx.moveTo(xR8, p.py - gapR8 / 2); ctx.lineTo(xR8, p.py + gapR8 / 2);
+          }
+          ctx.stroke();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "jib") {
+          /* Jib : base trépied, colonne, pivot, bras + contrepoids, tête */
+          const HJ8 = (el.height || 1.8) * scaleY;
+          const yJ8 = p.py - HJ8;
+          const dirJ8 = cx >= p.sx ? 1 : -1;
+          ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(p.sx, p.py - HJ8 * 0.55); ctx.lineTo(p.sx - 0.14 * scaleX, p.py);
+          ctx.moveTo(p.sx, p.py - HJ8 * 0.55); ctx.lineTo(p.sx + 0.14 * scaleX, p.py);
+          ctx.moveTo(p.sx, p.py - HJ8 * 0.55); ctx.lineTo(p.sx, p.py - 0.02 * scaleY);
+          ctx.stroke();
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(p.sx, p.py - HJ8 * 0.5); ctx.lineTo(p.sx, yJ8); ctx.stroke();
+          ctx.fillStyle = "#3d434e";
+          ctx.beginPath(); ctx.arc(p.sx, yJ8, 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - dirJ8 * el.w * 0.28 * scaleX, yJ8 + 3); ctx.lineTo(p.sx, yJ8);
+          ctx.moveTo(p.sx, yJ8); ctx.lineTo(p.sx + dirJ8 * el.w * 0.62 * scaleX, yJ8 - 3);
+          ctx.stroke();
+          ctx.fillStyle = "#3d434e";
+          ctx.beginPath(); ctx.arc(p.sx - dirJ8 * el.w * 0.28 * scaleX, yJ8 + 3, 3.6, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = "#23262d";
+          rr(ctx, p.sx + dirJ8 * el.w * 0.62 * scaleX - (dirJ8 > 0 ? 2 : 8), yJ8 - 6, 10, 6, 2);
+          ctx.fill();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "slider") {
+          /* Slider : rail sur 2 pieds + carrosse */
+          const HS8 = (el.height || 0.35) * scaleY;
+          const wS8 = el.w * scaleX;
+          const yS8 = p.py - HS8;
+          ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - wS8 * 0.36, yS8); ctx.lineTo(p.sx - wS8 * 0.42, p.py);
+          ctx.moveTo(p.sx - wS8 * 0.36, yS8); ctx.lineTo(p.sx - wS8 * 0.30, p.py);
+          ctx.moveTo(p.sx + wS8 * 0.36, yS8); ctx.lineTo(p.sx + wS8 * 0.42, p.py);
+          ctx.moveTo(p.sx + wS8 * 0.36, yS8); ctx.lineTo(p.sx + wS8 * 0.30, p.py);
+          ctx.stroke();
+          ctx.strokeStyle = "#8b93a1"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(p.sx - wS8 / 2, yS8); ctx.lineTo(p.sx + wS8 / 2, yS8); ctx.stroke();
+          ctx.fillStyle = "#23262d";
+          rr(ctx, p.sx - wS8 * 0.12, yS8 - 3.5, wS8 * 0.24, 3.5, 1.5);
+          ctx.fill();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "note") {
+          /* Note fléchée : fanion sur tige (le label porte le texte) */
+          const HN8 = 0.5 * scaleY;
+          ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(p.sx, p.py); ctx.lineTo(p.sx, p.py - HN8); ctx.stroke();
+          ctx.fillStyle = "rgba(240,168,60,0.85)";
+          rr(ctx, p.sx, p.py - HN8, 13, 8, 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1; ctx.stroke();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: (el.noteTxt || el.name) + "  ·  " + mDist(d) });
+        } else if (shape === "generator") {
+          /* Groupe électrogène : coffret + capot + échappement + roue */
+          const HP8 = (el.height || 1.1) * scaleY;
+          const wP8 = el.w * scaleX;
+          ctx.fillStyle = "#4a515e";
+          rr(ctx, p.sx - wP8 / 2, p.py - HP8, wP8, HP8, 2.5);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1.1; ctx.stroke();
+          ctx.fillStyle = "#3d434e";
+          rr(ctx, p.sx - wP8 / 2 + 2, p.py - HP8 + 2, wP8 * 0.4, HP8 - 4, 2);
+          ctx.fill();
+          ctx.strokeStyle = "#23262d"; ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - wP8 * 0.32, p.py - HP8); ctx.lineTo(p.sx - wP8 * 0.32, p.py - HP8 - 5);
+          ctx.stroke();
+          ctx.fillStyle = "#2b303a";
+          ctx.beginPath(); ctx.arc(p.sx + wP8 * 0.32, p.py - 2.5, 2.5, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1; ctx.stroke();
+          labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
+        } else if (shape === "distro") {
+          /* Lunchbox : coffret au sol + rangée de sorties + poignée */
+          const HD8 = (el.height || 0.45) * scaleY;
+          const wD8 = el.w * scaleX;
+          ctx.fillStyle = "#3d434e";
+          rr(ctx, p.sx - wD8 / 2, p.py - HD8, wD8, HD8, 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = "#dfe3e8";
+          const nD8 = (DATA.gearById[el.defId] || {}).cap === 125 ? 6 : 4;
+          for (let i = 0; i < nD8; i++) {
+            const xD8 = p.sx - wD8 / 2 + wD8 * (i + 0.5) / nD8;
+            ctx.beginPath(); ctx.arc(xD8, p.py - HD8 * 0.5, Math.min(1.6, HD8 * 0.18), 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(p.sx - wD8 * 0.15, p.py - HD8); ctx.lineTo(p.sx + wD8 * 0.15, p.py - HD8);
+          ctx.stroke();
           labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5), txt: el.name + "  ·  " + mDist(d) });
         } else {
           /* Objets bas (nuit 2026-12-20) : brique (bois + couture couvercle),
