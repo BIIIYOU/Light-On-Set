@@ -219,6 +219,9 @@ const Render = (() => {
       if (el) drawHover(ctx, el, view);
     }
 
+    /* — Mètre lux (2026-12-24) : point de mesure libre — */
+    if (ui.meter) drawMeter(ctx, ui.meter, view);
+
     /* — Fantôme (glisser-déposer depuis la palette) — */
     if (ui.ghost) {
       ctx.save();
@@ -290,7 +293,8 @@ const Render = (() => {
       if (e.kind === "light") {
         s += "," + (e.on === false ? 0 : Math.round(e.power || 0))
           + "," + (e.modifier || "") + (e.silk ? "*" : "") + (e.gel || "")
-          + (e.rgbMode ? "rgb" : "") + "," + _r2(e.sunAz) + "," + _r2(e.sunAlt);
+          + (e.rgbMode ? "rgb" : "") + "," + _r2(e.sunAz) + "," + _r2(e.sunAlt)
+          + (e.sunCond || "") + (e.sunSky === false ? "-sky0" : "");
       }
     }
     return s;
@@ -652,7 +656,8 @@ const Render = (() => {
       if (e.kind === "light") {
         s += "," + (e.on === false ? 0 : Math.round(e.power || 0))
           + "," + (e.modifier || "") + (e.silk ? "*" : "") + (e.gel || "")
-          + "," + _r2(e.sunAz) + "," + _r2(e.sunAlt);
+          + "," + _r2(e.sunAz) + "," + _r2(e.sunAlt)
+          + (e.sunCond || "") + (e.sunSky === false ? "-sky0" : "");
       }
     }
     return s;
@@ -1212,6 +1217,32 @@ const Render = (() => {
   }
 
   /* ── Sélection / survol ── */
+  /* Mètre lux (2026-12-24) : réticule + étiquette de lux au point mesuré. */
+  function drawMeter(ctx, m, view) {
+    const x = m.x * view.scale + view.ox, y = m.y * view.scale + view.oy;
+    ctx.save();
+    ctx.strokeStyle = "#ffd54a";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x - 15, y); ctx.lineTo(x - 4, y);
+    ctx.moveTo(x + 4, y); ctx.lineTo(x + 15, y);
+    ctx.moveTo(x, y - 15); ctx.lineTo(x, y - 4);
+    ctx.moveTo(x, y + 4); ctx.lineTo(x, y + 15);
+    ctx.stroke();
+    if (m.lux != null) {
+      const txt = Math.round(m.lux).toLocaleString("fr-FR") + " lx";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.textAlign = "left";
+      const w = ctx.measureText(txt).width;
+      ctx.fillStyle = "rgba(10,12,18,0.85)";
+      ctx.fillRect(x + 13, y - 21, w + 10, 16);
+      ctx.fillStyle = "#ffd54a";
+      ctx.fillText(txt, x + 18, y - 9);
+    }
+    ctx.restore();
+  }
+
   function drawSelection(ctx, el, view, ui) {
     const S = view.scale;
     const cx = X(view, el.x), cy = Y(view, el.y);
@@ -1471,6 +1502,7 @@ const Render = (() => {
       ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1; ctx.stroke();
       label(x, y + 18, dL.sun
         ? "Soleil · az " + (e.sunAz === undefined ? 215 : e.sunAz) + "°"
+          + (e.sunCond === "hazy" ? " · voilé" : e.sunCond === "overcast" ? " · couvert" : "")
         : (e.name || "") + (on ? " · " + (e.power || 80) + " %" : " · éteinte"));
     }
 
@@ -2511,7 +2543,10 @@ const Render = (() => {
          son côté gauche (relAngle < 0) apparaît à DROITE de face → px = cx − sin(relAngle − turn) */
       const px = cx - Math.sin(lAng(c.relAngle)) * R * 0.72;
       const py = cy - Math.sin(clamp(c.elev, -60, 80) * D2R) * R * 0.55 - R * 0.08;
-      const soft = c.el && c.el.kind === "gear" ? 1.5 : (Light.resolve(c.el).size * 0.9 + 0.55);
+      /* Ciel (hémisphère) et rebonds murs (patches 2,5 m) n'ont pas
+         d'élément : douceur propre — 1,9 le ciel (maximum), 1,5 les murs. */
+      const soft = c.el ? (c.el.kind === "gear" ? 1.5 : Light.resolve(c.el).size * 0.9 + 0.55)
+        : (c.sky ? 1.9 : 1.5);
       const rad = R * clamp(soft, 0.6, 1.9);
       const g = ctx.createRadialGradient(px, py, 0, px, py, rad);
       const a = clamp(pct * 0.62, 0, 0.8);
@@ -3911,6 +3946,15 @@ const Render = (() => {
             ctx.fill();
           }
         }
+        /* Reflet du sommet du crâne (le « hairHi » de l'aperçu) : la
+           calotte plate (0,4 + 0,6·amb) sombre quand l'exposition baisse
+           (le gaussien Blushtools a fait chuter le contre de ~50° hors
+           axe : tot 111,6 → 94,3) ; le liseré clair ancre le crâne et
+           le rend lisible au pixel — cohérence visualisateur ↔ vue 3D. */
+        ctx.fillStyle = shade(hc3, 1.05 + 0.35 * amb);
+        ctx.beginPath();
+        ctx.ellipse(cx - headR * 0.16, headY - headR * 0.62, headR * 0.40, headR * 0.24, -0.35, 0, Math.PI * 2);
+        ctx.fill();
         /* Barbe (teinte cheveux) : menton + moustache */
         if (subj.beard && subj.beard !== "none") {
           const bA3 = subj.beard === "stubble" ? 0.22 : subj.beard === "courte" ? 0.45 : 0.80;

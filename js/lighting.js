@@ -69,6 +69,14 @@ const Light = (() => {
     return [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
   }
 
+  /* ─────────── Ciel solaire (2026-12-24, étude Blushtools) ───────────
+     Blushtools photométrie du soleil : 90 000 cd clair, 45 000 voilé,
+     15 000 couvert → facteur direct 1 / 0,5 / 1/6. Ciel ambiant 7 500 K :
+     20 000 cd contre 90 000 en plein soleil → 22 % du clair. M (dureté
+     d'ombre) : 0,18 clair, 0,45 voilé, 0,85 couvert. */
+  const SUNF = { clear: 1, hazy: 0.5, overcast: 1 / 6 };
+  const SUNM = { clear: 0.18, hazy: 0.45, overcast: 0.85 };
+
   /* ─────────── Paramètres résolus d'une lumière ─────────── */
   function resolve(el) {
     const model = DATA.lightById[el.modelId];
@@ -82,6 +90,7 @@ const Light = (() => {
        équipé d'un bol de réflexion a un faisceau figé, pas un curseur.
        Battons : narrow ×0,75 (champ déclaré jusque-là jamais lu). */
     let spread = mod.spread > 0 ? mod.spread : model.beam;
+    const spreadBase = spread;   /* avant override zoom — pour le rendement */
     if (el.beamOverride > 0 && (model.zoom || mod.zoom)) {
       const zr = model.zoom || mod.zoom;
       spread = clamp(el.beamOverride, zr[0], zr[1]);
@@ -90,7 +99,7 @@ const Light = (() => {
     if (mod.diffusion) spread = Math.min(spread * 1.5, 350);
 
     const gain = mod.gain; // la soie absorbe de moitié : voir lumens
-    const lumens = model.watts * model.lmw * (el.power / 100) * gel.trans * (el.silk ? 0.5 : 1);
+    let lumens = model.watts * model.lmw * (el.power / 100) * gel.trans * (el.silk ? 0.5 : 1);
 
     const tiltR = el.tilt * D2R;
     let dir, axis;
@@ -113,6 +122,16 @@ const Light = (() => {
        LS 600d nu 105° 100 % → 23 187 lx@1m vs 22 150 Aputure (+4,7 %). */
     const omega = Math.max(0.02, 2 * Math.PI * (1 - Math.cos(spread * D2R / 2)));
 
+    /* Rendement zoom (2026-12-24, étude Blushtools) : les cd mesurés d'un
+       fresnel zoomable montent ×4,6 entre 45° et 15° (LS 1200x : 725 200 /
+       157 290 cd), pas ×8,9 que donnerait la seule conservation du flux —
+       l'optique perd au focus serré. Exposant 0,33 sur le rapport Ω (calé
+       sur ces deux points) : Φ_eff = Φ × (Ω_zoom/Ω_base)^0,33. */
+    if (el.beamOverride > 0 && (model.zoom || mod.zoom)) {
+      const omBase = Math.max(0.02, 2 * Math.PI * (1 - Math.cos(spreadBase * D2R / 2)));
+      lumens *= Math.pow(omega / omBase, 0.33);
+    }
+
     return {
       el, model, mod, gel,
       x: el.x, y: el.y, h: model.sun ? 8 : el.height,   /* h virtuel du soleil */
@@ -120,6 +139,18 @@ const Light = (() => {
       gain, size: mod.size, omega,
       color: lightColor(el),
       dir, axis, sun: !!model.sun,
+      /* Ciel (2026-12-24) : état + facteur direct + éclairement ambiant.
+         skyE proportionnel à la puissance (le « power » du soleil est son
+         rhéostat) ; 0,222 = ciel Blushtools 20 000 cd / 90 000 cd clair. */
+      sunCond: model.sun ? (SUNF[el.sunCond] ? el.sunCond : "clear") : "",
+      sunF: model.sun ? (SUNF[el.sunCond] || 1) : 1,
+      skyE: model.sun && el.sunSky !== false ? lumens / omega * 0.222 : 0,
+      /* Lobe de déborder (2026-12-24, Blushtools Sd) : têtes à lentille
+         (fresnel, flash, tungsten — Dedolight) → 0,8 % linéaire jusqu'à
+         60°. Panneaux et tubes (demi-angle ≥ 45°) : couverts par la
+         gaussienne elle-même, pas de lobe. */
+      spill: (model.kind === "fresnel" || model.kind === "flash" || model.kind === "tungsten")
+        ? [0.008, 60] : null,
       /* Point d'impact au sol de l'axe */
       poolDist: model.sun ? 400 : (tiltR > 0.02 ? el.height / Math.tan(tiltR) : 400),
     };
@@ -128,17 +159,27 @@ const Light = (() => {
   /* Intensité lumineuse (lux « relatifs ») en un point 3D. */
   function intensityAt(R, px, py, pz) {
     /* Soleil parallèle (§5.2) : E constante, pas de loi inverse du carré */
-    if (R.sun) return R.lumens * R.gain / R.omega;
+    if (R.sun) return R.lumens * R.gain / R.omega * (R.sunF || 1);
     const dx = px - R.x, dy = py - R.y, dz = pz - R.h;
     const d2 = dx * dx + dy * dy + dz * dz;
     if (d2 < 0.04) return 0;
     const d = Math.sqrt(d2);
-    /* Facteur hors-axe : plein dans le cône, atténuation sur 25° */
+    /* Facteur hors-axe (2026-12-24, Blushtools Xs) : gaussienne — mi-hauteur
+       au bord du faisceau (s = écart/demi-angle), 6 % à 2×, nulle au-delà ;
+       lobe de déborder linéaire dessous (0,8 % à l'axe, 0 à 60°). Avant :
+       1 plein dans le cône, rampe linéaire sur 25°, rien au-delà.
+       Faisceaux ≥ 170° (lanterne) : plat à 1, comme Blush. */
     const cosA = (dx * R.axis.x + dy * R.axis.y + dz * R.axis.z) / d;
     const ang = Math.acos(clamp(cosA, -1, 1));
     const half = R.spreadR / 2;
-    let cone = 1;
-    if (ang > half) cone = clamp(1 - (ang - half) / (25 * D2R), 0, 1);
+    let cone;
+    if (R.spread >= 170) cone = 1;
+    else {
+      const s = ang / Math.max(half, 2 * D2R);
+      cone = s <= 2 ? Math.exp(-Math.LN2 * s * s) : 0;
+      const sp = R.spill;
+      if (sp && ang < sp[1] * D2R) cone = Math.max(cone, sp[0] * (1 - ang / (sp[1] * D2R)));
+    }
     if (cone <= 0) return 0;
     /* Loi inverse du carré dans le cône : E = Φ·gain·cone/(Ω·d²).
        (Avant it8 : 2π hémisphérique — un faisceau de 10° était dilué
@@ -379,9 +420,12 @@ const Light = (() => {
     /* Dureté d'ombre (it11) : taille angulaire apparente de la source vue
        de la tête. θ ≈ 2° (COB nu loin) → ombre nette ; θ ≥ 24° (box 90,
        lantern, réflecteur près) → ombre dissoute. C'est la géométrie réelle
-       source/objet : le modificateur porte sa taille apparente (R.size). */
+       source/objet : le modificateur porte sa taille apparente (R.size).
+       Soleil (2026-12-24) : son disque fait 0,5° — la dureté vient du CIEL
+       (Blushtools M) : 0,18 clair, 0,45 voilé, 0,85 couvert. */
     const thDeg = 2 * Math.atan((R.size * 0.5) / Math.max(d3, 0.4)) / D2R;
-    const soft = clamp((thDeg - 2) / 22, 0, 1);
+    const soft = R.sun ? (SUNM[R.sunCond] != null ? SUNM[R.sunCond] : 0.18)
+                       : clamp((thDeg - 2) / 22, 0, 1);
     return {
       el: lightEl, R, lux, level, trans, role, soft,
       cosI, elev: Math.asin(clamp(sinE, -1, 1)) / D2R,
@@ -465,6 +509,81 @@ const Light = (() => {
       });
     }
     return out;
+  }
+
+  /* ─────────── Rebonds des murs (2026-12-24, Blushtools) ───────────
+     Chaque paroi du plateau donne 3 points d'échantillonnage (25/50/75 %
+     de sa longueur, à 1,4 m de haut) : des patchs lambertiens éclairés
+     par les lumières, qui renvoient vers la cible. Renvoi d'un patch :
+     E = E_inc·ρ·A·cosθ_w·cosθ_P/(π·d²) avec A = (L/3)×2,5 m — la même
+     physique que les réflecteurs mais le patch est explicite en m²
+     (pas de facteur de calibration). Finitions (Blushtools gi) :
+     blanc studio 0,55, gris 0,35, bois 0,30 (teinte chaude), noir 0,10. */
+  const WALL_FIN = {
+    blanc: { r: 0.55, tint: [1, 1, 1] },
+    grise: { r: 0.35, tint: [1, 1, 1] },
+    bois:  { r: 0.30, tint: [1.0, 0.93, 0.84] },
+    noir:  { r: 0.10, tint: [1, 1, 1] },
+  };
+  const WALL_H = 1.4;    /* hauteur des points d'échantillonnage */
+  const WALL_PH = 2.5;   /* hauteur du patch représenté */
+  function wallBounceAt(scene, px, py, pz, nrm, occ) {
+    const room = scene.room;
+    const fin = WALL_FIN[room.fin] || WALL_FIN.blanc;
+    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(resolve);
+    if (!lights.length) return { level: 0, color: [0, 0, 0] };
+    const walls = [
+      { ax: 0, ay: 0, bx: room.w, by: 0, nx: 0, ny: 1 },
+      { ax: 0, ay: room.h, bx: room.w, by: room.h, nx: 0, ny: -1 },
+      { ax: 0, ay: 0, bx: 0, by: room.h, nx: 1, ny: 0 },
+      { ax: room.w, ay: 0, bx: room.w, by: room.h, nx: -1, ny: 0 },
+    ];
+    let sum = 0;
+    const col = [0, 0, 0];
+    for (const wl of walls) {
+      const Lw = Math.hypot(wl.bx - wl.ax, wl.by - wl.ay);
+      for (let k = 1; k <= 3; k++) {
+        const t = k / 4;
+        const wx = wl.ax + (wl.bx - wl.ax) * t, wy = wl.ay + (wl.by - wl.ay) * t;
+        /* mur → cible */
+        const tx = px - wx, ty = py - wy, tz = pz - WALL_H;
+        const d2 = tx * tx + ty * ty + tz * tz;
+        if (d2 < 0.4) continue;
+        const d = Math.sqrt(d2);
+        /* le mur doit donner vers la cible (normale intérieure) */
+        const cosW = (tx * wl.nx + ty * wl.ny) / d;
+        if (cosW <= 0.05) continue;
+        /* incidence sur la normale de la cible (visage) ; sans normale
+           (mètre, sol) : hémisphère → 0,5 */
+        const cosP = nrm ? -(tx * nrm.x + ty * nrm.y + tz * (nrm.z || 0)) / d : 0.5;
+        if (cosP <= 0.02) continue;
+        /* éclairement incident sur le patch (lumières + occlusion) */
+        let eInc = 0;
+        const cInc = [0, 0, 0];
+        for (const L of lights) {
+          const lux = intensityAt(L, wx, wy, WALL_H);
+          if (lux <= 0) continue;
+          const tr = transmission(scene, wx, wy, L.x, L.y, occ, WALL_H, L.h);
+          if (tr <= 0) continue;
+          const c = lux * tr;
+          eInc += c;
+          cInc[0] += L.color[0] * c; cInc[1] += L.color[1] * c; cInc[2] += L.color[2] * c;
+        }
+        if (eInc <= 0) continue;
+        /* occlusion patch → cible */
+        const tr2 = transmission(scene, wx, wy, px, py, occ, WALL_H, pz);
+        if (tr2 <= 0) continue;
+        const A = (Lw / 3) * WALL_PH;
+        const e = eInc * fin.r * A * cosW * cosP / (Math.PI * d2);
+        sum += e;
+        /* Teinte de la finition appliquée au renvoi (bois chaud…) */
+        col[0] += cInc[0] / eInc * e * fin.tint[0];
+        col[1] += cInc[1] / eInc * e * fin.tint[1];
+        col[2] += cInc[2] / eInc * e * fin.tint[2];
+      }
+    }
+    if (sum <= 0) return { level: 0, color: [0, 0, 0] };
+    return { level: sum, color: [col[0] / sum, col[1] / sum, col[2] / sum] };
   }
 
   /* ─────────── Pratiques visibles (§5.3, 2026-12-20) ───────────
@@ -569,6 +688,39 @@ const Light = (() => {
     for (const c of bounceContribs(scene, subj, occ)) contribs.push(c);
     for (const c of practicalContribs(scene, subj, occ)) contribs.push(c);
 
+    /* Ciel ambiant (2026-12-24, Blushtools) : hémisphère 7 500 K uniforme
+       quand un soleil allumé porte skyE > 0. Plan vertical (le visage) :
+       facteur de vue 0,5 ; plateau à ciel ouvert, pas de toit → pas
+       d'occlusion. Contribution indépendante (rôle « amb ») : ne vole
+       ni la key ni le fill. Un seul soleil pris en compte. */
+    for (const L of scene.elements) {
+      if (L.kind !== "light" || !L.on) continue;
+      const RL = resolve(L);
+      if (!RL.sun || !RL.skyE) continue;
+      const hpS = headPoint(subj);
+      const lvl = RL.skyE * 0.5;
+      contribs.push({
+        el: null, sky: true, R: RL, lux: RL.skyE, level: lvl, trans: 1,
+        role: "amb", soft: 0.9, cosI: 0.5, elev: 90, dist: 4,
+        relAngle: 0, color: cctToRGB(7500),
+      });
+      break;
+    }
+
+    /* Rebonds des murs (2026-12-24, Blushtools) : contribution fusionnée
+       vers le visage (rôle « bounce » = frontish → fill possible). Patchs
+       de 2,5 m à 2-4 m → ombres très douces. */
+    const hpW = headPoint(subj);
+    const nW = { x: Math.cos(subj.rot), y: Math.sin(subj.rot), z: 0 };
+    const wb = wallBounceAt(scene, hpW.x, hpW.y, hpW.z, nW, occ);
+    if (wb.level > 0) {
+      contribs.push({
+        el: null, wall: true, lux: wb.level, level: wb.level, trans: 1,
+        role: "bounce", soft: 1, cosI: 0.5, elev: 0, dist: 3,
+        relAngle: 0, color: wb.color,
+      });
+    }
+
     for (const c of contribs) c.pct = toPct(c.level);
 
     /* Rôles : la key est la contribution FRONTALLE la plus forte — un
@@ -578,12 +730,19 @@ const Light = (() => {
        ≥ 8 % de la key = fill ; les autres = rim/ambiance. Sans aucun
        frontal, le plus fort fait office de key. */
     contribs.sort((a, b) => b.pct - a.pct);
-    const frontish = c => c.role === "front" || c.role === "bounce";
-    let key = contribs.find(frontish) || contribs[0] || null;
+    /* La key est une contribution FRONTALE (un contre ne devient jamais
+       la key) ; à défaut, la plus forte. Les rebonds des murs ne sont
+       candidats au FILL que s'ils pèsent ≥ 8 % — jamais key : à l'azimut
+       215 le soleil seul renvoie ~15 % des murs et volait la key au rim
+       (probe-soleil, reg19/reg20). Sous 8 % le renvoi garde son rôle
+       « bounce » (ambiance). */
+    const keyish = c => c.role === "front";
+    const fillish = c => c.role === "front" || (c.role === "bounce" && c.pct >= 8);
+    let key = contribs.find(keyish) || contribs[0] || null;
     let fill = null;
     for (const c of contribs) {
       if (c === key) { c.role = "key"; continue; }
-      if (frontish(c)) {
+      if (fillish(c)) {
         if (!fill && c.pct >= key.pct * 0.08) { fill = c; c.role = "fill"; }
         else c.role = "amb";
       }
@@ -600,6 +759,43 @@ const Light = (() => {
     }
     const shSoft = shW > 0 ? shSum / shW : 0;
     return { key, fill, contribs, ratio, occ, shSoft };
+  }
+
+  /* ─────────── Mètre lux (2026-12-24, Blushtools) ───────────
+     Point de mesure libre (outil 📏) : éclairement sur un plan
+     horizontal (cos de l'élévation de chaque source), occlusion par
+     source, ciel ambiant (hémisphère complet, facteur 1), rebonds des
+     murs (cosP 0,5 sans normale), parts triées, ratio 1re/2e et
+     T-stop au 1/50 s · ISO 800 (N = 2,8·√(total/EXPO_REF), même
+     modèle qu'exposureEV). */
+  function meterAt(scene, px, py, occ) {
+    const MZ = 1.5;
+    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(resolve);
+    const parts = [];
+    let skyE = 0;
+    for (const L of lights) {
+      const lux = intensityAt(L, px, py, MZ);
+      if (lux <= 0) continue;
+      const dx = px - L.x, dy = py - L.y, dz = MZ - L.h;
+      const d3 = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (d3 < 0.2) continue;
+      const tr = transmission(scene, px, py, L.x, L.y, occ, MZ, L.h);
+      if (tr <= 0) continue;
+      /* Plan horizontal : cos d'incidence. Soleil parallèle = |axis.z|
+         (sin de la hauteur) — pas le rapport au point virtuel h 8. */
+      const cosH = L.sun ? Math.abs(L.axis.z) : Math.sqrt(dx * dx + dy * dy) / d3;
+      const e = lux * cosH * tr;
+      if (e <= 0) continue;
+      parts.push({ name: L.el.name, lux: e, color: L.color });
+      if (L.sun && L.skyE) skyE = L.skyE;
+    }
+    parts.sort((a, b) => b.lux - a.lux);
+    const wall = wallBounceAt(scene, px, py, MZ, null, occ);
+    const total = parts.reduce((s, p) => s + p.lux, 0) + skyE + wall.level;
+    const ratio = (parts.length > 1 && parts[1].lux > 0.01)
+      ? parts[0].lux / parts[1].lux : (parts.length ? "∞" : 0);
+    const tStop = total > 0 ? 2.8 * Math.sqrt(total / EXPO_REF) : 0;
+    return { total, parts, sky: skyE, wall: wall.level, ratio, tStop };
   }
 
   /* ─────────── Ombres portées au sol ───────────
@@ -624,7 +820,12 @@ const Light = (() => {
         const altR = Math.asin(Math.min(1, Math.max(0.035, -R.axis.z)));
         const off = o.topH / Math.tan(altR);
         const projS = o.pts.map(p => ({ x: p.x + R.dir.x * off, y: p.y + R.dir.y * off }));
-        out.push({ base: o.pts, proj: projS, alpha: (o.trans > 0.4 && o.trans < 1) ? 0.21 : 0.38, k: 1, soft: 0.06 });
+        /* Ciel (2026-12-24, Blushtools M) : couvert = soleil diffusé →
+           ombre plus claire et plus douce : alpha ×(1−0,45·M), M = 0,18
+           clair / 0,45 voilé / 0,85 couvert (avant : 0,38 et 0,06). */
+        const Msun = SUNM[R.sunCond] != null ? SUNM[R.sunCond] : 0.18;
+        const aBase = (o.trans > 0.4 && o.trans < 1) ? 0.21 : 0.38;
+        out.push({ base: o.pts, proj: projS, alpha: aBase * (1 - 0.45 * Msun), k: 1, soft: Msun });
         continue;
       }
       const k = R.h / (R.h - o.topH);     // rapport d'agrandissement
@@ -796,12 +997,17 @@ const Light = (() => {
     const data = new Float32Array(gw * gh);
     const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(resolve);
     if (!lights.length) return { gw, gh, res, data, max: 0 };
+    /* Ciel ambiant (2026-12-24) : hémisphère uniforme sur le sol —
+       le plancher voit tout l'hémisphère (facteur 1, contrairement
+       au visage ×0,5). Plateau ouvert, pas d'occlusion. */
+    let skyE = 0;
+    for (const R of lights) if (R.sun && R.skyE) { skyE = R.skyE; break; }
     const occ = occluders(scene, {});
     let max = 0;
     for (let gy = 0; gy < gh; gy++) {
       for (let gx = 0; gx < gw; gx++) {
         const px = (gx + 0.5) * res, py = (gy + 0.5) * res;
-        let sum = 0;
+        let sum = skyE;
         for (const R of lights) {
           const dx = px - R.x, dy = py - R.y;
           if (Math.hypot(dx, dy) > 30) continue;
@@ -823,6 +1029,7 @@ const Light = (() => {
     occluders, transmission, faceContrib, bounceContribs, faceInfo, pathWarnings,
     floorShadows, pool, heatGrid, headPoint, headHeightOf, toPct, EXPO_REF,
     fovOf, shotSizeOf, exposureEV, exposureBandOf, dofOf, focusDistOf, blurPxOf, reachOf, k1Of,
+    wallBounceAt, WALL_FIN, WALL_H, meterAt,
     FURN_H, GEAR_H, rotPts, rectPts, circlePts, hexRGB,
   };
 })();

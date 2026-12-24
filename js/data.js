@@ -734,7 +734,7 @@ const DATA = (() => {
           rgbMode: false, r: [1, 1, 1],
           pwrMode: "auto", battId: "",   /* alimentation : auto = défaut constructeur */
         });
-        if (d.sun) { el.sunAz = 215; el.sunAlt = 35; }   /* §5.2 soleil */
+        if (d.sun) { el.sunAz = 215; el.sunAlt = 35; el.sunCond = "clear"; el.sunSky = true; }   /* §5.2 soleil + ciel (2026-12-24) */
         break;
       }
       case "furniture": {

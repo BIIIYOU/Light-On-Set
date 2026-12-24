@@ -16,7 +16,7 @@ const Scene = (() => {
       name: name || "Nouvelle scène",
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      room: { w: 9, h: 6.5 },          // mètres
+      room: { w: 9, h: 6.5, fin: "blanc" },   // mètres + finition des murs (rebonds, 2026-12-24)
       settings: {
         grid: true, shadows: true, beams: true,
         heat: false, labels: true, snap: true, angles: true,
@@ -215,6 +215,12 @@ const Scene = (() => {
         if (typeof e.rgbMode !== "boolean") e.rgbMode = false;
         if (!Array.isArray(e.r)) e.r = [1, 1, 1];
         if (typeof e.beamOverride !== "number") e.beamOverride = 0;
+        /* Ciel solaire (2026-12-24, étude Blushtools) : état clair/voilé/
+           couvert + ciel ambiant 7 500 K */
+        if ((DATA.lightById[e.modelId] || {}).sun) {
+          if (["clear", "hazy", "overcast"].indexOf(e.sunCond) < 0) e.sunCond = "clear";
+          if (typeof e.sunSky !== "boolean") e.sunSky = true;
+        }
         /* Alimentation : auto (défaut constructeur) | secteur | batterie ;
            battId = id du catalogue BATTERIES ("" = défaut de classe) */
         if (e.pwrMode !== "secteur" && e.pwrMode !== "batterie") e.pwrMode = "auto";

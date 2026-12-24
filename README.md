@@ -1386,6 +1386,122 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       et URL nettoyée, 🎲 appliqué, lien vers l'appli publique) — **vertes**.
     - **reg18 — 43/43** ; sw **v47**.
 
+38. **Benchmark Blushtools — moteur lumière, 4 intégrations** (2026-12-24) —
+    demande utilisateur : comparer l'appli à blushtools.com (Blush, diagramme
+    lumière gratuit de Daniyal Shah), décoder sa gestion de la lumière
+    (photométrie, distances, diffraction), dresser la liste précise des gaps
+    et intégrer les améliorations.
+
+    **Modèle Blushtools** (décodé depuis `_blush-app.js` + la table
+    photométrique 224 entrées/617 cd de `_blush-photo.txt`) : table cd par
+    lampe × modificateur (LS 600d 1200x : 725 200 cd à 15° contre 157 290 à
+    45°) ; section transverse **gaussienne** Xs = exp(−ln2·s²) (mi-hauteur au
+    bord du faisceau, 6 % à 2×, nulle au-delà) + **lobe de déborder** linéaire
+    [0,8 % jusqu'à 60°] pour fresnels ; Ly = cd·Xs·eo·cos/(d²+E$) où E$ corrige
+    la source étendue ; throw √cd ; **les murs deviennent émetteurs**
+    (25/50/75 % selon la finition wallFin/silver/CRLS) ; soleil 90 000/45 000/
+    15 000 cd (clair/voilé/couvert) avec ombres M 0,18/0,45/0,85 et ciel
+    20 000 cd 7 500 K en 16 rays ; **mètre lux partout** (total + T-stop +
+    ratio + parts) ; focus fresnel interpolé log cd.
+
+    **Gaps — intégrés cette fois :**
+    - **A) Soleil 3 états + ciel ambiant** (`js/lighting.js`, inspecteur) :
+      `sunCond` clear/hazy/overcast → facteur direct 1 / 0,5 / 1/6, ombres
+      alpha ×(1−0,45M) et softness M (SUNF/SUNM) ; `skyE` ∝ puissance
+      (≈ 22 % du plein soleil, 7 500 K) en contribution « amb » ×0,5 dans
+      faceInfo, + heatGrid + mètre ; inspecteur : select « Ciel », case
+      « Ciel ambiant », zone info « Soleil · parallèle — clair, sans loi
+      inverse du carré » ; clés de cache `_heatKey`/`_shKey` + label plan.
+    - **B) Forme du faisceau** : cône **gaussien** (avant : cône plein +
+      rampe linéaire 25°) avec spill [0,008, 60°] linéaire pour
+      fresnel/flash/tungstène, plat à 1 au-delà de 170° ; **rendement zoom**
+      Φ×(Ωzoom/Ωbase)^0,33 (mesures Blush ×4,6 entre 45° et 15° contre ×8,9
+      la conservation du flux — le focus serré était surestimé) ;
+      `spreadBase` capturé avant l'override.
+    - **C) Rebonds des murs** : `wallBounceAt` — 4 parois × 3 patchs
+      lambertiens (25/50/75 % de la longueur, échantillonnés à 1,4 m, patch
+      de 2,5 m de haut) ; E = E_inc·ρ·A·cosθ_w·cosθ_P/(π·d²) avec
+      transmissions lumière→patch et patch→cible et teinte de finition ;
+      `WALL_FIN` blanc 0,55 / gris 0,35 / bois 0,30 + tint chaud / noir 0,10 ;
+      `room.fin` (défaut blanc, migration) modale « Plateau » → select ;
+      contribution « bounce » soft 1 dans faceInfo + mètre.
+    - **D) Mètre lux libre** : `meterAt(scene, x, y, occ)` au plan 1,5 m —
+      bouton **📏 Mètre** (toolbar, après le radar, curseur crosshair), clic
+      pose le point, carte `#meterCard` : total lx + **T-stop = 2,8√(total/
+      3224)** (1/50 s · ISO 800), ratio 1re/2e lumière (∞ si seule), parts
+      top 6 (pastille couleur, nom, lx, %), lignes Ciel ambiant et Rebonds
+      murs, ✕ ferme ; réticule + étiquette lx sur le canvas (export PNG
+      épargné) ; le sujet est ignoré dans l'occlusion (comme faceContrib) ;
+      cosH soleil = |axis.z| (plan horizontal, pas le point virtuel h=8).
+    - **Déjà chez LoS** (gap nul ou mineur) : throw/portée (`reachOf` 100 lx
+      ≈ √cd), douceurs d'ombre (θ apparent it11 ≥ Blush sur les visages),
+      Ω calibré +4,7 % Aputure, occlusion/transmission (flags, scrims),
+      carte de chaleur.
+    - **Gaps différés** — photométrie : table cd constructeur par lampe ×
+      modificateur (224 entrées — le modèle lumens/Ω de LoS est sound, coût
+      data élevé) ; source étendue E$ (correction proche des grands
+      panneaux) ; focus fresnel log cd exact (LoS : Ω + exposant 0,33,
+      approximation) ; spéculaire miroir Rf + fusion Ty ; CRLS/silver par
+      grade. Fonctionnels : gear list auto kW/régions/breakers/stingers/
+      runtime ; murs courbes ; underlay photo ; truss/goalposts ; layers ;
+      scans USDZ/OBJ ; rotation canvas ; notes fléchées ; blocking moves
+      A→B multi-caméras.
+
+    **Sondes** — `probe-soleil2.js` (9372) : skyE 706,6, facteurs 0,5/0,167,
+    ratioOver 6, alpha 0,349→0,235, soft 0,18→0,85, select couvert → dOver
+    2507 + « couvert », case off → skyE 0 + « éteint » — **verte du premier
+    coup**. `probe-faisceau.js` (9373) : r525 0,5, r105 0,0625, r150 0,
+    e0 2061, spill35 0,00333, spill70 0, zoomRatio 4,33, flat 1, slider 15°
+    → dZoom 32639 ; probe-beam diff 0 vs reg18 (rendu géométrique inchangé)
+    — **verte**. `probe-murs.js` (9374) : lvlB 43,5, rN 0,182, rG 0,636,
+    lvl0 0, tint bois 0,742 vs blanc 0,883, cwPct 1,35 rôle fill soft 1 ;
+    CDP : modale select 4 options, noir → 0,47 (ratio 0,182), modal cachée —
+    **verte** (bug rattrapé : teinte de finition pas appliquée au 1er run).
+    `probe-metre.js` (9375) : tot1 6193, nParts 2, ratio 1,62, tStop 3,88 =
+    2,8√(total/3224), wall1 142,5, sky1 0, plus près 10762, sky3 706,6,
+    keyR 0,55 (scrim-full), salle noir → tot 6076 < 6193 + wall 25,9 < 142,5 ;
+    CDP : btnMeter .on + crosshair, clic centre → carte (lx, Ratio, coords),
+    dMark 243, 2e clic décalé → moved, ✕ → hidden + btnOff — **verte**
+    (bug rattrapé : `L.name` sur l'objet résolu → `L.el.name`).
+
+    **reg19 — 38/47 : deux régressions des contributions sans élément**
+    (9 sondes anciennes rouges, les 4 nouvelles vertes). Les contributions
+    « ciel » et « rebonds murs » portent `el: null` — or :
+    - `render.js` appelait `Light.resolve(c.el)` pour la douceur des
+      dégradés d'éclairage → exception `null (reading 'modelId')` → aperçu
+      dégradé (deltas d'aperçu à 0 : bras 0/0, jambes pixels blancs, cadrage
+      51/25 < 80, portés 28/15 < 60/40, mark WB perdu) ; les erreurs page
+      étaient captées par tablette (×21), export (×3) et regard (console) ;
+    - la liste des lumières lisait `c.el.name` (3e site, masqué par le
+      throw précédent) ;
+    - surtout, les rôles : `frontish` inkludait « bounce » sans condition —
+      à l'azimut 215 le **soleil seul renvoie ~15 % des murs**, qui volaient
+      la key au rim (probe-soleil : rôle mesuré « rim »).
+    Correctifs : douceur propre pour le ciel (1,9) et les murs (1,5) ;
+    noms « Ciel ambiant »/« Rebonds murs » dans la liste ; rôles séparés —
+    **la key est frontale** (à défaut la plus forte), les rebonds ne sont
+    candidats au **fill** que ≥ 8 %, sous 8 % ils gardent « bounce ».
+    - **reg20 — 12/13** : seul probe-soleil restait rouge — le seuil de 8 %
+      ne suffisait pas en scène soleil seul (murs ≥ 8 % → key volée
+      quand même) ; d'où la séparation key/fill ci-dessus.
+    - **reg21 — 46/47** : probe-soleil vert, mais **probe-3d rouge** —
+      hairTop 99999 déjà présent en reg19, masqué par un crash de phase 2
+      (`_lp3d` absent : renderPreview jetait à 2546 avant de poser le
+      repère ; le crash sortait sans marqueur ÉCHEC → compté « 0 » à tort
+      dans les summaries reg18/reg19). Comparatif vm old↔new sur la même
+      scène démo : LS 600d 63,70 → 63,69 (à l'axe — le gaussien n'y change
+      rien), **Amaran 47,86 → 29,20** — le contre est tilté 30°, le
+      visage est à ~50° hors axe : l'ancien cône plein (1 jusqu'au bord,
+      rampe 25°) surestimait, le gaussien (0,61 à s ≈ 0,85) est la courbe
+      Blushtools. tot 111,6 → 94,3 → amb 0,725 → la calotte 3D
+      `shade(#33291f, 0,4 + 0,6·amb)` passe de r 47 (classe 3) à r 43
+      (classe 0 « fond », seuil mx 46) → crâne introuvable. Correctif
+      côté rendu : **reflet du sommet du crâne** en 3D — le « hairHi » de
+      l'aperçu (1,05 + 0,35·amb → r 66), qui ancre le crâne et le rend
+      lisible au pixel, cohérence visualisateur ↔ vue 3D. probe-3d :
+      hairTop 406 (attendu 404,8 ± 3) — **verte**.
+    - **reg22 — 47/47** ; sw **v48**.
+
 ---
 
 ## Structure du projet
@@ -1650,6 +1766,10 @@ node tools/probe-audit.js                               # audit points a→l (CD
 node tools/probe-sync.js                                # sync Firebase PC ⇄ téléphone (CDP + mock RTDB)
 node tools/probe-regard.js                              # audit regard extérieur (CDP + vm)
 node tools/probe-responsive.js                          # layout multi-appareils, 4 viewports émulés (CDP)
+node tools/probe-soleil2.js                             # soleil : ciel ambiant + 3 états (CDP + vm)
+node tools/probe-faisceau.js                            # faisceau : gaussien + spill + rendement zoom (CDP + vm)
+node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
+node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
 ```
 

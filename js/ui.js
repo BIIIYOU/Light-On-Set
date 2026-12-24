@@ -19,6 +19,8 @@ const UI = (() => {
   let store = null;                   // { current, scenes }
   let view = { scale: 70, ox: 0, oy: 0, scene: null };
   let selId = null, hoverId = null;
+  /* Mètre lux (2026-12-24, Blushtools) : point de mesure libre */
+  let meterOn = false, meterPt = null, meterM = null;
   let drag = null;                    // état de glissement
   let palTab = 0;
   let ghostEl = null;                 // élément fantôme (drag palette)
@@ -113,9 +115,59 @@ const UI = (() => {
     const infoP = subjP ? Light.faceInfo(S, subjP) : { contribs: [], key: null, fill: null, ratio: 0 };
     if (mode3d) Render.renderScene3D(els.plan, S, subjP, infoP, v3);
     else if (modeRadar) Render.renderRadar(els.plan, S, subjP);
-    else Render.renderPlan(els.plan, S, view, { selId, hoverId, ghost: ghostEl });
+    else {
+      /* Mètre : recalculé à chaque rendu quand le point est posé —
+         la carte suit les changements de scène (drag, puissance…) */
+      if (meterPt) { meterCompute(); updateMeterPanel(); }
+      Render.renderPlan(els.plan, S, view, {
+        selId, hoverId, ghost: ghostEl,
+        meter: meterPt ? { x: meterPt.x, y: meterPt.y, lux: meterM ? meterM.total : 0 } : null,
+      });
+    }
     renderPreviewPanel(subjP, infoP);
     updateStatus();
+  }
+
+  /* ── Mètre lux (2026-12-24) : calcul + carte de lecture ── */
+  function meterCompute() {
+    if (!meterPt) { meterM = null; return null; }
+    /* Le sujet prévisualisé est ignoré (comme faceContrib) : un mètre posé
+       sur le visage ne doit pas être occulté par le visage lui-même. */
+    const subjM = currentSubject();
+    meterM = Light.meterAt(S, meterPt.x, meterPt.y,
+      Light.occluders(S, { ignore: new Set(subjM ? [subjM.id] : []) }));
+    return meterM;
+  }
+  function updateMeterPanel() {
+    const card = $("meterCard");
+    if (!card) return;
+    if (!meterOn || !meterPt || !meterM) { card.classList.add("hidden"); return; }
+    const m = meterM;
+    card.classList.remove("hidden");
+    let html = '<div class="meter-head"><b>📏 Mètre</b> — '
+      + meterPt.x.toFixed(2).replace(".", ",") + " × " + meterPt.y.toFixed(2).replace(".", ",") + " m"
+      + '<button id="meterClose" title="Fermer le mètre">✕</button></div>';
+    html += '<div class="meter-total">' + Math.round(m.total).toLocaleString("fr-FR") + " lx"
+      + ' · T <span class="mono">' + m.tStop.toFixed(1).replace(".", ",") + "</span>"
+      + ' <span class="meter-sub">(1/50 s · ISO 800)</span></div>';
+    html += '<div class="meter-ratio">Ratio 1re/2e : <span class="mono">'
+      + (m.ratio === "∞" ? "∞" : m.ratio.toFixed(1).replace(".", ",") + " : 1") + "</span></div>";
+    for (const p of m.parts.slice(0, 6)) {
+      const pct = m.total > 0 ? Math.round(p.lux / m.total * 100) : 0;
+      html += '<div class="meter-part"><span class="meter-dot" style="background:'
+        + Light.cssRGB(p.color) + '"></span>' + esc(p.name)
+        + " <b>" + Math.round(p.lux).toLocaleString("fr-FR") + " lx</b> (" + pct + " %)</div>";
+    }
+    if (m.sky > 0) html += '<div class="meter-part"><span class="meter-dot" style="background:#7fb4ff"></span>Ciel ambiant <b>' + Math.round(m.sky).toLocaleString("fr-FR") + " lx</b></div>";
+    if (m.wall > 0) html += '<div class="meter-part"><span class="meter-dot" style="background:#b9a27c"></span>Rebonds murs <b>' + Math.round(m.wall).toLocaleString("fr-FR") + " lx</b></div>";
+    card.innerHTML = html;
+    $("meterClose").onclick = () => {
+      meterOn = false; meterPt = null; meterM = null;
+      $("btnMeter").classList.remove("on");
+      els.plan.style.cursor = "";
+      card.classList.add("hidden");
+      requestRender();
+    };
   }
 
   function renderPreviewPanel(subj, info) {
@@ -137,9 +189,11 @@ const UI = (() => {
     for (const c of top) {
       const col = Light.cssRGB(c.color);
       const shadowed = c.trans < 0.99;
+      /* Ciel et rebonds murs : contributions sans élément (el null) */
+      const nm = c.el ? (c.el.name || "?") : (c.sky ? "Ciel ambiant" : (c.wall ? "Rebonds murs" : "?"));
       html += '<div class="ls-row">'
         + '<span class="ls-dot" style="background:' + col + ';color:' + col + '"></span>'
-        + '<span class="ls-name">' + esc(c.el.name || "?") + (shadowed ? " <span title=\"ombré\" style=\"opacity:.6\">◐</span>" : "") + "</span>"
+        + '<span class="ls-name">' + esc(nm) + (shadowed ? " <span title=\"ombré\" style=\"opacity:.6\">◐</span>" : "") + "</span>"
         + '<span class="ls-role">' + (roleLabel[c.role] || "") + "</span>"
         + '<span class="ls-val">' + c.pct.toFixed(0) + "% · " + c.dist.toFixed(1) + " m</span>"
         + "</div>";
@@ -466,6 +520,13 @@ const UI = (() => {
       drag = { mode: "pan3", sx: ev.clientX, sy: ev.clientY, ox: v3.ox, oy: v3.oy };
       capture(ev);
       els.plan.style.cursor = "grabbing";
+      return;
+    }
+
+    /* Mètre lux : clic = poser le point de mesure (pas de sélection) */
+    if (meterOn && ev.button === 0) {
+      meterPt = { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale };
+      meterCompute(); updateMeterPanel(); requestRender();
       return;
     }
 
@@ -848,6 +909,14 @@ const UI = (() => {
     Sync.start();
     $("btnScenes").onclick = () => { renderSceneList(); openModal("modalScenes"); };
     $("btnRoom").onclick = () => { renderRoomModal(); openModal("modalRoom"); };
+    $("btnMeter").onclick = () => {
+      meterOn = !meterOn;
+      $("btnMeter").classList.toggle("on", meterOn);
+      els.plan.style.cursor = meterOn ? "crosshair" : "";
+      if (meterOn) { meterCompute(); updateMeterPanel(); }
+      else { meterPt = null; meterM = null; $("meterCard").classList.add("hidden"); }
+      requestRender();
+    };
     $("btnShare").onclick = () => { renderShareModal(); openModal("modalShare"); };
     $("btnBilan").onclick = () => { renderBilanModal(); openModal("modalBilan"); };
     $("btnShots").onclick = () => { renderShotsModal(); openModal("modalShots"); };
@@ -1318,11 +1387,19 @@ const UI = (() => {
     body.innerHTML =
       '<div class="insp-row"><label>Largeur (m)</label><input type="number" id="roomW" min="3" max="40" step="0.5" value="' + S.room.w + '"></div>' +
       '<div class="insp-row"><label>Profondeur (m)</label><input type="number" id="roomH" min="3" max="40" step="0.5" value="' + S.room.h + '"></div>' +
-      '<div class="modal-actions" style="margin-top:12px"><button class="mbtn" id="roomApply">Appliquer</button><span class="hint">Le plan est recadré après application.</span></div>';
+      '<div class="insp-row"><label>Finition des murs</label><select id="roomFin">' +
+      '<option value="blanc">Blanc studio (ρ 0,55)</option>' +
+      '<option value="grise">Gris (ρ 0,35)</option>' +
+      '<option value="bois">Bois clair (ρ 0,30)</option>' +
+      '<option value="noir">Noir (ρ 0,10)</option>' +
+      '</select></div>' +
+      '<div class="modal-actions" style="margin-top:12px"><button class="mbtn" id="roomApply">Appliquer</button><span class="hint">Le plan est recadré après application. La finition nourrit les rebonds des murs.</span></div>';
+    $("roomFin").value = S.room.fin || "blanc";
     $("roomApply").onclick = () => {
       History.push(S);
       S.room.w = clamp(+$("roomW").value || 9, 3, 40);
       S.room.h = clamp(+$("roomH").value || 6.5, 3, 40);
+      S.room.fin = $("roomFin").value;
       afterChange(true); closeModal(); fitView(); requestRender();
       toast("Plateau : " + S.room.w + " × " + S.room.h + " m");
     };
@@ -2927,6 +3004,17 @@ const UI = (() => {
           v => { el.sunAz = Math.round(v); }, v => Math.round(v) + "°"));
         row("Hauteur solaire", rng(el.sunAlt === undefined ? 35 : el.sunAlt, 2, 89, 1,
           v => { el.sunAlt = Math.round(v); }, v => Math.round(v) + "°"));
+        /* Ciel (2026-12-24, étude Blushtools) : état clair/voilé/couvert —
+           direct ÷2 / ÷6, ombres plus douces (M 0,18/0,45/0,85) — et ciel
+           ambiant 7 500 K (22 % du plein soleil). */
+        row("Ciel", sel([["clear", "Clair"], ["hazy", "Voilé"], ["overcast", "Couvert"]],
+          el.sunCond || "clear", v => { el.sunCond = v; }));
+        row("Ciel ambiant", (() => {
+          const c = document.createElement("input");
+          c.type = "checkbox"; c.checked = el.sunSky !== false;
+          c.addEventListener("change", () => { History.push(S); el.sunSky = c.checked; afterChange(true); buildInspector(); requestRender(); });
+          return c;
+        })());
       } else {
         row("Hauteur", rng(el.height, 0.4, 4.5, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
         /* Inclinaison + repère 0° (it8) : trait et légende sous la piste à
@@ -2958,9 +3046,13 @@ const UI = (() => {
       sec("Évaluation");
       const info = document.createElement("div");
       info.className = "insp-info";
+      const condLab = { clear: "clair", hazy: "voilé", overcast: "couvert" };
       info.innerHTML = model.sun
-        ? "<b>Soleil</b> · parallèle — sans loi inverse du carré<br>"
-          + "Éclairement (constant) : <span class='mono'>" + Math.round(Light.intensityAt(R, R.x, R.y, 1)).toLocaleString("fr-FR") + "</span> lux (relatifs)<br>"
+        ? "<b>Soleil</b> · parallèle — " + (condLab[el.sunCond] || "clair") + ", sans loi inverse du carré<br>"
+          + "Éclairement direct : <span class='mono'>" + Math.round(Light.intensityAt(R, R.x, R.y, 1)).toLocaleString("fr-FR") + "</span> lux (relatifs)<br>"
+          + (R.skyE
+            ? "Ciel ambiant 7 500 K : <span class='mono'>" + Math.round(R.skyE).toLocaleString("fr-FR") + "</span> lux<br>"
+            : "Ciel ambiant : éteint<br>")
           + "Réglage courant : 15-30 % (100 % ≈ 123 % de référence)"
         : "<b>" + model.watts + " W</b> · " + Math.round(R.lumens).toLocaleString("fr-FR") + " lm effectifs<br>"
           + "Faisceau : <span class='mono'>" + R.spread.toFixed(0) + "°</span> · Ω <span class='mono'>" + R.omega.toFixed(2) + " sr</span> · rétention <span class='mono'>×" + R.gain.toFixed(2) + "</span><br>"
