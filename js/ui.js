@@ -1793,6 +1793,20 @@ const UI = (() => {
         ' <span class="hint">(' + layCount.get(nm) + ')</span></label>' +
         '<button class="mbtn" data-ly="' + i + '">' + (isHid ? "afficher" : "masquer") + '</button></div>';
     });
+    /* Chantier D : lignes d'ouvertures (fenêtres/portes) */
+    const ovList = S.room.ouvertures || [];
+    const ovRows = ovList.map(o => {
+      const sel = (fld, cur, opts) => '<select data-wf="' + fld + '" data-wid="' + o.id + '">'
+        + opts.map(op => '<option value="' + op[0] + '"' + (op[0] === cur ? " selected" : "") + ">" + op[1] + "</option>").join("")
+        + "</select>";
+      return '<div class="insp-row">'
+        + sel("mur", o.mur, [["n", "Haut (N)"], ["e", "Droite (E)"], ["s", "Bas (S)"], ["o", "Gauche (O)"]])
+        + '<input type="range" data-wf="pos" data-wid="' + o.id + '" min="0" max="1" step="0.01" value="' + o.pos + '" style="flex:1" title="Position le long du mur">'
+        + '<input type="number" data-wf="larg" data-wid="' + o.id + '" min="0.6" max="6" step="0.1" value="' + o.larg + '" style="width:56px" title="Largeur (m)">'
+        + sel("type", o.type, [["fenetre", "Fenêtre"], ["porte", "Porte"]])
+        + '<button class="mbtn danger" data-wdel="' + o.id + '">×</button>'
+        + "</div>";
+    }).join("");
     body.innerHTML =
       '<div class="insp-row"><label>Largeur (m)</label><input type="number" id="roomW" min="3" max="40" step="0.5" value="' + S.room.w + '"></div>' +
       '<div class="insp-row"><label>Profondeur (m)</label><input type="number" id="roomH" min="3" max="40" step="0.5" value="' + S.room.h + '"></div>' +
@@ -1809,6 +1823,9 @@ const UI = (() => {
       '<option value="rain">Pluie (sol réfléchissant)</option>' +
       '<option value="snow">Neige (sol albédo 0,8)</option>' +
       '</select></div>' +
+      '<div class="insp-row"><label>Ouvertures</label><span class="hint">fenêtres &amp; portes — jour qui entre (rectangle uniquement)</span></div>' +
+      (ovRows || '<div class="insp-row"><label></label><span class="hint">Aucune ouverture.</span></div>') +
+      '<div class="insp-row"><label></label><button class="mbtn" id="roomWinAdd">+ Ajouter une ouverture</button></div>' +
       '<div class="insp-row"><label>Rotation du plan</label><input type="range" id="roomRot" min="-180" max="180" step="1" value="' + deg + '" style="flex:1"><span class="hint" id="roomRotVal" style="min-width:42px;text-align:right">' + deg + '°</span></div>' +
       '<div class="insp-row"><label>Murs courbes</label><button class="mbtn" id="roomTrace">Tracer</button>' +
       (S.room.pts ? '<button class="mbtn" id="roomPtsClear">Rectangle</button>' : '') +
@@ -1841,6 +1858,52 @@ const UI = (() => {
       S.weather = $("roomWx").value;
       afterChange(true); requestRender();
     };
+
+    /* Ouvertures (chantier D) — ajout/édition/suppression ; la modale
+       se re-rend pour refléter l'état (même idiom que roomPtsClear) */
+    $("roomWinAdd").onclick = () => {
+      History.push(S);
+      if (!Array.isArray(S.room.ouvertures)) S.room.ouvertures = [];
+      /* id unique même à la milliseconde près (deux clics d'affilée) */
+      let nid = "o-" + Date.now().toString(36);
+      while (S.room.ouvertures.some(q => q.id === nid)) nid += "x";
+      S.room.ouvertures.push({ id: nid, mur: "n", pos: 0.5,
+        larg: 1.4, type: "fenetre", haut: 2.2, bas: 0.9 });
+      afterChange(true); renderRoomModal(); requestRender();
+    };
+    body.querySelectorAll("[data-wf]").forEach(el2 => {
+      const fld = el2.dataset.wf, wid = el2.dataset.wid;
+      const o = (S.room.ouvertures || []).find(q => q.id === wid);
+      if (!o) return;
+      if (el2.type === "range") {
+        let pushed = false;
+        el2.addEventListener("input", () => {
+          if (!pushed) { History.push(S); pushed = true; }
+          o.pos = +el2.value;
+          requestRender();
+        });
+        el2.addEventListener("change", () => { pushed = false; afterChange(true); });
+      } else {
+        el2.addEventListener("change", () => {
+          History.push(S);
+          if (fld === "mur") o.mur = el2.value;
+          else if (fld === "larg") o.larg = clamp(+el2.value || 1.4, 0.6, 6);
+          else if (fld === "type") {
+            o.type = el2.value;
+            o.bas = o.type === "porte" ? 0 : 0.9;
+            o.haut = o.type === "porte" ? 2.1 : 2.2;
+          }
+          afterChange(true); renderRoomModal(); requestRender();
+        });
+      }
+    });
+    body.querySelectorAll("[data-wdel]").forEach(b => {
+      b.onclick = () => {
+        History.push(S);
+        S.room.ouvertures = (S.room.ouvertures || []).filter(q => q.id !== b.dataset.wdel);
+        afterChange(true); renderRoomModal(); requestRender();
+      };
+    });
 
     /* Ligne miroir (P4d) */
     $("roomMirror").onchange = () => {
@@ -2055,7 +2118,7 @@ const UI = (() => {
         parts: fi.contribs.filter(c => (c.lux || 0) > 0.05)
           .sort((a, b) => b.lux - a.lux)
           .map(c => ({
-            name: c.el ? (c.el.name || "?") : (c.sky ? "Ciel ambiant" : (c.wall ? "Rebonds murs" : "?")),
+            name: c.el ? (c.el.name || "?") : (c.sky ? "Ciel ambiant" : (c.wall ? "Rebonds murs" : (c.winName || "?"))),
             role: c.role, lux: c.lux, pct: c.pct,
           })),
       };

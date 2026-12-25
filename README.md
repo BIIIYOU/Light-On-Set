@@ -1947,6 +1947,34 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       3 points », presets Enregistrer / Appliquer / Suppr.
     sw **v62**.
 
+53. **R7 — Ouvertures : fenêtres & portes** — `room.ouvertures`
+    (rectangle uniquement ; un plan tracé `room.pts` les masque),
+    éditées dans le modal Plateau (« Ouvertures ») : mur (N/E/S/O,
+    N = haut du plan), position, largeur, type (fenêtre/porte),
+    suppression.
+    - **Jour** (lighting.js) — chaque ouverture donne : le **ciel vu
+      à travers la vitre** (dome du soleil s'il existe, sinon base
+      800 lx × météo ; × vitre 0,88 ; × facteur de surface) et le
+      **patch de soleil direct** quand le rayon tête→soleil traverse
+      l'ouverture (`winPass`, × vitre). Injectées dans `faceInfo`
+      (contributions « Fenêtre N » / « Soleil · Fenêtre N », nommées
+      au bilan) et `meterAt` (parts).
+    - **Anti double comptage** — ouvertures présentes, le direct de
+      l'élément soleil est mis à 0 au visage et au point de mesure :
+      c'est le patch fenêtre qui le porte. Sol, murs et carte de
+      chaleur gardent le soleil « ciel ouvert » (approximation v1).
+    - **Rendu plan** — encoche au sol dans le mur, symbole fenêtre
+      (double trait bleu), porte (arc de battant), halo de jour à
+      l'intérieur de la pièce.
+    - **Sonde** — `probe-r7.js` (9391) : 11/11 — sanitize (junk
+      filtré, coercés), winPass (dedans/côté/dessus), faceInfo
+      (patch = key, direct élément 0, sans soleil → key 1 056 lx,
+      fog × 0,700), modal (2 ouvertures, mur → e, type → porte
+      bas 0/haut 2,1, Suppr), pixels bleus 1 026 vs témoin 0,
+      meterAt « Fenêtre S ». Bug attrapé au passage : ids d'ouvertures
+      dupliqués à la milliseconde (deux Ajouts d'affilée).
+    sw **v63**.
+
 ---
 
 ## Structure du projet
@@ -2229,6 +2257,7 @@ node tools/probe-r3.js                                  # R3 : lux au sujet — 
 node tools/probe-r4.js                                  # R4 : boussole du plan — rose cliquable, cap bidirectionnel (CDP)
 node tools/probe-r5.js                                  # R5 : ciel & météo — facteurs WXF, renvoi sol, faisceaux (CDP)
 node tools/probe-r6.js                                  # R6 : bibliothèque light plots — gabarits + presets (CDP)
+node tools/probe-r7.js                                  # R7 : ouvertures fenêtres/portes — jour qui entre (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

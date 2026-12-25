@@ -16,7 +16,8 @@ const Scene = (() => {
       name: name || "Nouvelle scène",
       createdAt: Date.now(),
       updatedAt: Date.now(),
-      room: { w: 9, h: 6.5, fin: "blanc" },   // mètres + finition des murs (rebonds, 2026-12-24)
+      room: { w: 9, h: 6.5, fin: "blanc",     // mètres + finition des murs (rebonds, 2026-12-24)
+              ouvertures: [] },               // chantier D : fenêtres/portes (jour qui entre)
       settings: {
         grid: true, shadows: true, beams: true,
         heat: false, labels: true, snap: true, angles: true,
@@ -234,6 +235,21 @@ const Scene = (() => {
     if (!sc || typeof sc !== "object" || !Array.isArray(sc.elements)) return null;
     const s = Object.assign(newScene(sc.name), sc);
     s.room = Object.assign({ w: 9, h: 6.5 }, sc.room);
+    /* Chantier D (2026-12-25) : ouvertures — fenêtres/portes dans les
+       murs (jour qui entre). Rectangle uniquement ; champs coercés. */
+    if (!Array.isArray(s.room.ouvertures)) s.room.ouvertures = [];
+    s.room.ouvertures = s.room.ouvertures
+      .filter(o => o && typeof o === "object")
+      .map((o, i) => {
+        const type = o.type === "porte" ? "porte" : "fenetre";
+        const mur = ["n", "e", "s", "o"].indexOf(o.mur) >= 0 ? o.mur : "n";
+        const larg = Math.min(6, Math.max(0.6, +o.larg || 1.4));
+        const haut = Math.min(3.5, Math.max(0.5, +o.haut || (type === "porte" ? 2.1 : 2.2)));
+        const bas = Math.min(haut - 0.3, Math.max(0, +o.bas || (type === "porte" ? 0 : 0.9)));
+        const pos = Math.min(1, Math.max(0, isFinite(+o.pos) ? +o.pos : 0.5));
+        return { id: typeof o.id === "string" && o.id ? o.id : "o" + i + "-" + mur,
+                 mur, pos, larg, type, haut, bas };
+      });
     s.settings = Object.assign(newScene().settings, sc.settings);
     /* P4c : rotation + calques + underlay (anciennes scènes → défauts) */
     s.rot = +s.rot || 0;

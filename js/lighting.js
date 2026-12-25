@@ -409,6 +409,117 @@ const Light = (() => {
     return { x: subj.x, y: subj.y, z: headHeightOf(subj) };
   }
 
+  /* ─────────── Ouvertures du plateau (chantier D, 2026-12-25) ──
+     Fenêtres et portes dans les murs du rectangle : le jour qui entre.
+     Chaque ouverture donne deux contributions — le CIEL vu à travers
+     (dome filtré par la vitre, directionnelle) et le PATCH DE SOLEIL
+     direct quand le rayon tête→soleil traverse l'ouverture (portée par
+     le premier soleil allumé de la scène). Rectangle uniquement : un
+     plan importé (room.pts) masque les ouvertures (README). */
+  const WIN_N = { n: [0, -1], e: [1, 0], s: [0, 1], o: [-1, 0] };  /* normales extérieures */
+  const WIN_LBL = { n: "N", e: "E", s: "S", o: "O" };               /* N = haut du plan (cap 0) */
+
+  /* Étendue latérale [a0,a1] (mètres) le long du mur + coordonnée du mur. */
+  function winSpan(scene, o) {
+    const { w, h } = scene.room;
+    const horiz = o.mur === "n" || o.mur === "s";
+    const c = o.pos * (horiz ? w : h);
+    const half = o.larg / 2;
+    return { a0: c - half, a1: c + half, ax: horiz ? "x" : "y",
+             wall: horiz ? (o.mur === "n" ? 0 : h) : (o.mur === "o" ? 0 : w) };
+  }
+
+  /* Le rayon (origine → direction, vers l'extérieur) franchit-il le mur
+     DANS l'ouverture ? Point de franchissement = plan du mur, latéral
+     dans [a0,a1], z dans [bas, haut]. */
+  function winPass(scene, o, hx, hy, hz, dx, dy, dz) {
+    const sp = winSpan(scene, o);
+    let t, lat;
+    if (o.mur === "n") { if (dy >= -1e-9) return false; t = -hy / dy; lat = hx + dx * t; }
+    else if (o.mur === "s") { if (dy <= 1e-9) return false; t = (scene.room.h - hy) / dy; lat = hx + dx * t; }
+    else if (o.mur === "o") { if (dx >= -1e-9) return false; t = -hx / dx; lat = hy + dy * t; }
+    else { if (dx <= 1e-9) return false; t = (scene.room.w - hx) / dx; lat = hy + dy * t; }
+    if (t <= 0) return false;
+    const z = hz + dz * t;
+    return lat >= sp.a0 && lat <= sp.a1 && z >= o.bas - 1e-9 && z <= o.haut + 1e-9;
+  }
+
+  /* Résolveur du soleil de la scène (premier allumé), partagé. */
+  function sunResolver(scene) {
+    for (const L of scene.elements) {
+      if (L.kind !== "light" || !L.on) continue;
+      const R0 = resolve(L, scene.weather);
+      if (R0.sun) return R0;
+    }
+    return null;
+  }
+
+  /* Jour d'UNE ouverture au point (x,y,z) :
+     { o, skyLux, sunLux, trans, dx, dy, dz } — direction TÊTE→SOURCE
+     (normalisée), sunLux > 0 seulement si le rayon vers le soleil sort
+     par l'ouverture. trans = occultation ameublement le long du rayon. */
+  function daylightAt(scene, o, RL, x, y, z, occ) {
+    const wf = WXF[scene.weather] || WXF.none;
+    const glass = o.type === "porte" ? 1 : 0.88;
+    const areaF = clamp((o.larg * Math.max(0.3, o.haut - o.bas)) / 1.8, 0.25, 2.2);
+    const skyBase = (RL && RL.skyE > 0) ? RL.skyE : 800 * wf.sky;
+    const skyLux = skyBase * 0.6 * areaF;
+    let dx, dy, dz;
+    if (RL) {
+      dx = -RL.axis.x; dy = -RL.axis.y; dz = -RL.axis.z;   /* vers le soleil */
+    } else {
+      const nn = WIN_N[o.mur] || WIN_N.n;
+      dx = nn[0]; dy = nn[1]; dz = Math.tan(35 * D2R);     /* normale, hauteur 35° */
+      const l = Math.hypot(dx, dy, dz); dx /= l; dy /= l; dz /= l;
+    }
+    const pass = winPass(scene, o, x, y, z, dx, dy, dz);
+    const trans = pass ? transmission(scene, x, y, x + dx * 4, y + dy * 4, occ, z, z + dz * 4) : 0;
+    let sunLux = 0;
+    if (pass && RL) sunLux = RL.lumens * RL.gain / RL.omega * (RL.sunF || 1) * glass;
+    return { o, skyLux, sunLux, trans, dx, dy, dz };
+  }
+
+  /* Contributions jour → visage : ciel (mou, 6 500 K) + patch soleil
+     (dureté du soleil, 5 600 K). Incidence horizontale comme le soleil
+     (rayon parallèle, virtual point à 4 m) ; derrière le sujet → rim 0,38. */
+  function daylightContribs(scene, subj, occ) {
+    const out = [];
+    const rm = scene.room;
+    if (!rm.ouvertures || !rm.ouvertures.length) return out;
+    if (Array.isArray(rm.pts) && rm.pts.length >= 3) return out;
+    const RL = sunResolver(scene);
+    const hp = headPoint(subj);
+    const n = { x: Math.cos(subj.rot), y: Math.sin(subj.rot) };
+    for (const o of rm.ouvertures) {
+      const d = daylightAt(scene, o, RL, hp.x, hp.y, hp.z, occ);
+      if (d.trans <= 0.01) continue;
+      const lbl = (o.type === "porte" ? "Porte " : "Fenêtre ") + (WIN_LBL[o.mur] || "?");
+      const cosI = (d.dx * 4 * n.x + d.dy * 4 * n.y) / 4;
+      const front = cosI > 0.05;
+      const kInc = front ? cosI : -cosI * 0.38;
+      if (kInc <= 0.01) continue;
+      const softSun = RL ? (SUNM[RL.sunCond] != null ? SUNM[RL.sunCond] : 0.18) : 0.85;
+      if (d.skyLux * kInc * d.trans > 0.5) {
+        out.push({
+          el: null, win: o, winName: lbl, lux: d.skyLux,
+          level: d.skyLux * kInc * d.trans, trans: d.trans,
+          role: front ? "front" : "rim", soft: 0.92,
+          cosI: 0.5, elev: 35, dist: 4, relAngle: 0, color: cctToRGB(6500),
+        });
+      }
+      if (d.sunLux * kInc * d.trans > 0.5) {
+        out.push({
+          el: null, win: o, winName: "Soleil · " + lbl, lux: d.sunLux,
+          level: d.sunLux * kInc * d.trans, trans: d.trans,
+          role: front ? "front" : "rim", soft: softSun,
+          cosI: 0.5, elev: Math.asin(clamp(d.dz, -1, 1)) / D2R, dist: 4, relAngle: 0,
+          color: cctToRGB(5600),
+        });
+      }
+    }
+    return out;
+  }
+
   function faceContrib(scene, subj, lightEl, occ) {
     const R = resolve(lightEl, scene.weather);
     const hp = headPoint(subj);
@@ -423,6 +534,15 @@ const Light = (() => {
       trans = transmission(scene, hp.x, hp.y,
         hp.x - R.axis.x * 4, hp.y - R.axis.y * 4, occ,
         hp.z, hp.z - R.axis.z * 4);
+      /* Chantier D : ouvertures — murs obturateurs : le direct du soleil
+         n'atteint plus le visage en ciel ouvert, c'est le patch « Soleil ·
+         Fenêtre » de daylightContribs (gated par winPass, × vitre) qui le
+         porte — sans double comptage. Sol/murs/chaleur gardent le soleil
+         « ciel ouvert » (approximation v1, README). Sans ouverture,
+         comportement inchangé. */
+      const ovsF = scene.room.ouvertures;
+      if (ovsF && ovsF.length
+          && !(Array.isArray(scene.room.pts) && scene.room.pts.length >= 3)) trans = 0;
     } else {
       dx = R.x - hp.x; dy = R.y - hp.y; dz = R.h - hp.z;
       d3 = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -756,6 +876,8 @@ const Light = (() => {
     }
     for (const c of bounceContribs(scene, subj, occ)) contribs.push(c);
     for (const c of practicalContribs(scene, subj, occ)) contribs.push(c);
+    /* Chantier D : jour des ouvertures (ciel + patch soleil) */
+    for (const c of daylightContribs(scene, subj, occ)) contribs.push(c);
 
     /* Ciel ambiant (2026-12-24, Blushtools) : hémisphère 7 500 K uniforme
        quand un soleil allumé porte skyE > 0. Plan vertical (le visage) :
@@ -839,6 +961,9 @@ const Light = (() => {
      modèle qu'exposureEV). */
   function meterAt(scene, px, py, occ) {
     const MZ = 1.5;
+    const rmoM = scene.room;
+    const winGate = (rmoM.ouvertures && rmoM.ouvertures.length
+        && !(Array.isArray(rmoM.pts) && rmoM.pts.length >= 3)) ? rmoM.ouvertures : null;
     const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(L => resolve(L, scene.weather));
     const parts = [];
     let skyE = 0;
@@ -850,6 +975,10 @@ const Light = (() => {
       if (d3 < 0.2) continue;
       const tr = transmission(scene, px, py, L.x, L.y, occ, MZ, L.h);
       if (tr <= 0) continue;
+      /* Chantier D : ouvertures — le direct du soleil au point de mesure
+         passe par les ouvertures (parts « Soleil · Fenêtre », même règle
+         que faceContrib : pas de double comptage) */
+      if (L.sun && winGate) continue;
       /* Plan horizontal : cos d'incidence. Soleil parallèle = |axis.z|
          (sin de la hauteur) — pas le rapport au point virtuel h 8. */
       const cosH = L.sun ? Math.abs(L.axis.z) : Math.sqrt(dx * dx + dy * dy) / d3;
@@ -857,6 +986,22 @@ const Light = (() => {
       if (e <= 0) continue;
       parts.push({ name: L.el.name, lux: e, color: L.color });
       if (L.sun && L.skyE) skyE = L.skyE;
+    }
+    /* Chantier D : ouvertures — jour (plan horizontal, cos d'élévation) */
+    const rmo = scene.room;
+    if (rmo.ouvertures && rmo.ouvertures.length
+        && !(Array.isArray(rmo.pts) && rmo.pts.length >= 3)) {
+      const RLm = sunResolver(scene);
+      for (const o of rmo.ouvertures) {
+        const d = daylightAt(scene, o, RLm, px, py, MZ, occ);
+        if (d.trans <= 0.01) continue;
+        const cosH = Math.abs(d.dz);
+        const lbl = (o.type === "porte" ? "Porte " : "Fenêtre ") + (WIN_LBL[o.mur] || "?");
+        if (d.skyLux * cosH * d.trans > 0.5)
+          parts.push({ name: lbl, lux: d.skyLux * cosH * d.trans, color: cctToRGB(6500) });
+        if (d.sunLux > 0 && d.sunLux * cosH * d.trans > 0.5)
+          parts.push({ name: "Soleil · " + lbl, lux: d.sunLux * cosH * d.trans, color: cctToRGB(5600) });
+      }
     }
     parts.sort((a, b) => b.lux - a.lux);
     const wall = wallBounceAt(scene, px, py, MZ, null, occ);
@@ -1100,5 +1245,7 @@ const Light = (() => {
     fovOf, shotSizeOf, exposureEV, exposureBandOf, dofOf, focusDistOf, blurPxOf, reachOf, k1Of,
     wallBounceAt, WALL_FIN, WALL_H, meterAt,
     FURN_H, GEAR_H, rotPts, rectPts, circlePts, hexRGB,
+    /* Chantier D : ouvertures (jour) */
+    daylightAt, winPass, winSpan, WIN_LBL,
   };
 })();

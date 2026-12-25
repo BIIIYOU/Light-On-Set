@@ -436,6 +436,78 @@ const Render = (() => {
     ctx.lineWidth = 1;
     ctx.strokeRect(x0 - 2.5, y0 - 2.5, x1 - x0 + 5, y1 - y0 + 5);
 
+    /* Chantier D : ouvertures — encoche sol dans le mur, symbole
+       (fenêtre : double trait bleu ; porte : arc de battant) et halo de
+       jour décoratif à l'intérieur. Rectangle uniquement (poly = pts). */
+    const ovsD = scene.room.ouvertures;
+    if (ovsD && ovsD.length && !poly) {
+      const DAY = [0.75, 0.82, 0.95];
+      for (const o of ovsD) {
+        const sp = Light.winSpan(scene, o);
+        const horiz = o.mur === "n" || o.mur === "s";
+        /* Encoche : bande au sol sur la largeur de l'ouverture */
+        ctx.fillStyle = "#181b21";
+        if (horiz) ctx.fillRect(X(sp.a0), (o.mur === "n" ? y0 : y1) - 4, X(sp.a1) - X(sp.a0), 8);
+        else ctx.fillRect((o.mur === "o" ? x0 : x1) - 4, Y(sp.a0), 8, Y(sp.a1) - Y(sp.a0));
+        /* Symbole */
+        if (o.type === "porte") {
+          /* Charnière à a0, battant fermé le long du mur, arc vers l'intérieur */
+          let hx0, hy0, aS, aE, ccw;
+          if (o.mur === "n") { hx0 = X(sp.a0); hy0 = y0; aS = 0; aE = Math.PI / 2; ccw = false; }
+          else if (o.mur === "s") { hx0 = X(sp.a0); hy0 = y1; aS = 0; aE = -Math.PI / 2; ccw = true; }
+          else if (o.mur === "o") { hx0 = x0; hy0 = Y(sp.a0); aS = Math.PI / 2; aE = 0; ccw = true; }
+          else { hx0 = x1; hy0 = Y(sp.a0); aS = Math.PI / 2; aE = Math.PI; ccw = false; }
+          const r0 = o.larg * S;
+          ctx.strokeStyle = "rgba(154,164,181,0.85)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(hx0 + Math.cos(aS) * r0, hy0 + Math.sin(aS) * r0);
+          ctx.arc(hx0, hy0, r0, aS, aE, ccw);
+          ctx.lineTo(hx0, hy0);
+          ctx.stroke();
+        } else {
+          ctx.strokeStyle = "rgba(122,167,221,0.9)";
+          ctx.lineWidth = 1.3;
+          const off = 2;
+          ctx.beginPath();
+          if (horiz) {
+            const wy = o.mur === "n" ? y0 : y1;
+            ctx.moveTo(X(sp.a0), wy - off); ctx.lineTo(X(sp.a1), wy - off);
+            ctx.moveTo(X(sp.a0), wy + off); ctx.lineTo(X(sp.a1), wy + off);
+            ctx.moveTo(X(sp.a0), wy - off - 2); ctx.lineTo(X(sp.a0), wy + off + 2);
+            ctx.moveTo(X(sp.a1), wy - off - 2); ctx.lineTo(X(sp.a1), wy + off + 2);
+          } else {
+            const wx = o.mur === "o" ? x0 : x1;
+            ctx.moveTo(wx - off, Y(sp.a0)); ctx.lineTo(wx - off, Y(sp.a1));
+            ctx.moveTo(wx + off, Y(sp.a0)); ctx.lineTo(wx + off, Y(sp.a1));
+            ctx.moveTo(wx - off - 2, Y(sp.a0)); ctx.lineTo(wx + off + 2, Y(sp.a0));
+            ctx.moveTo(wx - off - 2, Y(sp.a1)); ctx.lineTo(wx + off + 2, Y(sp.a1));
+          }
+          ctx.stroke();
+        }
+        /* Halo de jour : nappe claire à l'intérieur, axe perpendiculaire au mur */
+        const cMid = (sp.a0 + sp.a1) / 2;
+        const inx = o.mur === "o" ? 1 : o.mur === "e" ? -1 : 0;
+        const iny = o.mur === "n" ? 1 : o.mur === "s" ? -1 : 0;
+        const cxH = (horiz ? X(cMid) : (o.mur === "o" ? x0 : x1)) + inx * 1.3 * S;
+        const cyH = (horiz ? (o.mur === "n" ? y0 : y1) : Y(cMid)) + iny * 1.3 * S;
+        const rOut = Math.max(0.9 * S, o.larg * 0.85 * S);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(x0, y0, x1 - x0, y1 - y0);
+        ctx.clip();
+        const gH = ctx.createRadialGradient(cxH, cyH, 0, cxH, cyH, rOut);
+        gH.addColorStop(0, ca(DAY, 0.13));
+        gH.addColorStop(0.5, ca(DAY, 0.05));
+        gH.addColorStop(1, ca(DAY, 0));
+        ctx.fillStyle = gH;
+        ctx.beginPath();
+        ctx.arc(cxH, cyH, rOut, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     /* Dimensions */
     ctx.fillStyle = "#5c6472";
     ctx.font = "10px 'Cascadia Code', monospace";
