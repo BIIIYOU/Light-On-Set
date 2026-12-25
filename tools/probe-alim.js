@@ -311,7 +311,8 @@ async function main() {
   const ok =
     p1.catOk && p1.mauvais.length === 0 && p1.mkOk && p1.sanOk &&
     ecarts.length === 0 && batsOk &&
-    out2.rows === 6 && out2.offRows === 0 && out2.secs.length === 2 &&
+    out2.rows === 6 && out2.offRows === 0 && out2.secs.length === 3
+    && /^Circuits/.test(out2.secs[1] || "") &&
     cardsOk && checkOk && hintsOk &&
     inspOk && same && out4.closed === true &&
     pageErrors.length === 0;

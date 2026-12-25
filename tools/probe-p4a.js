@@ -80,7 +80,7 @@ async function main() {
   const p0 = JSON.parse(phase0());
   console.log("-- 0 : intégrité GEAR plateau (vm) --");
   console.log("   ", JSON.stringify(p0));
-  ok(p0.total === 53, "GEAR = 53 (43 + 10)", p0.total);
+  ok(p0.total === 58, "GEAR = 58 (53 + 5 R1)", p0.total);
   ok(p0.dupIds === 0, "ids uniques", p0.dupIds);
   ok(p0.missing.length === 0, "10 ids présents", p0.missing.join(",") || "tous");
   ok(p0.badShape.length === 0, "GEAR_SHAPE exacts", p0.badShape.join(",") || "tous");
@@ -91,7 +91,10 @@ async function main() {
     "occultateur truss 3,6 m / trans 0,7", p0.occTrussH + "/" + p0.occTrussT);
   ok(p0.occNote === 0, "note : jamais occultante (0,01 < 0,02)", p0.occNote);
   ok(p0.wNote === 0, "pathWarnings : note épargnée sur le couloir", p0.wNote);
-  ok(p0.palNew === 10, "palette Matériel : 10/10", p0.palNew);
+  /* R1 (2026-12-25) : gen-plant, gen-truck, distro-6, distro-12 (marque
+     Élec) ont rejoint l'onglet ⚡ Élec — il reste 6 items plateau dans
+     Matériel et 4 dans ⚡ Élec. */
+  ok(p0.palNew === 6, "palette Matériel : 6/10 (4 élec → ⚡ Élec)", p0.palNew);
 
   const ch = spawn(CHROME, [
     "--headless=new", "--disable-gpu",
@@ -204,7 +207,7 @@ async function main() {
   const pA = JSON.parse(raw);
   console.log("   ", JSON.stringify(pA));
   ok(pA.diff2d > 500, "diff 2D > 500 px (10 éléments dessinés)", pA.diff2d);
-  ok(pA.palNew === 10, "palette page : 10/10", pA.palNew);
+  ok(pA.palNew === 6, "palette page : 6/10 (4 élec → ⚡ Élec)", pA.palNew);
   ok(pA.diff3d > 500, "diff 3D > 500 px (vue 3D distincte)", pA.diff3d);
   ok(pA.matHasTruss === true, "modale Matériel : truss présente", pA.matHasTruss);
   ok(pA.matHasNote === false, "modale Matériel : note écartée (annotation)", pA.matHasNote);

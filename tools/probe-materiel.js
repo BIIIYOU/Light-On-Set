@@ -168,7 +168,7 @@ async function main() {
     });
   })()`));
 
-  const EXP_SECS = ["Lumières", "Modification", "Supports", "Matériel plateau", "Batteries",
+  const EXP_SECS = ["Lumières", "Modification", "Supports", "Matériel plateau", "Rallonges", "Batteries",
     "Caméras", "Objectifs", "Accessoires caméra", "Mobilier", "Portés"];
   const EXP_KEYS = [
     "lum§Aputure LS 600d", "lum§Aputure Amaran 100x", "lum§Nanlite PavoTube II 30c",
@@ -314,11 +314,12 @@ async function main() {
 
   const p2Ok = out2.visible === true && out2.nLines === 21
     && JSON.stringify(out2.secs) === JSON.stringify(EXP_SECS)
-    && out2.mat && out2.mat.nLines === 21 && out2.mat.nChecked === 0 && out2.mat.nWarn === 1
+    && out2.mat && out2.mat.nLines === 21 && out2.mat.nChecked === 0 && out2.mat.nWarn === 2
     && keysOk && out2.prog === "0 / 21 lignes cochées"
     && out2.hasPrint && out2.hasReset
     && out2.firstTxt === "2× Aputure LS 600d"
     && /2 pieds sans sac de lest/.test(out2.warns[0] || "")
+    && /secteur sans source/.test(out2.warns[1] || "")
     && JSON.stringify(out2.camRows) === JSON.stringify(["Cam 1 · ARRI Alexa 35 | ", "Cam 2 · Sony FX3 | ND 2,31 IL"])
     && out2.battRow === "Gold-mount 288 Wh" && out2.battNote === "≈ 5,2 h · 2 pour 8 h · 4,4 kg";
   const p3Ok = out3.snapA.packed["lum§Aputure LS 600d"] === 1 && out3.snapA.packed["batt§gm-288"] === 1
