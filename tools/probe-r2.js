@@ -258,6 +258,76 @@ async function main() {
     }
   }
 
+  /* ══ P3 : grip tissu — occultation (hauteur + transmission) ══ */
+  {
+    const r = await evalJs(`(() => {
+      const S = UI.scene;
+      const mk = (kind, defId, x, y) => { const e = DATA.makeElement(kind, defId, x, y); S.elements.push(e); return e; };
+      S.elements = [];
+      const subj = mk("subject", "sub-solo", 5, 3.25);
+      mk("light", "de-sisti-f20-d", 1, 3.25);
+      /* rayon lumière 2,0 m → yeux 1,2 m : hauteur ~1,6 m au milieu (x = 3) */
+      const occT = () => {
+        const occ = Light.occluders(S, { ignore: new Set([subj.id]) });
+        return Light.transmission(S, 1, 3.25, 5, 3.25, occ, 2.0, 1.2);
+      };
+      const tNone = occT();
+      const flag = mk("gear", "flag", 3, 3.25);
+      const hFlag = flag.height;                 /* défaut = ph catalogue 1,7 */
+      const tFlag = occT();                      /* 1,6 < 1,72 → bloqué */
+      flag.height = 2.4; const tFlagHi = occT();
+      flag.height = 1.0; const tFlagLo = occT(); /* 1,6 > 1,02 → passe dessus */
+      S.elements = S.elements.filter(e => e !== flag);
+      const scrim = mk("gear", "scrim", 3, 3.25);
+      const tScrim = occT();                     /* soie 0,55 */
+      scrim.transmit = 0.2; const tScrim20 = occT();
+      const defs = {};
+      for (const id of ["flag", "flag-44", "flag-22", "floppy", "scrim", "scrim-full", "scrim-half", "frame-diff"]) {
+        defs[id] = DATA.makeElement("gear", id, 0, 0).height;
+      }
+      return JSON.stringify({ tNone, tFlag, tFlagHi, tFlagLo, tScrim, tScrim20, hFlag, defs });
+    })()`);
+    if (r.err) { ok("P3 eval", false, r.err); } else {
+      const o = JSON.parse(r.val);
+      ok("P3 ph défauts = GEAR_H", o.defs.flag === 1.7 && o.defs["flag-44"] === 1.8 && o.defs["flag-22"] === 1.5 &&
+        o.defs.floppy === 1.9 && o.defs.scrim === 1.9 && o.defs["scrim-full"] === 2.6 &&
+        o.defs["scrim-half"] === 2 && o.defs["frame-diff"] === 1.6, JSON.stringify(o.defs));
+      ok("P3 sans tissu → libre", o.tNone === 1, o.tNone);
+      ok("P3 flag 1,7 m bloque (rayon 1,6)", o.tFlag === 0, o.tFlag);
+      ok("P3 flag 2,4 m bloque", o.tFlagHi === 0, o.tFlagHi);
+      ok("P3 flag 1,0 m → rayon passe", o.tFlagLo === 1, o.tFlagLo);
+      ok("P3 soie → 0,55", Math.abs(o.tScrim - 0.55) < 0.001, o.tScrim);
+      ok("P3 soie transmit 0,2 → 0,2", Math.abs(o.tScrim20 - 0.2) < 0.001, o.tScrim20);
+    }
+    /* inspecteur : flag sélectionné → rows Hauteur + Transmission + Largeur */
+    await evalJs(`(() => {
+      const S = UI.scene;
+      S.elements = [];
+      const e = DATA.makeElement("gear", "flag", 3, 3.25);
+      S.elements.push(e);
+      UI.requestRender();
+      return e.id;
+    })()`);
+    await clickWorld(3, 3.25);
+    const r2 = await evalJs(`(() => {
+      const rows = [...document.querySelectorAll("#inspector .insp-row")];
+      const lab = rows.map(r => { const l = r.querySelector("label"); return l ? l.textContent : ""; });
+      const hRow = rows.find(r => { const l = r.querySelector("label"); return l && l.textContent === "Hauteur"; });
+      const tR = rows.find(r => { const l = r.querySelector("label"); return l && l.textContent === "Transmission"; });
+      const lR = rows.find(r => { const l = r.querySelector("label"); return l && l.textContent === "Largeur"; });
+      return JSON.stringify({
+        lab,
+        hasH: !!hRow, hasT: !!tR, hasL: !!lR,
+        tVal: tR ? tR.querySelector("input[type=range]").value : null,
+      });
+    })()`);
+    if (r2.err) { ok("P3 inspecteur", false, r2.err); } else {
+      const o = JSON.parse(r2.val);
+      ok("P3 rows Hauteur/Transmission/Largeur", o.hasH && o.hasT && o.hasL, (o.lab || []).join(" | "));
+      ok("P3 transmission drapeau = 0 %", o.tVal === "0", o.tVal);
+    }
+  }
+
   ch.kill();
   try { fs.rmSync(PROFILE, { recursive: true, force: true }); } catch (e) {}
   let pass = 0, fail = 0;

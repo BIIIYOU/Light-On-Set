@@ -806,14 +806,14 @@ const DATA = (() => {
     { id:"ref-p90120",   brand:"Générique", name:"Panneau 90×120",         sub:"Renvoi blanc / argent",   shape:"rect",   w:0.90, d:0.10, ph:1.20, bounce:true, faces:["blanc","argent"] },
     { id:"ref-gd-p1015", brand:"Godox",     name:"Panneau 100×150 5-en-1", sub:"5 faces · rectangulaire", shape:"rect",   w:1.00, d:0.10, ph:1.50, bounce:true, faces:FACES5 },
     { id:"ref-wc-110",   brand:"Westcott",  name:"Disque 110 cm (43\")",   sub:"Argent / blanc / noir",   shape:"circle", w:1.10, d:1.10, bounce:true, faces:["argent","blanc","noir"] },
-    { id:"flag",       brand:"Générique", name:"Drapeau noir",     sub:"Coupe la lumière",   shape:"rect",    w:1.20, d:0.08, block:1 },
-    { id:"flag-44",    brand:"Générique", name:"Drapeau 4×4",      sub:"Cut grip (1,2 m)",   shape:"rect",    w:1.22, d:0.08, block:1 },
-    { id:"flag-22",    brand:"Générique", name:"Drapeau 2×2",      sub:"Cut compact",        shape:"rect",    w:0.62, d:0.07, block:1 },
-    { id:"floppy",     brand:"Générique", name:"Floppy 1,2 m",     sub:"Anti-overflow",      shape:"rect",    w:1.20, d:0.09, block:1 },
-    { id:"scrim",      brand:"Générique", name:"Soie / scrims",    sub:"Diffuse (÷2)",       shape:"rect",    w:1.20, d:0.09, block:1, transmit:0.55 },
-    { id:"scrim-full", brand:"Générique", name:"Full scrim 12×12", sub:"Diffuse (÷2) · 3,6 m", shape:"rect",  w:3.60, d:0.10, block:1, transmit:0.55 },
-    { id:"scrim-half", brand:"Générique", name:"Half scrim 12×6",  sub:"Diffuse (÷2) · 1,8 m", shape:"rect",  w:1.80, d:0.09, block:1, transmit:0.55 },
-    { id:"frame-diff", brand:"Générique", name:"Cadre diffusion",  sub:"Toile translucide 4×4", shape:"rect", w:1.22, d:0.09, block:1, transmit:0.75 },
+    { id:"flag",       brand:"Générique", name:"Drapeau noir",     sub:"Coupe la lumière",   shape:"rect",    w:1.20, d:0.08, block:1, ph:1.70 },
+    { id:"flag-44",    brand:"Générique", name:"Drapeau 4×4",      sub:"Cut grip (1,2 m)",   shape:"rect",    w:1.22, d:0.08, block:1, ph:1.80 },
+    { id:"flag-22",    brand:"Générique", name:"Drapeau 2×2",      sub:"Cut compact",        shape:"rect",    w:0.62, d:0.07, block:1, ph:1.50 },
+    { id:"floppy",     brand:"Générique", name:"Floppy 1,2 m",     sub:"Anti-overflow",      shape:"rect",    w:1.20, d:0.09, block:1, ph:1.90 },
+    { id:"scrim",      brand:"Générique", name:"Soie / scrims",    sub:"Diffuse (÷2)",       shape:"rect",    w:1.20, d:0.09, block:1, ph:1.90, transmit:0.55 },
+    { id:"scrim-full", brand:"Générique", name:"Full scrim 12×12", sub:"Diffuse (÷2) · 3,6 m", shape:"rect",  w:3.60, d:0.10, block:1, ph:2.60, transmit:0.55 },
+    { id:"scrim-half", brand:"Générique", name:"Half scrim 12×6",  sub:"Diffuse (÷2) · 1,8 m", shape:"rect",  w:1.80, d:0.09, block:1, ph:2.00, transmit:0.55 },
+    { id:"frame-diff", brand:"Générique", name:"Cadre diffusion",  sub:"Toile translucide 4×4", shape:"rect", w:1.22, d:0.09, block:1, ph:1.60, transmit:0.75 },
     { id:"umb-d",      brand:"Générique", name:"Ombrelle UMB-D",   sub:"Parapluie + pied",   shape:"circle",  w:0.85, d:0.85, bounce:true, faces:["blanc","argent","noir"] },
     { id:"vflat-44",   brand:"Générique", name:"Chats & taquets",  sub:"Blanc / noir 4×4",   shape:"rect",    w:1.22, d:0.08, ph:1.22, bounce:true, faces:["blanc","noir"] },
     { id:"bounce-1010",brand:"Générique", name:"Panneau renvoi 1×1", sub:"Polystyrène debout", shape:"rect",  w:1.00, d:0.08, ph:1.00, bounce:true, faces:["blanc","or","argent"] },
@@ -993,6 +993,9 @@ const DATA = (() => {
         /* R1 (2026-12-25) : réels et power banks au sol */
         if (d.shape === "reel")     { el.height = 0.50; }
         if (d.shape === "bank")     { el.height = 0.25; }
+        /* R2 (2026-12-25) : tissu block (drapeaux, floppy, soies, cadres) —
+           hauteur sur pied = ph du catalogue (aligné GEAR_H, pilote l'occultation) */
+        if (d.block === 1 && !d.bounce) el.height = d.ph || 1.5;
         /* Item 15 (2026-12-20) : réflecteur — hauteur réglable (disque :
            centre, rendu depuis l'aube 0,45 + rayon ; panneau : hauteur
            totale) + standId = pied couplé ("" = pied intégré) */

@@ -3752,9 +3752,10 @@ const Render = (() => {
         } else if (gd3 && gd3.block === 1) {
           /* Tissu (nuit 2026-12-20 — l'ancienne branche « flag » était
              morte : shape GEAR = rect) : drapeau, floppy, soie/scrims,
-             cadre diffusion. Hauteur lue dans GEAR_H (1,5 à 2,6 m), pied
+             cadre diffusion. Hauteur el.height (R2 : row Hauteur de
+             l'inspecteur, défaut ph catalogue 1,5 à 2,6 m), pied
              3 jambes, tête grip, trame visible sur les soies. */
-          const gh3 = (Light.GEAR_H && Light.GEAR_H[el.defId]) || 1.8;
+          const gh3 = el.height || ((Light.GEAR_H && Light.GEAR_H[el.defId]) || 1.8);
           const pw = (el.w || 1.2) * scaleX;
           const top = p.py - gh3 * scaleY, bot = p.py - gh3 * 0.42 * scaleY;
           const isSoie = gd3.transmit !== undefined;

@@ -303,7 +303,10 @@ const Light = (() => {
           const isReflO = gdO && gdO.bounce;
           const w = el.w, dpt = isReflO ? (gdO.ph ? Math.min(el.d, 0.14) : 0.14) : el.d;
           pts = rotPts(rectPts(w, dpt), el.x, el.y, el.rot);
-          topH = isReflO ? (el.height || gdO.ph || 1.3) : (GEAR_H[el.defId] || 1.5);
+          /* R2 : le tissu block suit el.height (row Hauteur de l'inspecteur,
+             défaut = ph du catalogue) ; le reste garde GEAR_H */
+          topH = isReflO ? (el.height || gdO.ph || 1.3)
+            : ((gdO && gdO.block === 1 && !gdO.bounce && el.height) ? el.height : (GEAR_H[el.defId] || 1.5));
           trans = 0;                   /* opaque : drapeau, panneau, réflecteur, boîte… */
           /* it10 : transmission lue sur la DÉF (soies, scrims, cadres diffusion),
              plus seulement l'ancien id « scrim » codé en dur */

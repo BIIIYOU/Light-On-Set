@@ -1792,6 +1792,86 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       101,5 et 6 m < 0,5 m) — **verte 19/19 dès le 1er run**.
       — sw **v56**.
 
+47. **R2 — position solaire par date/heure/lieu + autonomie auto + grip
+    tissu** (2026-12-25) — premières implémentations du benchmark
+    concurrentiel (point 48) : le soleil réel d'un lieu, l'autonomie des
+    V-mount en mode auto, et le grip qui coupe vraiment la lumière.
+
+    - **Position solaire** : `DATA.sunPos(dMs, lat, lon)` — azimut **vrai**
+      (cap boussole depuis le Nord, 0→360) + hauteur solaire, algorithme
+      NOAA simplifié (série de Meeus tronquée, précision ~0,1°, réfraction
+      non corrigée — largement assez pour la previz). Validé node +
+      navigateur sur Paris : 25/12 12:00 → az 167,9° alt 16,9° ; **midi
+      solaire 12h50, hauteur max 17,8°, azimut 180,0°** (heure réelle
+      12h50) ; lever 8h49, coucher 16h52 ; GMST écart 0,0000° vs Meeus.
+      Piège documenté : `new Date(y, m, d, h)` prend le **fuseau de la
+      machine**, pas celui du lieu testé (12:00 CET = 11:00 UT — d'où les
+      « écarts » apparents aux tests équateur/Sydney, en fait corrects).
+    - **Inspecteur soleil** : section « Soleil — position réelle » sous
+      azimut/hauteur/ciel — champs **date, heure, latitude, longitude,
+      cap du haut du plan** + boutons **☀ Calculer** (azimut vrai +
+      hauteur → sunAz/sunAlt, toast détaillé, nuit < 2° bridée),
+      **Placer le soleil** (déplace la lumière au cap calculé, à
+      0,6 × la salle + 2 m du centre), **Maintenant** (date/heure du
+      jour). Mapping plan : `az_plan = (az_vrai − cap − 90) mod 360`
+      (x → droite écran, y → bas écran ; cap 0 = Nord en haut).
+      `S.sunCalc` persisté dans la scène (newScene + sanitize : défauts
+      Paris 48,86/2,35, cap borné 0-359, champs non-chaînes → défauts).
+    - **Autonomie étendue** : la row « Batterie » + « ≈ X h à fond »
+      s'affiche dès que la **batterie effective** existe — un V-mount en
+      mode auto a droit à son autonomie (avant : mode « batterie »
+      seulement) ; le secteur reste sans row.
+    - **Grip tissu** : le catalogue existait déjà (drapeaux 1,2 / 4×4 /
+      2×2, floppy, 3 scrims, cadre diffusion — `block:1`, occlusion par
+      segments) mais `el.transmit` n'avait **aucune UI** et le topH
+      d'occlusion était figé au GEAR_H. Fix : `ph` sur les 8 defs block
+      (= GEAR_H, 1,5 à 2,6 m), makeElement hauteur = ph, `occluders()`
+      suit `el.height` pour le tissu block, inspecteur rows **Hauteur**
+      (0,4-3,2 m), **Transmission** (0-100 % — 0 = opaque, soie 55 %,
+      cadre 75 %) et **Largeur**, rendu 3D suit el.height. Validé : flag
+      1,7 m bloque un rayon à 1,6 m, 2,4 m bloque, **1,0 m laisse
+      passer**, soie 0,55, transmit 0,2 → 0,2.
+    - **Sonde** — `probe-r2.js` (9386) : P0 sunPos (Paris 12:00 az 167,87
+      alt 16,88 ; midi 17,76 à az 179,85 ; lever/coucher par bisection ;
+      sunCalc défauts + sanitize null/partiel/cap négatif) ; P1
+      inspecteur (sec, 5 champs, 3 boutons, Calculer cap 0 → az 78 alt 17,
+      cap 90 → az 348, Placer → 11,74 ; 1,71, Maintenant → date du jour) ;
+      P2 autonomie (V auto → vm-98 + « ≈ 1,1 h à fond », secteur → pas de
+      row) ; P3 grip (ph = GEAR_H, occultation hauteur/transmission, rows
+      inspecteur) — **verte 31/31**. Régression : **18/18 sondes** vertes.
+      — sw **v58**.
+
+48. **Benchmark concurrentiel — LoS face aux simulateurs de tournage**
+    (2026-12-25) — étude web (recherche + fiches produit) des sites et
+    applications simulant un tournage : comparatif franc, ce que LoS a
+    déjà, ce qui en a été tiré (R1/R2), ce qui reste proposé.
+
+    | Outil | Force propre | LoS y répond par |
+    |---|---|---|
+    | **set.a.light 3D** V3.5 | Concurrent direct photo/film : 482 modèles 3D, Room Creator (plan/scan → salle + fenêtres jour), Sky & Weather 17 types + pluie/neige/haze + **lux au sujet**, 46 caméras / 500 formats, 80+ pratiques, peau/cheveux transmettent en contre, flags/cutters/floppies en tissu réel, AI Assistant (MCP) | Plan 2D + visages paramétrables + photométrie constructeur 224 cd + **élec/circuits/breakers/power paths** (absent d'sa.light) + grip tissu hauteur/transmission (R2) |
+    | **Cine Tracer II** (Unreal, ~65 $) | Previz gear-accurate temps réel : time of day + weather, eyeline, bouncing light, lumière UE | Photométrie cd + occlusion par segments + **position solaire réelle** (R2) ; pas de moteur 3D temps réel |
+    | **Capture / Depence / WYSIWYG / Vision / L8** | Previz DMX (console → projection vidéo) | Autre registre (éclairage scénique) ; LoS vise le vidéaste : caméra, sujet, élec plateau |
+    | **Vectorworks Spotlight** | Light plots / inventaires pro, export terrain tourné | Light plot 2D + liste matériel + bilan élec + exports PDF/CSV/JSON — même famille, sans le CAD |
+    | **Helios** | **Sun tracking** par date/heure/lieu | → **implémenté R2** (`DATA.sunPos` + inspecteur) |
+    | **FrameForge 3D** | Previz storyboard 3D | Shot list + cadrages + radar + feuilles export |
+    | **Blushtools** (outils en ligne) | Calculs lumière/élec (logique Yd), cours de référence | → **déjà intégré** P4a/P4b (circuits, cordes, stretch, photométrie) |
+
+    - **Ce que LoS a déjà** (rappel) : mètre lux, soleil azimut/hauteur +
+      3 états de ciel, shot list, radar, vue 3D, feuilles d'export,
+      miroir, underlay photo, tracé de murs courbes, liste matériel
+      cochable, bilan élec, circuits/breakers/power paths, 286 lumières +
+      table photométrique 224 cd, autonomie caméras et lumières.
+    - **Tiré du benchmark → implémenté** : position solaire date/heure/lieu
+      (Helios → R2), grip tissu hauteur + transmission (set.a.light → R2),
+      onglet ⚡ Élec + power banks/réels/multiprises (Blushtools + besoins
+      vidéaste → R1), faisceau estompé à la distance (R1).
+    - **Propositions restantes** (valeur/effort décroissants) : (1) ciel &
+      météo étendu — haze, pluie, neige, surfaces mouillées (17 types
+      set.a.light vs 3 LoS) ; (2) **lux au sujet** dans le bilan et le
+      radar ; (3) Room Creator — plan importé → salle + fenêtres jour ;
+      (4) modèles 3D étendus (corps entiers, décors) ; (5) previz DMX
+      (registre éloigné, écarté pour l'instant).
+
 ---
 
 ## Structure du projet
@@ -2069,6 +2149,7 @@ node tools/probe-p4b.js                                 # électrique P4b : circ
 node tools/probe-p4c.js                                 # plan P4c : rotation, murs courbes, underlay, calques (CDP + vm)
 node tools/probe-p4d.js                                 # export & UI P4d : photométrie, miroir, échelle, thèmes, feuilles (CDP + vm)
 node tools/probe-r1.js                                  # R1 : faisceau estompé, onglet ⚡ Élec, matériel élec, lien source (CDP)
+node tools/probe-r2.js                                  # R2 : position solaire date/heure/lieu, autonomie auto, grip tissu (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

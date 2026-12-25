@@ -3735,7 +3735,15 @@ const UI = (() => {
           + "E = lm / 4π·d² — sans faisceau, sans orientation";
         box.appendChild(infP);
       }
-      if (Light.GEAR_H[el.defId] === null || (gdI && gdI.block === 1 && !gdI.bounce)) {
+      if (gdI && gdI.block === 1 && !gdI.bounce) {
+        /* R2 (2026-12-25) : grip tissu — hauteur sur pied (pilote l'occultation
+           lumière→sujet) + transmission de la toile (0 = opaque, 100 = libre) */
+        row("Hauteur", rng(el.height, 0.4, 3.2, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
+        const tr0 = el.transmit !== undefined ? el.transmit : (gdI.transmit || 0);
+        row("Transmission", rng(Math.round(tr0 * 100), 0, 100, 5,
+          v => { el.transmit = v / 100; }, v => v + " %"));
+        row("Largeur", num(el.w, 0.3, 4, 0.05, v => { el.w = v; }));
+      } else if (Light.GEAR_H[el.defId] === null) {
         row("Largeur", num(el.w, 0.3, 4, 0.05, v => { el.w = v; }));
       }
     }
