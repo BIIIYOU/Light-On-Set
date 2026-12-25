@@ -1929,6 +1929,24 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       diff pixels haze → none 270 k.
     sw **v61**.
 
+52. **R6 — Bibliothèque de light plots** — le modal Scènes héberge une
+    bibliothèque de gabarits intégrés (`Scene.PLOTS`, scene.js) :
+    - **5 gabarits** — Interview 3 points, Noir (key dure), Drame
+      2 caméras, Produit (table rasante), Ambiance (haze) : chaque
+      `build()` reconstruit une scène complète (éléments frais, ids
+      propres, sanitizable).
+    - **Presets utilisateur** — « Enregistrer la scène comme plot… »
+      stocke la scène courante (copie JSON) dans `store.presets`
+      (localStorage, **LOCALS** : pas de Sync Firebase — l'export JSON
+      de la scène reste le canal d'échange entre appareils).
+    - **Appliquer** — remplace la scène courante (sanitize + nouvel id,
+      historique réinitialisé), même idiom que « Nouvelle scène ».
+    - **Sonde** — `probe-r6.js` (9390) : 12/12 — build + sanitize des
+      5 PLOTS (comptes, lumières, positions salle, weather haze),
+      section bibliothèque du modal, Appliquer gabarit → « Interview —
+      3 points », presets Enregistrer / Appliquer / Suppr.
+    sw **v62**.
+
 ---
 
 ## Structure du projet
@@ -2210,6 +2228,7 @@ node tools/probe-r2.js                                  # R2 : position solaire 
 node tools/probe-r3.js                                  # R3 : lux au sujet — bilan, aperçu, badge radar (CDP)
 node tools/probe-r4.js                                  # R4 : boussole du plan — rose cliquable, cap bidirectionnel (CDP)
 node tools/probe-r5.js                                  # R5 : ciel & météo — facteurs WXF, renvoi sol, faisceaux (CDP)
+node tools/probe-r6.js                                  # R6 : bibliothèque light plots — gabarits + presets (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

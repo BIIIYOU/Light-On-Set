@@ -84,6 +84,87 @@ const Scene = (() => {
     return s;
   }
 
+  /* ─────────── Bibliothèque de light plots (chantier E, 2026-12-25) ──
+     Gabarits intégrés : build() reconstruit la scène à chaque appel
+     (éléments frais, ids propres). Les presets utilisateurs vivent dans
+     store.presets (localStorage, hors Sync Firebase). */
+  function plotScene(name) {
+    const s = newScene(name);
+    const add = (kind, defId, x, y, props) => {
+      const el = DATA.makeElement(kind, defId, x, y);
+      Object.assign(el, props || {});
+      s.elements.push(el);
+      return el;
+    };
+    return { s, add };
+  }
+
+  const PLOTS = [
+    { id: "interview3", name: "Interview — 3 points",
+      desc: "Key 45°, réflecteur argent, contre grid30, caméra de face, cyc",
+      build: () => {
+        const { s, add } = plotScene("Interview — 3 points");
+        add("furniture", "cyclorama", 2.9, 0.75, { rot: Math.PI / 2, name: "Cyc / fond" });
+        add("subject", "sub-solo", 4.1, 3.35, { rot: -0.12, name: "Sujet" });
+        add("camera", "alexa-35", 6.55, 3.05, { rot: 3.02, lens: 50, lensName: "50 mm f/1.4", label: "Cam 1", acc: [] });
+        add("light", "aputure-ls-600d", 5.55, 1.45, { rot: 2.22, height: 2.35, tilt: 19, power: 85, name: "Key — LS 600d" });
+        add("gear", "reflector", 5.7, 4.9, { rot: -2.36, surface: "argent", name: "Réflecteur argent" });
+        add("light", "aputure-amaran-300x", 1.9, 4.3, { rot: -0.41, height: 2.3, tilt: 30, power: 30, name: "Contre — Amaran 300x", modifier: "grid30" });
+        add("gear", "flag", 2.3, 2.7, { rot: 0.6 });
+        return s;
+      } },
+    { id: "noir", name: "Noir — key dure",
+      desc: "Dedolight latéral, flag négatif, caméra profil, mur noir",
+      build: () => {
+        const { s, add } = plotScene("Noir — key dure");
+        add("subject", "sub-solo", 4.5, 3.3, { rot: 1.57, name: "Sujet" });
+        add("camera", "sony-fx3", 2.6, 3.3, { rot: 0, lens: 85, lensName: "85 mm f/1.3", label: "Cam 1", acc: [] });
+        add("light", "dedolight-dlh4", 3.4, 1.6, { rot: 0.995, height: 2.5, tilt: 15, power: 90, name: "Key — DLH4" });
+        add("gear", "flag", 5.6, 3.0, { rot: 2.87, name: "Négatif — flag" });
+        add("furniture", "black-wall", 7.8, 3.3, { rot: Math.PI / 2, name: "Mur noir" });
+        return s;
+      } },
+    { id: "deuxcam", name: "Drame — 2 caméras",
+      desc: "Key douce box120, deux caméras croisées, réflecteur blanc",
+      build: () => {
+        const { s, add } = plotScene("Drame — 2 caméras");
+        add("subject", "sub-solo", 3.8, 3.4, { rot: 0.4, name: "Sujet A" });
+        add("subject", "sub-solo", 5.4, 3.9, { rot: 2.9, name: "Sujet B" });
+        add("camera", "alexa-35", 7.2, 2.3, { rot: 2.42, lens: 50, lensName: "50 mm f/1.4", label: "Cam 1", acc: [] });
+        add("camera", "sony-fx3", 1.9, 5.4, { rot: -0.81, lens: 35, lensName: "35 mm f/1.4", label: "Cam 2", acc: [] });
+        add("light", "aputure-nova-p300c", 4.5, 1.2, { rot: 1.53, height: 2.6, tilt: 20, power: 75, name: "Key — Nova P300c", modifier: "box120" });
+        add("gear", "reflector", 6.8, 5.0, { rot: -2.59, surface: "blanc", name: "Réflecteur blanc" });
+        add("furniture", "bookshelf", 1.2, 2.6, { rot: Math.PI / 2 });
+        add("furniture", "rug", 4.5, 3.6, { rot: 0 });
+        return s;
+      } },
+    { id: "produit", name: "Produit — table rasante",
+      desc: "Table, deux clés croisées + overhead skypanel, sans sujet",
+      build: () => {
+        const { s, add } = plotScene("Produit — table rasante");
+        add("furniture", "table", 4.5, 3.25, { rot: 0, name: "Table" });
+        add("light", "aputure-amaran-p300x", 2.6, 2.1, { rot: 0.545, height: 1.8, tilt: 45, power: 70, name: "Clé G — P300x", modifier: "box90" });
+        add("light", "aputure-amaran-p300x", 6.4, 4.4, { rot: -2.597, height: 1.8, tilt: 45, power: 55, name: "Clé D — P300x" });
+        add("light", "arri-skypanel-s30c", 4.5, 3.25, { rot: 0, height: 2.9, tilt: 80, power: 80, name: "Overhead — SkyPanel S30" });
+        add("furniture", "cyclorama", 4.5, 0.9, { rot: 0, name: "Cyc / fond" });
+        add("camera", "alexa-mini", 4.5, 5.9, { rot: -1.5708, lens: 85, lensName: "85 mm f/1.4", label: "Cam 1", acc: [] });
+        return s;
+      } },
+    { id: "sociale", name: "Ambiance — haze + contre",
+      desc: "Key douce box60, deux contres, scène en haze",
+      build: () => {
+        const { s, add } = plotScene("Ambiance — haze + contre");
+        s.weather = "haze";
+        add("furniture", "cyclorama", 2.7, 0.8, { rot: Math.PI / 2, name: "Cyc / fond" });
+        add("subject", "sub-solo", 4.3, 3.4, { rot: -0.3, name: "Sujet" });
+        add("camera", "alexa-mini", 6.5, 3.1, { rot: 3.0, lens: 50, lensName: "50 mm f/1.4", label: "Cam 1", acc: [] });
+        add("light", "aputure-ls-600d", 5.5, 1.5, { rot: 2.13, height: 2.4, tilt: 20, power: 80, name: "Key — LS 600d", modifier: "box60" });
+        add("light", "aputure-storm-400x", 2.1, 5.3, { rot: -0.71, height: 2.3, power: 45, name: "Contre G — Storm 400x" });
+        add("light", "aputure-amaran-60d", 2.0, 1.4, { rot: 0.716, height: 2.2, power: 35, name: "Contre D — Amaran 60d" });
+        return s;
+      } },
+  ];
+
   /* ─────────── Encodage partage ─────────── */
   /* Audit (k) : TextEncoder/TextDecoder au lieu de btoa(unescape(...))
      (déprécié) — mêmes octets UTF-8, donc liens #d= existants toujours
@@ -305,7 +386,7 @@ const Scene = (() => {
     return s;
   }
 
-  return { LS_KEY, newScene, demoScene, encode, decode, fromURL, loadStore, saveStore, persist, elById, subjects, lights, byType, sanitize };
+  return { LS_KEY, newScene, demoScene, PLOTS, encode, decode, fromURL, loadStore, saveStore, persist, elById, subjects, lights, byType, sanitize };
 })();
 
 

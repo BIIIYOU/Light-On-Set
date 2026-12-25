@@ -1037,7 +1037,7 @@ const UI = (() => {
       applyRemote: applyRemoteScene,
     });
     Sync.start();
-    $("btnScenes").onclick = () => { renderSceneList(); openModal("modalScenes"); };
+    $("btnScenes").onclick = () => { renderSceneList(); renderPlotList(); openModal("modalScenes"); };
     $("btnRoom").onclick = () => { renderRoomModal(); openModal("modalRoom"); };
     $("btnMeter").onclick = () => {
       meterOn = !meterOn;
@@ -1503,6 +1503,7 @@ const UI = (() => {
     };
     $("btnCopyLink").onclick = () => copyText($("shareLink").value, "Lien copié");
     $("btnCopyJson").onclick = () => copyText(JSON.stringify(S), "JSON copié");
+    $("btnPlotSave").onclick = savePlotPreset; /* chantier E : bibliothèque */
   }
   function copyText(t, msg) {
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject())
@@ -1568,6 +1569,97 @@ const UI = (() => {
       }, "danger");
       list.appendChild(card);
     }
+  }
+
+  /* ── Bibliothèque de light plots (chantier E, 2026-12-25) ──
+     Gabarits intégrés (Scene.PLOTS) + presets utilisateurs
+     (store.presets, LOCALS : pas de Sync Firebase — l'export JSON de la
+     scène reste le canal d'échange entre appareils). */
+  function renderPlotList() {
+    const list = $("plotList");
+    list.innerHTML = "";
+    store.presets = store.presets || {};
+    const mkBtn = (label, fn, cls, attrKey, attrV) => {
+      const b = document.createElement("button");
+      b.textContent = label;
+      if (cls) b.className = cls;
+      if (attrKey) b.dataset[attrKey] = attrV;
+      b.onclick = fn;
+      return b;
+    };
+    const card = (title, meta, btns) => {
+      const c = document.createElement("div");
+      c.className = "scene-card";
+      c.innerHTML = '<div class="sc-info"><div class="sc-name">' + esc(title) + "</div>"
+        + '<div class="sc-meta">' + esc(meta) + "</div></div><div class=\"sc-btns\"></div>";
+      const bs = c.querySelector(".sc-btns");
+      btns.forEach(b => bs.appendChild(b));
+      list.appendChild(c);
+    };
+    const sec = txt => {
+      const h = document.createElement("div");
+      h.className = "bil-sec";
+      h.textContent = txt;
+      list.appendChild(h);
+    };
+    sec("Bibliothèque de light plots");
+    for (let i = 0; i < Scene.PLOTS.length; i++) {
+      const p = Scene.PLOTS[i];
+      const n = p.build().elements.length;
+      card(p.name, p.desc + " · " + n + " élém.", [
+        mkBtn("Appliquer", () => applyPlotScene(p.build(), "Plot appliqué : " + p.name), "mbtn", "plot", String(i)),
+      ]);
+    }
+    const prs = Object.values(store.presets).sort((a, b) => (b.at || 0) - (a.at || 0));
+    sec("Vos presets (" + prs.length + ")");
+    if (!prs.length) {
+      const h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = "Aucun preset — ouvrez une scène puis « Enregistrer la scène comme plot… ».";
+      list.appendChild(h);
+    }
+    for (const pr of prs) {
+      const d = new Date(pr.at || Date.now());
+      card(pr.name, pr.scene.elements.length + " élém. · "
+        + d.toLocaleDateString("fr-FR") + " " + d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }), [
+        mkBtn("Appliquer", () => applyPlotScene(pr.scene, "Preset appliqué : " + pr.name), "mbtn", "preset", pr.id),
+        mkBtn("Suppr", () => {
+          delete store.presets[pr.id];
+          Scene.saveStore(store);
+          renderPlotList();
+        }, "mbtn danger", "pdel", pr.id),
+      ]);
+    }
+  }
+
+  /* Applique un gabarit/preset : la scène courante est REMPLACÉE
+     (nouvel id, historique réinitialisé) — idiom btnNewScene/importJSON. */
+  function applyPlotScene(sc0, msg) {
+    const sc = Scene.sanitize(sc0);
+    if (!sc) { toast("Plot invalide"); return; }
+    sc.id = "sc-" + Date.now().toString(36);
+    sc.createdAt = Date.now();
+    sc.updatedAt = Date.now();
+    History.reset(sc);
+    S = sc;
+    store.scenes[S.id] = S;
+    store.current = S.id;
+    Scene.persist(S, store);
+    els.sceneName.value = S.name;
+    selId = null; previewSubjectId = null;
+    Render.markHeatDirty(); syncToggles(); buildInspector(); fitView(); requestRender();
+    closeModal(); toast(msg);
+  }
+
+  function savePlotPreset() {
+    const nm = (prompt("Nom du plot", S.name) || "").trim();
+    if (!nm) return;
+    store.presets = store.presets || {};
+    const id = "pr-" + Date.now().toString(36);
+    store.presets[id] = { id, name: nm, at: Date.now(), scene: JSON.parse(JSON.stringify(S)) };
+    Scene.saveStore(store);
+    renderPlotList();
+    toast("Plot enregistré : " + nm);
   }
 
   /* ══════════ Synchronisation Firebase (item 7, 2026-12-20) ══════════
