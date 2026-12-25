@@ -469,6 +469,97 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: var(-
   --veil:      rgba(30,34,42,.38);
 }
 
+/* P4d (2026-12-25) : quatre palettes Blushtools — même liste de
+   variables que [data-theme="atelier"] / "jour". */
+[data-theme="graphite"] {
+  --bg:        #101214;
+  --bg-2:      #16191d;
+  --bg-3:      #1c2026;
+  --bg-4:      #232830;
+  --line:      #2a2f38;
+  --line-2:    #383f4b;
+  --txt:       #d5d9e0;
+  --txt-dim:   #8a919e;
+  --txt-faint: #5a616e;
+  --amber:     #c9cfda;
+  --amber-dim: #8a919e;
+  --cyan:      #5fb0cd;
+  --green:     #78c489;
+  --red:       #dd6152;
+  --violet:    #a488d8;
+  --radius:    8px;
+  --stage:     #0c0e10;
+  --hint-bg:   rgba(16,18,20,.85);
+  --accent-ink:#14161a;
+  --veil:      rgba(6,8,10,.62);
+}
+[data-theme="tungsten"] {
+  --bg:        #140f0a;
+  --bg-2:      #1a1510;
+  --bg-3:      #211a13;
+  --bg-4:      #2b231a;
+  --line:      #352a1e;
+  --line-2:    #4b3c2a;
+  --txt:       #e3d6c2;
+  --txt-dim:   #a3937d;
+  --txt-faint: #736552;
+  --amber:     #f5a623;
+  --amber-dim: #b57a22;
+  --cyan:      #6aa8bd;
+  --green:     #93bd7f;
+  --red:       #d96a4e;
+  --violet:    #b08ad4;
+  --radius:    10px;
+  --stage:     #0f0b07;
+  --hint-bg:   rgba(20,15,10,.85);
+  --accent-ink:#1f1506;
+  --veil:      rgba(10,7,4,.62);
+}
+[data-theme="blueprint"] {
+  --bg:        #0d1520;
+  --bg-2:      #121b28;
+  --bg-3:      #172231;
+  --bg-4:      #1e2b3d;
+  --line:      #263649;
+  --line-2:    #33485f;
+  --txt:       #d3dde9;
+  --txt-dim:   #8b9bb0;
+  --txt-faint: #5d6e84;
+  --amber:     #5fa8ff;
+  --amber-dim: #3d78b8;
+  --cyan:      #63c2e0;
+  --green:     #7cc79a;
+  --red:       #e06a6a;
+  --violet:    #9d8bdf;
+  --radius:    6px;
+  --stage:     #0a1119;
+  --hint-bg:   rgba(13,21,32,.85);
+  --accent-ink:#0a1522;
+  --veil:      rgba(5,10,17,.62);
+}
+[data-theme="menthol"] {
+  --bg:        #0f1512;
+  --bg-2:      #141b17;
+  --bg-3:      #19221d;
+  --bg-4:      #202b25;
+  --line:      #27332c;
+  --line-2:    #35453c;
+  --txt:       #d2dcd6;
+  --txt-dim:   #8ba095;
+  --txt-faint: #5d7268;
+  --amber:     #6fe3b0;
+  --amber-dim: #45a97f;
+  --cyan:      #5fc2c9;
+  --green:     #86cf95;
+  --red:       #dd6a5c;
+  --violet:    #a68fd8;
+  --radius:    9px;
+  --stage:     #0b110e;
+  --hint-bg:   rgba(15,21,18,.85);
+  --accent-ink:#06140e;
+  --veil:      rgba(5,10,8,.62);
+}
+
 /* — Pastilles du sélecteur de thème (topbar) — */
 .theme-dot { padding: 5px 6px; line-height: 0; }
 .theme-dot .dot {
@@ -478,8 +569,24 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: var(-
 .theme-dot[data-theme="nuit"] .dot     { background: linear-gradient(135deg, #131519 52%, #f0a83c 52%); }
 .theme-dot[data-theme="atelier"] .dot  { background: linear-gradient(135deg, #16130f 52%, #e8a24a 52%); }
 .theme-dot[data-theme="jour"] .dot     { background: linear-gradient(135deg, #e8eaee 52%, #a2691a 52%); }
+.theme-dot[data-theme="graphite"] .dot { background: linear-gradient(135deg, #101214 52%, #c9cfda 52%); }
+.theme-dot[data-theme="tungsten"] .dot { background: linear-gradient(135deg, #140f0a 52%, #f5a623 52%); }
+.theme-dot[data-theme="blueprint"] .dot{ background: linear-gradient(135deg, #0d1520 52%, #5fa8ff 52%); }
+.theme-dot[data-theme="menthol"] .dot  { background: linear-gradient(135deg, #0f1512 52%, #6fe3b0 52%); }
 .theme-dot.on { background: var(--bg-4); }
 .theme-dot.on .dot { border-color: var(--amber); box-shadow: 0 0 0 2px color-mix(in srgb, var(--amber) 30%, transparent); }
+
+/* — Sélecteur de police (P4d, topbar) — */
+.font-sel {
+  background: var(--bg-3);
+  color: var(--txt-dim);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 11px;
+  font-family: inherit;
+  padding: 3px 4px;
+  max-width: 120px;
+}
 /* ══════════ Bilan électrique & plateau (nuit 2026-12-20) ══════════ */
 .bil-sec { margin: 16px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--txt-dim); }
 .bil-sec:first-child { margin-top: 0; }

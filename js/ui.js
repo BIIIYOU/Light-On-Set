@@ -1023,6 +1023,10 @@ const UI = (() => {
     $("btnExpPngRadar").onclick = dlRadarPNG;
     $("btnExpJson").onclick = exportJSON;
     $("btnExpCsvPos").onclick = () => dlCSV(dlName("-positions.csv"), posCSVRows(positionRows()));
+    /* Feuilles d'export 1/2/4-up (P4d) — planches composites PNG */
+    $("btnExpSheet1").onclick = () => dlSheet(1);
+    $("btnExpSheet2").onclick = () => dlSheet(2);
+    $("btnExpSheet4").onclick = () => dlSheet(4);
     $("btnImport").onclick = () => $("fileImport").click();
     $("fileImport").addEventListener("change", importJSON);
     els.sceneName.addEventListener("change", () => {
@@ -1036,7 +1040,13 @@ const UI = (() => {
     /* Thèmes (nuit 2026-12-20, chantier 5) : trois variantes du chrome
        persistées dans lumaplans:theme — le script inline du head a déjà
        posé data-theme avant le paint, on resynchronise pastilles + meta. */
-    const THEME_BG = { nuit: "#131519", atelier: "#16130f", jour: "#e8eaee" };
+    const THEME_BG = {
+      nuit: "#131519", atelier: "#16130f", jour: "#e8eaee",
+      /* P4d : palettes Blushtools — graphite (acier neutre), tungsten
+         (brun-orange profond), blueprint (bleu plan, accent #5fa8ff),
+         menthol (vert menthe) */
+      graphite: "#101214", tungsten: "#140f0a", blueprint: "#0d1520", menthol: "#0f1512",
+    };
     const applyTheme = name => {
       const t = THEME_BG[name] ? name : "nuit";
       if (t === "nuit") document.documentElement.removeAttribute("data-theme");
@@ -1050,6 +1060,47 @@ const UI = (() => {
     try { thSaved = localStorage.getItem("lumaplans:theme") || "nuit"; } catch (e) {}
     applyTheme(thSaved);
     document.querySelectorAll("#themeGroup .theme-dot").forEach(b => { b.onclick = () => applyTheme(b.dataset.theme); });
+
+    /* Polices (P4d) : 14 stacks système — équivalent hors-ligne des web
+       fonts Blushtools (rotary/Saira, eurobeat/Michroma, vfd/Doto…).
+       Posées en inline sur <html> : la variable --font de app.css les
+       consomme partout. Persistées lumaplans:font (id) + lumaplans:fontStack
+       (valeur, relue par le script inline du head avant le paint). */
+    const FONTS = [
+      ["sys", "Système (défaut)", ""],
+      ["grotesk", "Grotesque", "system-ui, 'Segoe UI', Roboto, sans-serif"],
+      ["humanist", "Humaniste", "'Segoe UI', Optima, Candara, 'Trebuchet MS', sans-serif"],
+      ["cond", "Condensée", "'Arial Narrow', 'Segoe UI', sans-serif"],
+      ["round", "Arrondie", "'Arial Rounded MT Bold', 'Segoe UI', system-ui, sans-serif"],
+      ["slab", "Slab", "Rockwell, 'Roboto Slab', Georgia, serif"],
+      ["serif", "Sérif", "Georgia, 'Times New Roman', serif"],
+      ["mono", "Monospace", "'Cascadia Code', Consolas, 'Courier New', monospace"],
+      ["rotary", "Rotary (Saira)", "'Saira', 'Oswald', 'Arial Narrow', sans-serif"],
+      ["eurobeat", "Eurobeat (Michroma)", "Michroma, 'Barlow Semi Condensed', 'Segoe UI', sans-serif"],
+      ["vfd", "VFD (Doto)", "'Doto', 'Chakra Petch', 'Share Tech Mono', monospace"],
+      ["emotion", "Émotion (Jura)", "Jura, 'Azeret Mono', 'Segoe UI', sans-serif"],
+      ["vmu", "VMU (Pixelify)", "'Pixelify Sans', Silkscreen, monospace"],
+      ["pc98", "PC-98 (DotGothic)", "'DotGothic16', 'MS Gothic', monospace"],
+    ];
+    const fontSel = $("fontSel");
+    if (fontSel) {
+      fontSel.innerHTML = FONTS.map(f => '<option value="' + f[0] + '">' + esc(f[1]) + "</option>").join("");
+      let fSaved = "";
+      try { fSaved = localStorage.getItem("lumaplans:font") || ""; } catch (e) {}
+      if (!FONTS.some(f => f[0] === fSaved)) fSaved = "sys";
+      const applyFont = id => {
+        const f = FONTS.find(x => x[0] === id);
+        if (f && f[2]) document.documentElement.style.setProperty("--font", f[2]);
+        else document.documentElement.style.removeProperty("--font");
+        try {
+          localStorage.setItem("lumaplans:font", id);
+          localStorage.setItem("lumaplans:fontStack", f && f[2] ? f[2] : "");
+        } catch (e) {}
+      };
+      applyFont(fSaved);
+      fontSel.value = fSaved;
+      fontSel.onchange = () => applyFont(fontSel.value);
+    }
 
     /* Mode client (2026-12-20) */
     $("btnClient").onclick = () => setClient(true);
@@ -1232,6 +1283,120 @@ const UI = (() => {
     a.click();
     toast("Export : " + a.download);
     requestRender();
+  }
+
+  /* ── Feuilles d'export 1/2/4-up (P4d) ──
+     Planches PNG composites (sémantique batch Blushtools) : chaque tuile
+     est capturée depuis le canvas principal — redessinée juste avant sa
+     capture — puis composée sur un canvas hors écran avec bandeau
+     (scène + date) et en-tête de tuile. 1 = plan ; 2 = plan + radar ;
+     4 = plan + radar + 3D + fiche texte. */
+  function grab3DPNG() {
+    const cv = $("plan");
+    if (!cv) return "";
+    const subjP = currentSubject();
+    const infoP = subjP ? Light.faceInfo(S, subjP) : { contribs: [], key: null, fill: null, ratio: 0 };
+    Render.renderScene3D(cv, S, subjP, infoP, v3);
+    try { return cv.toDataURL("image/png"); } catch (e) { return ""; }
+  }
+  function sheetImg(dataUrl) {
+    return new Promise(res => {
+      if (!dataUrl) { res(null); return; }
+      const im = new Image();
+      im.onload = () => res(im);
+      im.onerror = () => res(null);
+      im.src = dataUrl;
+    });
+  }
+  function sheetTileFrame(ctx, x, y, w, h, title) {
+    ctx.fillStyle = "#191c22";
+    ctx.fillRect(x, y - 26, w, 26);
+    ctx.strokeStyle = "#2c313b";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x, y, w, h);
+    ctx.fillStyle = "#d7dbe2";
+    ctx.font = "600 13px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(title, x + 8, y - 8);
+  }
+  function sheetFiche(ctx, x, y, w, h) {
+    /* Fiche texte : récapitulatif scène — salle, éléments positionnés. */
+    ctx.fillStyle = "#12141a";
+    ctx.fillRect(x, y, w, h);
+    ctx.textAlign = "left";
+    let ty = y + 28;
+    const line = (s, head) => {
+      if (ty > y + h - 12) return false;
+      ctx.fillStyle = head ? "#d7dbe2" : "#8b93a1";
+      ctx.font = (head ? "600 " : "") + "12px 'Segoe UI', sans-serif";
+      ctx.fillText(s, x + 12, ty);
+      ty += head ? 22 : 18;
+      return true;
+    };
+    line("Fiche scène", true);
+    line(S.name + " — " + new Date().toLocaleDateString("fr-FR"));
+    line("Salle " + S.room.w + " × " + S.room.h + " m · miroir " + (S.mirrorLine || "—")
+      + " · matériel × " + Math.round((S.fixtureScale || 1) * 100) + " %");
+    const order = { furniture: 0, gear: 1, subject: 2, camera: 3, light: 4 };
+    const elsS = [...S.elements].sort((a, b) => (order[a.kind] ?? 1) - (order[b.kind] ?? 1));
+    for (let i = 0; i < elsS.length; i++) {
+      const e = elsS[i];
+      if (!line(DATA.KIND_LABEL[e.kind] + " · " + (e.name || e.defId)
+        + " — " + e.x.toFixed(1) + ", " + e.y.toFixed(1) + " m")) {
+        line("… " + (elsS.length - i) + " éléments de plus", true);
+        break;
+      }
+    }
+  }
+  function dlSheet(n) {
+    const TW = 1024, TH = 768, GAP = 18, PAD = 26, HEAD = 96;
+    const cols = n === 1 ? 1 : 2;
+    const rows = n === 4 ? 2 : 1;
+    /* Captures successives depuis le canvas principal — chaque grab
+       redessine avant toDataURL ; le rendu courant revient au frame suivant. */
+    const planD = grabPlanPNG();
+    const radarD = n >= 2 ? grabRadarPNG() : "";
+    const threeD = n >= 4 ? grab3DPNG() : "";
+    requestRender();
+    const W = PAD * 2 + cols * TW + (cols - 1) * GAP;
+    const H = HEAD + rows * (TH + 30) - 30 + PAD;
+    Promise.all([sheetImg(planD), sheetImg(radarD), sheetImg(threeD)]).then(imgs => {
+      const cv = document.createElement("canvas");
+      cv.width = W; cv.height = H;
+      const ctx = cv.getContext("2d");
+      ctx.fillStyle = "#0e1013";
+      ctx.fillRect(0, 0, W, H);
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#f0a83c";
+      ctx.font = "700 20px 'Segoe UI', sans-serif";
+      ctx.fillText(S.name, PAD, 32);
+      ctx.fillStyle = "#8b93a1";
+      ctx.font = "12px 'Segoe UI', sans-serif";
+      ctx.fillText("Light on set — feuille " + n + "-up · " + new Date().toLocaleDateString("fr-FR")
+        + " · salle " + S.room.w + " × " + S.room.h + " m", PAD, 52);
+      const tiles = [["Plan", imgs[0]], ["Radar", imgs[1]], ["Vue 3D", imgs[2]], ["Fiche", null]];
+      for (let i = 0; i < n; i++) {
+        const col = i % 2, row = (i - col) / 2;
+        const x = PAD + col * (TW + GAP);
+        const y = HEAD + row * (TH + 30);
+        sheetTileFrame(ctx, x, y, TW, TH, tiles[i][0]);
+        const im = tiles[i][1];
+        if (im) {
+          const k = Math.min(TW / im.width, TH / im.height);
+          const iw = im.width * k, ih = im.height * k;
+          ctx.drawImage(im, x + (TW - iw) / 2, y + (TH - ih) / 2, iw, ih);
+        } else {
+          sheetFiche(ctx, x, y, TW, TH);
+        }
+      }
+      const url = cv.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.download = dlName("-feuille" + n + ".png");
+      a.href = url;
+      window.__lastSheet = { name: a.download, len: url.length };
+      a.click();
+      toast("Export : " + a.download);
+    });
   }
 
   /* ── Export / Import / Partage ── */
@@ -1505,6 +1670,13 @@ const UI = (() => {
       '<div class="insp-row"><label>Murs courbes</label><button class="mbtn" id="roomTrace">Tracer</button>' +
       (S.room.pts ? '<button class="mbtn" id="roomPtsClear">Rectangle</button>' : '') +
       '<span class="hint">' + (S.room.pts ? S.room.pts.length + " points tracés" : "polygone à la place du rectangle") + '</span></div>' +
+      '<div class="insp-row"><label>Ligne miroir</label><select id="roomMirror">' +
+      '<option value="">— masquée</option>' +
+      '<option value="lr">Verticale (lr)</option>' +
+      '<option value="ud">Horizontale (ud)</option>' +
+      '<option value="shot">Axe caméra → sujet</option>' +
+      '</select></div>' +
+      '<div class="insp-row"><label>Échelle matériel</label><input type="range" id="roomFs" min="50" max="200" step="5" value="' + Math.round((S.fixtureScale || 1) * 100) + '" style="flex:1"><span class="hint" id="roomFsVal" style="min-width:42px;text-align:right">' + Math.round((S.fixtureScale || 1) * 100) + ' %</span></div>' +
       '<div class="insp-row"><label>Photo sous-jacente</label><input type="file" id="ulFile" accept="image/*"></div>' +
       (ul ?
         '<div class="insp-row"><label>Largeur (m)</label><input type="number" id="ulW" min="0.5" max="60" step="0.25" value="' + (ul.w || 4) + '"></div>' +
@@ -1516,6 +1688,25 @@ const UI = (() => {
       (layNames.length ? '<div class="insp-row"><label>Calques</label><span class="hint">nom · nb · masquer/afficher (ligne « Calque » dans l\'inspecteur)</span></div>' + layHtml : '') +
       '<div class="modal-actions" style="margin-top:12px"><button class="mbtn" id="roomApply">Appliquer</button><span class="hint">Le plan est recadré après application. La finition nourrit les rebonds des murs.</span></div>';
     $("roomFin").value = S.room.fin || "blanc";
+    $("roomMirror").value = S.mirrorLine || "";
+
+    /* Ligne miroir (P4d) */
+    $("roomMirror").onchange = () => {
+      History.push(S);
+      S.mirrorLine = $("roomMirror").value;
+      afterChange(true); requestRender();
+    };
+
+    /* Échelle matériel (P4d) — live au glissement (50 à 200 %) */
+    let fsPushed = false;
+    const fsEl = $("roomFs");
+    fsEl.addEventListener("input", () => {
+      if (!fsPushed) { History.push(S); fsPushed = true; }
+      S.fixtureScale = +fsEl.value / 100;
+      $("roomFsVal").textContent = fsEl.value + " %";
+      requestRender();
+    });
+    fsEl.addEventListener("change", () => { fsPushed = false; afterChange(true); });
 
     /* Dimensions + recadrage */
     $("roomApply").onclick = () => {
@@ -3241,6 +3432,43 @@ const UI = (() => {
         row("Faisceau (zoom)", rng(el.beamOverride || (model.zoom ? model.beam : modZ.spread), zr[0], zr[1], 0.5,
           v => { el.beamOverride = v; }, v => (+v).toString().replace(".", ",") + "°"));
       }
+
+      /* ── Photométrie constructeur (P4d) : table Blushtools (DATA.PHOTO)
+         — intensités en candela : nu ouvert + accessoires par angle.
+         src « est » = valeur estimée par Blushtools (pas mesurée). ── */
+      sec("Photométrie (cd)");
+      const phName = el.name || (model ? model.brand + " " + model.name : "");
+      const ph = DATA.photoOf(phName);
+      const fmtCd = n => Math.round(n).toLocaleString("fr-FR") + " cd";
+      const phFlag = x => (x === "est" ? " <i>(est.)</i>" : "");
+      const phBox = document.createElement("div");
+      phBox.className = "insp-info";
+      if (!ph) {
+        phBox.innerHTML = "Aucune entrée constructeur pour « " + esc(phName) + " » (table Blushtools).";
+      } else {
+        let phH = "";
+        if (ph.open) {
+          if (ph.open.focus && ph.open.focus.length) {
+            phH += "Zoom : " + ph.open.focus.map(f => f[0] + "° " + fmtCd(f[1])).join(" · ");
+          } else {
+            phH += "Nu ouvert " + (ph.open.deg != null ? ph.open.deg + "°" : "") + " → " + fmtCd(ph.open.cd) + phFlag(ph.open.src);
+          }
+        }
+        if (ph.soft) phH += " · diffusion douce";
+        if (ph.lamp) phH += " · " + esc(ph.lamp);
+        if (ph.fixed) phH += " · faisceau figé";
+        if (ph.def) phH += " · réflecteur par défaut « " + esc(ph.def) + " »";
+        for (const a of ph.a$ || []) {
+          if (a.focus && a.focus.length) {
+            phH += "<br>" + esc(a.id) + " — zoom : " + a.focus.map(f => f[0] + "° " + fmtCd(f[1])).join(" · ") + phFlag(a.src);
+          } else {
+            phH += "<br>" + esc(a.id) + (a.deg != null ? " " + a.deg + "°" : "") + " → " + fmtCd(a.cd)
+              + phFlag(a.src) + (a.opt ? " · " + esc(a.opt) : "");
+          }
+        }
+        phBox.innerHTML = phH || "Entrée trouvée — pas de valeur cd.";
+      }
+      row("Candela", phBox);
 
       /* ── Alimentation (2026-12-20) : auto (par défaut du modèle),
          forcée secteur ou batterie (catalogue BATTERIES). La batterie

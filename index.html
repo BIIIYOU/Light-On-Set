@@ -16,6 +16,12 @@ try {
   var LOS_THEME = localStorage.getItem("lumaplans:theme") || "nuit";
   if (LOS_THEME !== "nuit") document.documentElement.setAttribute("data-theme", LOS_THEME);
 } catch (e) {}
+/* Police (P4d) : stack système persistée par ui.js (lumaplans:fontStack),
+   posée avant le paint — la variable --font de app.css la consomme. */
+try {
+  var LOS_FONT = localStorage.getItem("lumaplans:fontStack");
+  if (LOS_FONT) document.documentElement.style.setProperty("--font", LOS_FONT);
+} catch (e) {}
 </script>
 </head>
 <body>
@@ -55,10 +61,15 @@ try {
     <button id="btnClient" class="tb-btn" title="Mode client (C) — présentation écran plein">⛶</button>
   </div>
 
-  <div class="tb-group" id="themeGroup" title="Thème de l'interface">
+  <div class="tb-group" id="themeGroup" title="Thème et police de l'interface">
     <button class="tb-btn theme-dot" data-theme="nuit" title="Nuit — sombre"><span class="dot"></span></button>
     <button class="tb-btn theme-dot" data-theme="atelier" title="Atelier — bois chaud"><span class="dot"></span></button>
     <button class="tb-btn theme-dot" data-theme="jour" title="Jour — clair"><span class="dot"></span></button>
+    <button class="tb-btn theme-dot" data-theme="graphite" title="Graphite — acier neutre (P4d)"><span class="dot"></span></button>
+    <button class="tb-btn theme-dot" data-theme="tungsten" title="Tungsten — brun-orange profond (P4d)"><span class="dot"></span></button>
+    <button class="tb-btn theme-dot" data-theme="blueprint" title="Blueprint — bleu plan (P4d)"><span class="dot"></span></button>
+    <button class="tb-btn theme-dot" data-theme="menthol" title="Menthol — vert menthe (P4d)"><span class="dot"></span></button>
+    <select id="fontSel" class="font-sel" title="Police de l'interface — 14 stacks système (P4d)"></select>
   </div>
 
   <div class="tb-group">
@@ -193,6 +204,14 @@ try {
           <button id="btnExpJpgPlan" class="mbtn">🖼 JPG — Plan</button>
           <button id="btnExpPngPlan" class="mbtn">🖼 PNG — Plan</button>
           <button id="btnExpPngRadar" class="mbtn">🖼 PNG — Radar</button>
+        </div>
+      </div>
+      <div class="exp-group">
+        <span class="exp-cap">Feuilles (planches)</span>
+        <div class="modal-actions">
+          <button id="btnExpSheet1" class="mbtn">🗂 Feuille 1-up — plan</button>
+          <button id="btnExpSheet2" class="mbtn">🗂 Feuille 2-up — plan + radar</button>
+          <button id="btnExpSheet4" class="mbtn">🗂 Feuille 4-up — plan + radar + 3D + fiche</button>
         </div>
       </div>
       <div class="exp-group">

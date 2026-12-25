@@ -199,6 +199,8 @@ const Render = (() => {
     drawPaths(ctx, scene, view, warnsC);
     /* — Power paths (P4b) : câbles source → lumières secteur, sous les éléments — */
     drawPowerPaths(ctx, scene, view);
+    /* — Ligne miroir (P4d) : axe lr / ud / shot, sous les éléments — */
+    if (scene.mirrorLine) drawMirrorLine(ctx, scene, view);
     window.__chemins = {
       nWarn: warnsC.length,
       cams: scene.elements.filter(e => e.kind === "camera").length,
@@ -308,6 +310,58 @@ const Render = (() => {
     ctx.textAlign = "left";
     ctx.fillText(trace.length + " pts — Entrée : valide · clic 1er point : ferme · Échap : annule",
       X(last[0]) + 10, Y(last[1]) - 8);
+    ctx.restore();
+  }
+
+  /* ── P4d : ligne miroir ─────────────────────────────────────────
+     Reprend la sémantique Blushtools : "lr" → verticale (x = centre),
+     "ud" → horizontale (y = centre), "shot" → axe caméra → sujet.
+     Centre = premier sujet, sinon centre de la salle (ou de l'enveloppe
+     du polygone de murs). Pointillés bleus + pastille au centre. */
+  function drawMirrorLine(ctx, scene, view) {
+    const S = view.scale, X = x => x * S + view.ox, Y = y => y * S + view.oy;
+    let cxM = scene.room.w / 2, cyM = scene.room.h / 2;
+    const pts = Array.isArray(scene.room.pts) ? scene.room.pts : null;
+    if (pts && pts.length >= 3) {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const p of pts) {
+        if (p[0] < x0) x0 = p[0]; if (p[1] < y0) y0 = p[1];
+        if (p[0] > x1) x1 = p[0]; if (p[1] > y1) y1 = p[1];
+      }
+      cxM = (x0 + x1) / 2; cyM = (y0 + y1) / 2;
+    }
+    const sub = scene.elements.find(e => e.kind === "subject");
+    if (sub) { cxM = sub.x; cyM = sub.y; }
+    /* Direction monde (ux,uy) — défaut lr = verticale */
+    let ux = 0, uy = 1;
+    if (scene.mirrorLine === "ud") { ux = 1; uy = 0; }
+    else if (scene.mirrorLine === "shot") {
+      const cam = scene.elements.find(e => e.kind === "camera");
+      if (cam) {
+        const dx = cxM - cam.x, dy = cyM - cam.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 0.01) { ux = dx / d; uy = dy / d; }
+      }
+    }
+    /* Segment long débordant la salle (tronqué par le canvas) */
+    const L = Math.max(scene.room.w, scene.room.h) * 1.5;
+    ctx.save();
+    ctx.strokeStyle = "rgba(122,158,214,0.55)";
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.moveTo(X(cxM - ux * L), Y(cyM - uy * L));
+    ctx.lineTo(X(cxM + ux * L), Y(cyM + uy * L));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    /* Pastille au centre + étiquette */
+    ctx.fillStyle = "rgba(122,158,214,0.9)";
+    ctx.beginPath(); ctx.arc(X(cxM), Y(cyM), 3.2, 0, Math.PI * 2); ctx.fill();
+    ctx.font = "10px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    const lbl = scene.mirrorLine === "shot" ? "miroir — axe caméra → sujet"
+      : scene.mirrorLine === "ud" ? "miroir — horizontale (ud)" : "miroir — verticale (lr)";
+    ctx.fillText(lbl, X(cxM) + 10, Y(cyM) - 9);
     ctx.restore();
   }
 
@@ -864,6 +918,20 @@ const Render = (() => {
 
   /* ─────────── Éléments ─────────── */
   function drawElement(ctx, el, view, ui) {
+    /* P4d : échelle du matériel (fixtureScale) — gear + light uniquement,
+       autour du point de pose (faisceaux/cones restent à l'échelle monde).
+       Pas de save ici : tous les callers (renderPlan éléments + fantôme,
+       drawElementIcon) englobent l'appel d'un save/restore qui remet la
+       CTM. view.scene absent = icônes palette/inspecteur → échelle 1. */
+    if (el.kind === "light" || el.kind === "gear") {
+      const k = Math.min(2, Math.max(0.5, (view.scene && view.scene.fixtureScale) || 1)) * (el.fxSize || 1);
+      if (k !== 1) {
+        const cx = X(view, el.x), cy = Y(view, el.y);
+        ctx.translate(cx, cy);
+        ctx.scale(k, k);
+        ctx.translate(-cx, -cy);
+      }
+    }
     switch (el.kind) {
       case "subject":  return drawSubject(ctx, el, view);
       case "camera":   return drawCamera(ctx, el, view);

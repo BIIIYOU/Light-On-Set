@@ -1699,13 +1699,64 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     clic non sélectif), modale Plateau (4 blocs), tracé fonctionnel
     (3 clics + Entrée → 3 points), 0 erreur — **verte 17/17**. — sw **v54**.
 
+45. **Redo Blushtools — export & UI : photométrie, miroir, échelle,
+    thèmes, polices, feuilles (P4d)** (2026-12-25) — dernière
+    sous-phase des 4 : mirrorLine, fixtureScale, table cd constructeur,
+    thèmes +4, polices, feuilles d'export 1/2/4-up.
+
+    - **Photométrie (`DATA.PHOTO`)** : table Blushtools recopiée dans
+      data.js — **224 entrées** `{match[], def, open {deg,cd} ou focus
+      [[deg,cd]…], a$ [{id,deg,cd}|focus, src « est » = estimée]}`.
+      `photoOf(name)` trouve l'entrée dont un mot-clé est contenu dans
+      le nom (ou l'inverse) ; l'**inspecteur lumière** gagne une section
+      « Photométrie (cd) » : nu ouvert/zoom, diffusion douce, lamp,
+      faisceau figé, réflecteur par défaut, puis accessoires par angle
+      (zooms fresnel…), valeur estimée marquée *(est.)*.
+    - **Ligne miroir** : select de la modale Plateau — `scene.mirrorLine`
+      `"" | "lr"` (verticale) `| "ud"` (horizontale) `| "shot"` (axe
+      caméra → sujet). Dessinée sous les éléments : pointillés bleus
+      [10,6], centre = premier sujet (sinon centre de la salle ou de
+      l'enveloppe du polygone de murs), pastille centrale + étiquette.
+    - **Échelle matériel** : `scene.fixtureScale` 0,5–2 (slider de la
+      modale Plateau, live) — `drawElement` met à l'échelle **gear +
+      light** autour du point de pose (cônes et nappes restent à
+      l'échelle monde) ; multiplicateur par élément `el.fxSize`. Les
+      icônes palette/inspecteur ne suivent pas (view sans scene).
+    - **Thèmes +4** (palettes Blushtools) : graphite (acier neutre),
+      tungsten (brun-orange profond), blueprint (bleu plan, accent
+      #5fa8ff), menthol (vert menthe) — blocs CSS `[data-theme]`
+      complets + pastilles + THEME_BG + meta theme-color. **7 thèmes**.
+    - **14 polices** : select de la topbar — 14 **stacks système**
+      (équivalents hors-ligne des web fonts Blushtools : rotary/Saira,
+      eurobeat/Michroma, vfd/Doto, emotion/Jura, vmu/Pixelify,
+      pc98/DotGothic…) posées en `--font` inline sur `<html>`,
+      persistées lumaplans:font (+ fontStack relu par le script du head
+      avant le paint).
+    - **Feuilles 1/2/4-up** (hub Export, groupe « Feuilles ») : planche
+      PNG composite — 1 = plan, 2 = plan + radar, 4 = plan + radar +
+      3D + fiche texte (scène, salle, éléments positionnés). Chaque
+      tuile est capturée depuis le canvas principal (redessinée avant
+      capture), bandeau scène + date, fichier
+      lightonset-⟨slug⟩-feuilleN.png.
+
+    **Sonde** — `probe-p4d.js` (9383) : phase 0 vm — PHOTO 224, photoOf
+    (storm → refl45 80 360 cd, inconnu → null), newScene/sanitize
+    (mirrorLine/fixtureScale, clamp 0,5–2) ; CDP — miroir lr/ud/shot
+    (diff 1 431/2 898/3 428 px + boîtes bleues 20/18/21 px), extinction,
+    fixtureScale 2× (diff 5 769 px à l'aller et au retour), clic lumière
+    → « Photométrie (cd) » (De Sisti F20 D → zoom 10° 845 000 cd),
+    thème graphite (data-theme + meta + --bg + localStorage), fontSel 14
+    → mono → --font, modale Plateau (miroir + échelle 100 %), feuilles
+    86 202 / 613 990 octets, 0 erreur — **verte 17/17 dès le 1er run**.
+    — sw **v55**.
+
 ---
 
 ## Structure du projet
 
 ```
 index.html            page unique
-css/app.css           thèmes Nuit / Atelier / Jour (variables CSS + surcouches)
+css/app.css           7 thèmes Nuit → Menthol (variables CSS + surcouches)
 js/data.js            catalogues (286 lumières, 42 modificateurs, 12 gélatines,
                       33 caméras à capteurs réels, 150 objectifs par marque,
                       21 profils d'image, 53 pièces de matériel (dont 4
@@ -1714,7 +1765,8 @@ js/data.js            catalogues (286 lumières, 42 modificateurs, 12 gélatines
                       dont 5 assises (seatH), 9 objets portés, 2 poses de
                       bras, 11 ratios,
                       6 batteries amovibles, 17 accessoires
-                      caméra, coiffures/barbes…)
+                      caméra, coiffures/barbes…, table photométrique
+                      constructeur 224 entrées cd (P4d))
 js/scene.js           modèle de scène, démo, undo/redo, localStorage,
                       partage URL, migration des anciennes scènes
 js/lighting.js        moteur lumière (intensité, cônes, ombres, visages,
@@ -1972,6 +2024,7 @@ node tools/probe-catalogue.js                           # catalogue blush 286 lu
 node tools/probe-p4a.js                                 # éléments plateau P4a : 10 gear, 2D/3D, palette (CDP + vm)
 node tools/probe-p4b.js                                 # électrique P4b : circuits, breakers, power paths (CDP + vm)
 node tools/probe-p4c.js                                 # plan P4c : rotation, murs courbes, underlay, calques (CDP + vm)
+node tools/probe-p4d.js                                 # export & UI P4d : photométrie, miroir, échelle, thèmes, feuilles (CDP + vm)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

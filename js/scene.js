@@ -24,6 +24,8 @@ const Scene = (() => {
       },
       rot: 0,                      /* P4c : rotation du canvas (radians, centre = salle) */
       layersHidden: [],            /* P4c : noms de calques masqués */
+      mirrorLine: "",              /* P4d : ligne miroir "" | "lr" | "ud" | "shot" */
+      fixtureScale: 1,             /* P4d : échelle du matériel (0.5 à 2) */
       elements: [],
       shots: [],                       // §5.5 : liste de cadrages (shot list)
       packed: {},                      // checklist matériel : clés cochées
@@ -155,6 +157,9 @@ const Scene = (() => {
     if (!Array.isArray(s.layersHidden)) s.layersHidden = [];
     if (s.room.pts && !Array.isArray(s.room.pts)) s.room.pts = null;
     if (s.underlay && !s.underlay.src) s.underlay = null;
+    /* P4d : ligne miroir + échelle matériel (anciennes scènes → défauts) */
+    if (["lr", "ud", "shot"].indexOf(s.mirrorLine) < 0) s.mirrorLine = "";
+    s.fixtureScale = Math.min(2, Math.max(0.5, +s.fixtureScale || 1));
     s.elements = s.elements.filter(e => e && typeof e === "object" && e.kind && e.id);
     for (const e of s.elements) {
       if (typeof e.x !== "number" || typeof e.y !== "number") { e.x = 4; e.y = 3; }
