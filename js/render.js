@@ -4027,7 +4027,9 @@ const Render = (() => {
              l'inspecteur, défaut ph catalogue 1,5 à 2,6 m), pied
              3 jambes, tête grip, trame visible sur les soies. */
           const gh3 = el.height || ((Light.GEAR_H && Light.GEAR_H[el.defId]) || 1.8);
-          const pw = (el.w || 1.2) * scaleX;
+          /* Chantier G : foreshortment du block vu de côté */
+          const f8g = Math.max(0.25, Math.abs(Math.cos((el.rot || 0) - rot)));
+          const pw = (el.w || 1.2) * scaleX * f8g;
           const top = p.py - gh3 * scaleY, bot = p.py - gh3 * 0.42 * scaleY;
           const isSoie = gd3.transmit !== undefined;
           ctx.strokeStyle = "#4a515e"; ctx.lineWidth = 1.3;
@@ -4464,6 +4466,78 @@ const Render = (() => {
             ctx.moveTo(p.sx - bw3 * 0.18, p.py - bh3); ctx.lineTo(p.sx - bw3 * 0.18, p.py);
             ctx.moveTo(p.sx + bw3 * 0.18, p.py - bh3); ctx.lineTo(p.sx + bw3 * 0.18, p.py);
             ctx.stroke();
+          } else if (shape === "reel" || /^reel-/.test(el.defId)) {
+            /* Chantier G : câble au reel — disque posé à plat, moyeu,
+               axe et poignée ; une partie de câble déroulé au sol */
+            const rrR = Math.max(5, (el.w || 0.6) * scaleX * 0.5);
+            const ryR = rrR * 0.34;
+            ctx.fillStyle = "#2b2e35";
+            ctx.beginPath();
+            ctx.ellipse(p.sx, p.py - ryR * 0.6, rrR, ryR, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,0.45)"; ctx.lineWidth = 1; ctx.stroke();
+            /* flanc du disque (épaisseur) */
+            ctx.fillStyle = "#33363d";
+            rr(ctx, p.sx - rrR, p.py - ryR * 0.6, rrR * 2, ryR * 0.9, ryR * 0.4);
+            ctx.fill();
+            ctx.fillStyle = "#454c58";
+            ctx.beginPath();
+            ctx.ellipse(p.sx, p.py - ryR * 0.6, rrR * 0.30, ryR * 0.30, 0, 0, Math.PI * 2);
+            ctx.fill();
+            /* câble déroulé : boucle plate au sol */
+            ctx.strokeStyle = "#191b20"; ctx.lineWidth = Math.max(1.4, ryR * 0.22);
+            ctx.beginPath();
+            ctx.ellipse(p.sx + rrR * 0.9, p.py + ryR * 0.35, rrR * 0.55, ryR * 0.30, 0.2, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (shape === "bank" || /^bank-/.test(el.defId)) {
+            /* Chantier G : générateur/banque d'alim — boîte posée, facade
+               de prises, LED verte allumée, anse */
+            const wB = (el.w || 0.7) * scaleX;
+            const hB = Math.max(6, (el.height || 0.5) * scaleY);
+            ctx.fillStyle = "#3d434e";
+            rr(ctx, p.sx - wB / 2, p.py - hB, wB, hB, 2);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1; ctx.stroke();
+            ctx.fillStyle = "#23262d";
+            rr(ctx, p.sx - wB * 0.38, p.py - hB * 0.78, wB * 0.76, hB * 0.5, 1.5);
+            ctx.fill();
+            for (let i = 0; i < 3; i++) {
+              ctx.fillStyle = "#454c58";
+              ctx.beginPath();
+              ctx.arc(p.sx - wB * 0.22 + i * wB * 0.22, p.py - hB * 0.53, Math.min(1.7, hB * 0.14), 0, Math.PI * 2);
+              ctx.fill();
+            }
+            /* LED verte */
+            ctx.fillStyle = "#5fd08a";
+            ctx.beginPath();
+            ctx.arc(p.sx + wB * 0.36, p.py - hB * 0.86, Math.min(1.8, hB * 0.13), 0, Math.PI * 2);
+            ctx.fill();
+            /* anse */
+            ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(p.sx - wB * 0.14, p.py - hB);
+            ctx.lineTo(p.sx - wB * 0.10, p.py - hB - 3);
+            ctx.lineTo(p.sx + wB * 0.10, p.py - hB - 3);
+            ctx.lineTo(p.sx + wB * 0.14, p.py - hB);
+            ctx.stroke();
+          } else if (/^nappe/.test(el.defId)) {
+            /* Chantier G : nappe de câbles — bande plate posée au sol,
+               nervures transversales, deux passe-câbles aux extrémités */
+            const wN = (el.w || 1.5) * scaleX;
+            const hN = Math.max(3, 0.05 * scaleY);
+            ctx.fillStyle = "#1d2026";
+            rr(ctx, p.sx - wN / 2, p.py - hN, wN, hN, hN / 2);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1; ctx.stroke();
+            ctx.strokeStyle = "rgba(255,255,255,0.10)"; ctx.lineWidth = 1;
+            ctx.beginPath();
+            const nN = Math.max(3, Math.round(wN / 14));
+            for (let i = 1; i < nN; i++) {
+              const xN = p.sx - wN / 2 + wN * i / nN;
+              ctx.moveTo(xN, p.py - hN + 0.5);
+              ctx.lineTo(xN, p.py - 0.5);
+            }
+            ctx.stroke();
           } else {
             /* Brique (apple box) */
             const bh3 = Math.max(5, 0.3 * scaleY);
@@ -4486,10 +4560,133 @@ const Render = (() => {
         return;
       }
 
+      /* Chantier G (2026-12-25) : second sujet — même squelette 2.5D que
+         le buste de référence (siège, buste, jambes, bras, tête, cheveux),
+         SANS traits, lunettes ni objets portés. Avant : sans branche, il
+         tombait dans le mobilier ci-dessous — furnById sans sa defId →
+         f = {} → boîte grise générique. */
+      if (el.kind === "subject") {
+        const s2 = el;
+        const skinL2 = 0.34 + 0.66 * amb, shirtL2 = 0.3 + 0.7 * amb;
+        const headH2 = Light.headHeightOf(s2);
+        const headR2 = (s2.headR || 0.105) * scaleY;
+        const shW2 = (s2.shoulders || 0.46) / 2 * scaleX;
+        const hc2 = s2.hairColor || "#2c2620";
+        const st2 = s2.hair || "court";
+        const fem2 = s2.sex === "femme";
+        const assis2 = s2.pose === "assis";
+        const seatF2 = assis2 && s2.seat ? DATA.furnById[s2.seat] : null;
+        const seatH2 = assis2 ? ((seatF2 && seatF2.seatH) || 0.45) : 0;
+        const seatY2 = p.py - seatH2 * scaleY;
+        const bx = p.sx;                    /* axe du buste, ancré au sol projeté */
+        const d2 = Math.hypot(s2.x - subj.x, s2.y - subj.y);
+        if (assis2) {
+          /* Siège simple : plateau ellipse + 3 pieds écartés */
+          const stR2 = Math.max(shW2 * 0.75, ((seatF2 && seatF2.w) || 0.36) * scaleX * 0.5);
+          ctx.fillStyle = shade(seatF2 ? (seatF2.color || "#6b5138") : "#6b5138", 0.42 + 0.58 * amb);
+          ctx.beginPath();
+          ctx.ellipse(bx, seatY2, stR2, Math.max(3, stR2 * 0.32), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(28,22,16,0.5)"; ctx.lineWidth = 1; ctx.stroke();
+          ctx.strokeStyle = shade("#4a3826", 0.42 + 0.58 * amb);
+          ctx.lineWidth = Math.max(1.6, headR2 * 0.10);
+          ctx.beginPath();
+          for (const a2 of [Math.PI * 0.5, Math.PI * 1.15, Math.PI * 1.85]) {
+            ctx.moveTo(bx + Math.cos(a2) * stR2 * 0.5, seatY2 + 2);
+            ctx.lineTo(bx + Math.cos(a2) * stR2 * 1.05, p.py);
+          }
+          ctx.stroke();
+        }
+        /* Buste (mêmes ratios que le buste de référence) */
+        const k32 = (s2.shoulders || 0.46) / (2 * (s2.headR || 0.105));
+        const bw2 = 0.78 * k32 * headR2;
+        const cw2 = 0.39 * k32 * headR2;
+        const headY2 = p.py - headH2 * scaleY;
+        const shY2 = p.py - headH2 * scaleY + headR2 * 0.78;
+        const hipY2 = assis2 ? seatY2 : p.py - 0.46 * headH2 * scaleY;
+        ctx.fillStyle = shade(s2.shirt, shirtL2);
+        ctx.beginPath();
+        ctx.moveTo(bx - bw2, hipY2);
+        ctx.quadraticCurveTo(bx - bw2, shY2 + headR2 * 0.08, bx - cw2, shY2);
+        ctx.quadraticCurveTo(bx, shY2 + headR2 * 0.38, bx + cw2, shY2);
+        ctx.quadraticCurveTo(bx + bw2, shY2 + headR2 * 0.08, bx + bw2, hipY2);
+        ctx.closePath();
+        ctx.fill();
+        /* Jambes + chaussures */
+        const legX2 = shW2 * 0.42, legW2 = shW2 * 0.36;
+        ctx.fillStyle = shade("#3a3f4a", 0.45 + 0.55 * amb);
+        if (assis2) {
+          for (const lx of [-1, 1]) {
+            rr(ctx, bx + lx * legX2 - legW2 * 0.95, seatY2 - 0.06 * scaleY,
+              legW2 * 1.9, 0.09 * scaleY, 0.03 * scaleY);
+            ctx.fill();                                   /* cuisse */
+          }
+        }
+        const legTop2 = assis2 ? seatY2 + 0.02 * scaleY : hipY2 - 0.05 * scaleY;
+        for (const lx of [-1, 1]) {
+          rr(ctx, bx + lx * legX2 - legW2 / 2, legTop2, legW2,
+            p.py - legTop2 - 0.05 * scaleY, legW2 * 0.4);
+          ctx.fill();                                     /* jambe / tibia */
+        }
+        ctx.fillStyle = shade("#22252c", 0.5 + 0.5 * amb);
+        for (const lx of [-1, 1]) {
+          rr(ctx, bx + lx * legX2 - legW2 * 0.72, p.py - 0.05 * scaleY,
+            legW2 * 1.44, 0.055 * scaleY, 0.02 * scaleY);
+          ctx.fill();                                     /* chaussure */
+        }
+        /* Bras (même pose que le sujet de référence) */
+        drawArms(ctx, bx, shY2, bw2,
+          assis2 ? seatY2 - shY2 : hipY2 - shY2 + 0.10 * scaleY,
+          s2.arms || "bas", s2.skin, s2.shirt, skinL2, shirtL2);
+        /* Col : V légèrement éclairci */
+        ctx.fillStyle = shade(s2.shirt, shirtL2 * 1.22);
+        ctx.beginPath();
+        ctx.moveTo(bx - headR2 * 0.52, shY2 - headR2 * 0.10);
+        ctx.lineTo(bx, shY2 + headR2 * 0.44);
+        ctx.lineTo(bx + headR2 * 0.52, shY2 - headR2 * 0.10);
+        ctx.closePath();
+        ctx.fill();
+        /* Cheveux : masse arrière selon la coiffure */
+        if (st2 !== "court" && st2 !== "ras" && st2 !== "pixie") {
+          const len2 = st2 === "long" ? headR2 * 2.6 : st2 === "mi-long" ? headR2 * 1.7 : headR2 * 1.2;
+          ctx.fillStyle = shade(hc2, 0.30 + 0.48 * amb);
+          rr(ctx, bx - headR2 * 1.15, headY2 - headR2 * 0.4, headR2 * 2.3,
+            headR2 * 1.1 + len2, headR2 * 0.55);
+          ctx.fill();
+        }
+        /* Cou + tête */
+        ctx.fillStyle = shade(s2.skin, skinL2 * 0.88);
+        ctx.fillRect(bx - headR2 * 0.42, headY2 - headR2 * 0.3, headR2 * 0.84, headR2 * 1.4);
+        ctx.beginPath();
+        ctx.ellipse(bx, headY2, headR2 * (fem2 ? 0.80 : 0.86), headR2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        /* Calotte + pattes (court/ras/pixie) */
+        ctx.fillStyle = shade(hc2, 0.4 + 0.6 * amb);
+        ctx.beginPath();
+        ctx.ellipse(bx, headY2 - headR2 * 0.32, headR2 * 0.92, headR2 * 0.75, 0, Math.PI, Math.PI * 2);
+        ctx.fill();
+        if (st2 === "ras" || st2 === "pixie" || st2 === "court") {
+          ctx.beginPath();
+          ctx.ellipse(bx, headY2 - headR2 * 0.42, headR2 * 0.88, headR2 * 0.52, 0, Math.PI, Math.PI * 2);
+          ctx.fill();
+          for (const ex of [-1, 1]) {
+            rr(ctx, bx + ex * headR2 * 0.80 - headR2 * 0.07, headY2 - headR2 * 0.38,
+              headR2 * 0.14, headR2 * 0.42, headR2 * 0.06);
+            ctx.fill();
+          }
+        }
+        labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5),
+          txt: (s2.name || "Sujet") + "  ·  " + mDist(d2) });
+        return;
+      }
+
       /* Mobilier : volumes lisibles par type (it10) — hauteurs réelles
          via Light.FURN_H (celles de l'occlusion), retombées au sol */
       const f = DATA.furnById[el.defId] || {};
-      const fw3 = (el.w || f.w || 1) * scaleX;
+      /* Chantier G : foreshortment — la largeur d'un meuble vu de côté
+         (rotation propre vs regard du sujet) se contracte comme en vrai */
+      const f8 = Math.max(0.25, Math.abs(Math.cos((el.rot || 0) - rot)));
+      const fw3 = (el.w || f.w || 1) * scaleX * f8;
       const fh3 = (Light.FURN_H && Light.FURN_H[el.defId] !== undefined
         ? Light.FURN_H[el.defId] : (f.h || FURN_H3[f.cat] || 1.0)) * scaleY;
       if (el.defId === "rug") {
@@ -4845,6 +5042,30 @@ const Render = (() => {
         ctx.beginPath();
         ctx.ellipse(cx - headR * 0.16, headY - headR * 0.62, headR * 0.40, headR * 0.24, -0.35, 0, Math.PI * 2);
         ctx.fill();
+        /* Rim glow 3D (chantier G — v2 du liseré F en aperçu) : demi-lune
+           de la couleur du contre sur le bord de la tête côté lumière.
+           Côté = position projetée de la lumière (pas de convention de
+           signe à deviner) ; les 3 plus forts contribs rim ≥ 4 %. */
+        {
+          const rims3 = info.contribs.filter(c => c.role === "rim" && c.pct >= 4 && c.el)
+            .sort((a, b) => b.pct - a.pct).slice(0, 3);
+          for (const cR of rims3) {
+            const pR = proj(cR.el);
+            const sideX = pR.sx >= cx ? 1 : -1;
+            const gx = cx + sideX * headR * 0.62;
+            const gr = headR * 1.10;
+            const gRim = ctx.createRadialGradient(gx, headY, gr * 0.12, gx, headY, gr);
+            gRim.addColorStop(0, Light.cssRGB(cR.color, 0.32));
+            gRim.addColorStop(1, Light.cssRGB(cR.color, 0));
+            ctx.save();
+            ctx.globalCompositeOperation = "lighter";
+            ctx.fillStyle = gRim;
+            ctx.beginPath();
+            ctx.ellipse(gx, headY, gr * 0.52, gr, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
         /* Barbe (teinte cheveux) : menton + moustache */
         if (subj.beard && subj.beard !== "none") {
           const bA3 = subj.beard === "stubble" ? 0.22 : subj.beard === "courte" ? 0.45 : 0.80;
@@ -5079,6 +5300,16 @@ const Render = (() => {
       ctx.fillStyle = "#9aa2b0";
       ctx.fillText(lb.txt, lx, lb.y);
     }
+    /* Sucre sondes (chantier G) : combien de seconds sujets la scène
+       contient + combien d'éléments sont foreshorttés (rotation propre
+       nettement différente du regard du sujet) */
+    let nSubj2 = 0, nRot = 0;
+    for (const q of scene.elements) {
+      if (q.id === subj.id) continue;
+      if (q.kind === "subject") nSubj2++;
+      if (Math.abs(Math.cos((q.rot || 0) - rot)) < 0.995) nRot++;
+    }
+    window.__f9 = { nSubj2: nSubj2, nRot: nRot };
     /* Repères géométriques du buste 3D (sondes probe-3d — item 13) */
     cv._lp3d3d = m3d;
     ctx.restore();

@@ -2006,6 +2006,33 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       offscreen attachent leur canvas avec une taille CSS fixe.
     sw **v64**.
 
+55. **R9 — Modèles 2.5D** — le second sujet devient un personnage,
+    les meubles se contractent de profil et le matériel électrique
+    retrouve sa forme.
+    - **Second sujet** (render.js, draw3DEl) — même squelette que le
+      buste de référence : siège (tabouret + 3 pieds si assis), buste
+      aux ratios k, jambes + chaussures, bras (drawArms), tête,
+      cheveux (masse arrière + calotte + pattes) — sans traits,
+      lunettes ni objets portés. Avant : il tombait dans la branche
+      mobilier (`furnById` sans sa defId) → boîte grise générique.
+    - **Foreshortment** — largeurs mobilier, block et cyc ×
+      `max(0,25, |cos(el.rot − subj.rot)|)` : un meuble de profil se
+      contracte comme en vrai.
+    - **Réel / power bank / nappe** — branches dédiées : disque +
+      moyeu + câble déroulé, boîte + prises + LED verte + anse, bande
+      plate nervurée. Avant : brique apple box.
+    - **Rim glow 3D** (v2 de F) — demi-lune de la couleur du contre
+      sur le bord de la tête côté lumière projetée (contribs rim
+      ≥ 4 %, trois plus forts, additif).
+    - **Sucre** — `__f9 {nSubj2, nRot}`.
+    - **Sonde** — `probe-r9.js` (9393) : 6/6 — `__f9` (nSubj2 1,
+      nRot 2), tête du 2e sujet debout au-dessus de l'ancienne boîte
+      (R>B — pas de gris), assis (siège + tête), cyc ×0,400 (cos 1,2
+      = 0,362), reel/bank/nappe dessinés, rim glow côté > opposé >
+      témoin éteint. Bug attrapé au passage : `bank-v230` (pas
+      bank-230) et canvas offscreen attaché avec taille CSS fixe.
+    sw **v65**.
+
 ---
 
 ## Structure du projet
@@ -2290,6 +2317,7 @@ node tools/probe-r5.js                                  # R5 : ciel & météo �
 node tools/probe-r6.js                                  # R6 : bibliothèque light plots — gabarits + presets (CDP)
 node tools/probe-r7.js                                  # R7 : ouvertures fenêtres/portes — jour qui entre (CDP)
 node tools/probe-r8.js                                  # R8 : peau & cheveux au contre — HAIR_TX, teinte rim, visées (CDP)
+node tools/probe-r9.js                                  # R9 : modèles 2.5D — seconds sujets, foreshortment, réels/banks/nappes (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
