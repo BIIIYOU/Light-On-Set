@@ -27,6 +27,7 @@ const Scene = (() => {
       mirrorLine: "",              /* P4d : ligne miroir "" | "lr" | "ud" | "shot" */
       fixtureScale: 1,             /* P4d : échelle du matériel (0.5 à 2) */
       sunCalc: { date: "", time: "", lat: 48.86, lon: 2.35, cap: 0 },  /* R2 : position solaire par date/heure/lieu */
+      weather: "none",            /* chantier B : ciel & météo none/haze/fog/rain/snow */
       elements: [],
       shots: [],                       // §5.5 : liste de cadrages (shot list)
       packed: {},                      // checklist matériel : clés cochées
@@ -171,6 +172,8 @@ const Scene = (() => {
       scc.lon = isFinite(+scc.lon) ? +scc.lon : 2.35;
       scc.cap = isFinite(+scc.cap) ? ((+scc.cap % 360) + 360) % 360 : 0;
     }
+    /* Chantier B : ciel & météo (anciennes scènes → dégagé) */
+    if (["none", "haze", "fog", "rain", "snow"].indexOf(s.weather) < 0) s.weather = "none";
     s.elements = s.elements.filter(e => e && typeof e === "object" && e.kind && e.id);
     for (const e of s.elements) {
       if (typeof e.x !== "number" || typeof e.y !== "number") { e.x = 4; e.y = 3; }

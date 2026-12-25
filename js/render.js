@@ -260,6 +260,9 @@ const Render = (() => {
     drawScaleBar(ctx, view, w, h);
     /* — Boussole (écran, chantier C) : Nord orienté par sunCalc.cap — */
     drawCompass(ctx, w, h, (scene.sunCalc && +scene.sunCalc.cap) || 0);
+    /* — Météo (écran, chantier B) : état courant pour les sondes — */
+    window.__wx = { w: scene.weather || "none",
+                    beam: (Light.WXF[scene.weather] || Light.WXF.none).beam };
   }
 
   /* ── P4c : photo sous-jacente + tracé de murs ─────────────────────
@@ -699,7 +702,7 @@ const Render = (() => {
      « lavage rasant » atténué, et l'éventail s'arrête peu après le
      point d'impact au sol. */
   function drawPool(ctx, el, view) {
-    const R = Light.resolve(el);
+    const R = Light.resolve(el, view.scene.weather);
     if (R.sun) return;   /* soleil (§5.2) : pas de nappe — il éclaire tout */
     const P = Light.pool(R);
     const S = view.scale;
@@ -751,7 +754,7 @@ const Render = (() => {
      loin, une lanterne large courtes), elle-même plafonnée par la
      géométrie (impact au sol + nappe, 30 m). Composite « lighter » hérité. */
   function drawCone(ctx, el, view) {
-    const R = Light.resolve(el);
+    const R = Light.resolve(el, view.scene.weather);
     /* Soleil (§5.2, 2026-12-20) : flèche de direction + petit disque —
        les rays sont parallèles, pas de cône. */
     if (R.sun) {
@@ -809,8 +812,10 @@ const Render = (() => {
        nappe pour que l'estompage avec la distance se LISE sur le plan.
        R1 bis : plafond 0,22 → 0,30 (0,08 + 0,22·p) — mesure _beam-profile :
        près de la source 0,29 vs 0,26 au milieu (nappe résiduelle) = chute
-       ~15 % à peine visible ; avec 0,30 le cœur passe à ~0,40. */
-    const a0 = clamp(0.08 + (el.power / 100) * 0.22, 0.06, 0.30);
+       ~15 % à peine visible ; avec 0,30 le cœur passe à ~0,40.
+       Chantier B : haze/fog → faisceaux plus virés (× beam). */
+    const wfB = (view.scene.weather && Light.WXF[view.scene.weather]) ? Light.WXF[view.scene.weather].beam : 1;
+    const a0 = clamp(0.08 + (el.power / 100) * 0.22, 0.06, 0.30) * wfB;
     /* Dureté du bord — exposant du cosinus centre→bord (Blush : ^0,65).
        Soie/diffusion → bords très mous ; panneau/tube → souples ;
        fresnel/spot nu → net ; lanterne ≥ 170° → enveloppe douce. */
@@ -1098,7 +1103,8 @@ const Render = (() => {
 
   function drawLight(ctx, el, view) {
     const S = view.scale;
-    const R = Light.resolve(el);
+    /* view.scene absent = icônes palette/inspecteur → météo none */
+    const R = Light.resolve(el, view.scene && view.scene.weather);
     const cx = X(view, el.x), cy = Y(view, el.y);
     ctx.save();
     ctx.translate(cx, cy);
@@ -3486,8 +3492,10 @@ const Render = (() => {
       const hy = p.py - (el.height || 2.2) * scaleY;
       const c = pctById[el.id];
       const col = c ? c.color : Light.lightColor(el);
-      const a = 0.05 + 0.3 * clamp((c ? c.pct : 4) / 100, 0, 1);
-      const R = Light.resolve(el);
+      /* Chantier B : météo → faisceaux 3D plus virés (haze/fog) */
+      const wfB3 = (scene.weather && Light.WXF[scene.weather]) ? Light.WXF[scene.weather].beam : 1;
+      const a = (0.05 + 0.3 * clamp((c ? c.pct : 4) / 100, 0, 1)) * wfB3;
+      const R = Light.resolve(el, scene.weather);
       const dAim = Math.min(R.poolDist, 9);
       const pa = proj({ x: el.x + R.dir.x * dAim, y: el.y + R.dir.y * dAim });
       const wAim = clamp(Math.tan(Math.min(R.spreadR / 2, 80 * D2R)) * dAim, 0.22, 2.6) * scaleX * 0.55;

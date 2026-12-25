@@ -1908,6 +1908,27 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       Ctrl+Z, drag 270 → 180, inspecteur soleil cap 180, champ 45 → rose 45.
     sw **v60**.
 
+51. **R5 — ciel & météo de scène** — `scene.weather` (none / haze / fog /
+    rain / snow), réglé depuis le modal Salle (« Ciel & météo »), appliqué
+    sur quatre voies (table `WXF`, lighting.js) :
+    - **Soleil / ciel** — facteur direct (haze 0,72 · fog 0,5 · rain 0,55 ·
+      snow 0,65) et coupole (0,85 / 0,7 / 0,8 / 0,9) multipliés dans
+      `resolve(el, weather)` → sunF et skyE. Tous les appelants passent la
+      météo : faceContrib, faceInfo, bounceContribs, wallBounceAt, meterAt,
+      floorShadows, rendu 2D/3D, inspecteur exposition.
+    - **Faisceaux** — lisibilité au rendu : alpha des cônes × beam
+      (haze 1,9 · fog 2,8 · rain 1,5 · snow 1,35), en 2D comme en 3D.
+    - **Sol** — renvoi du sol vers le sujet par pluie/neige (albédo 0,28 /
+      0,8) : 5 patches, lambertien, incidence soleil sin(hauteur) — ajouté
+      à wallBounceAt ; « none » = pas de terme (références des sondes
+      inchangées).
+    - **Sonde** — `window.__wx = {w, beam}` ; `probe-r5.js` (9389) : 11/11 —
+      sanitize, WXF, resolve (sunF 1/0,5/0,65, skyE ×0,7), renvoi sol
+      fog < none < rain < snow (763 / 1 379 / 1 978 / 4 415), soleil
+      direct × 0,65 (1 826 → 1 187), ciel ambiant × 0,9, sélecteur modal,
+      diff pixels haze → none 270 k.
+    sw **v61**.
+
 ---
 
 ## Structure du projet
@@ -2188,6 +2209,7 @@ node tools/probe-r1.js                                  # R1 : faisceau estompé
 node tools/probe-r2.js                                  # R2 : position solaire date/heure/lieu, autonomie auto, grip tissu (CDP)
 node tools/probe-r3.js                                  # R3 : lux au sujet — bilan, aperçu, badge radar (CDP)
 node tools/probe-r4.js                                  # R4 : boussole du plan — rose cliquable, cap bidirectionnel (CDP)
+node tools/probe-r5.js                                  # R5 : ciel & météo — facteurs WXF, renvoi sol, faisceaux (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

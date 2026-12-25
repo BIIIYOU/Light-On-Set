@@ -77,8 +77,23 @@ const Light = (() => {
   const SUNF = { clear: 1, hazy: 0.5, overcast: 1 / 6 };
   const SUNM = { clear: 0.18, hazy: 0.45, overcast: 0.85 };
 
+  /* Chantier B (2026-12-25) : ciel & météo de scène (scene.weather).
+     sun = facteur direct soleil · sky = coupole ambiante · beam =
+     lisibilité des faisceaux au rendu (virées de lumière dans les
+     voiles) · ground = albédo du sol pour le renvoi vers le sujet
+     (pluie : sol détrempé réfléchissant 0,28, neige 0,8 ; 0 = pas de
+     renvoi sol). Réglage « Salle » (modal room). */
+  const WXF = {
+    none: { sun: 1,    sky: 1,    beam: 1,    ground: 0 },
+    haze: { sun: 0.72, sky: 0.85, beam: 1.9,  ground: 0 },
+    fog:  { sun: 0.5,  sky: 0.7,  beam: 2.8,  ground: 0 },
+    rain: { sun: 0.55, sky: 0.8,  beam: 1.5,  ground: 0.28 },
+    snow: { sun: 0.65, sky: 0.9,  beam: 1.35, ground: 0.8 },
+  };
+
   /* ─────────── Paramètres résolus d'une lumière ─────────── */
-  function resolve(el) {
+  function resolve(el, weather) {
+    const wf = WXF[weather] || WXF.none;
     const model = DATA.lightById[el.modelId];
     const mod = DATA.modById[el.modifier] || DATA.modById.bare;
     const gel = DATA.gelById[el.gel] || DATA.gelById.none;
@@ -143,8 +158,8 @@ const Light = (() => {
          skyE proportionnel à la puissance (le « power » du soleil est son
          rhéostat) ; 0,222 = ciel Blushtools 20 000 cd / 90 000 cd clair. */
       sunCond: model.sun ? (SUNF[el.sunCond] ? el.sunCond : "clear") : "",
-      sunF: model.sun ? (SUNF[el.sunCond] || 1) : 1,
-      skyE: model.sun && el.sunSky !== false ? lumens / omega * 0.222 : 0,
+      sunF: model.sun ? (SUNF[el.sunCond] || 1) * wf.sun : 1,
+      skyE: model.sun && el.sunSky !== false ? lumens / omega * 0.222 * wf.sky : 0,
       /* Lobe de déborder (2026-12-24, Blushtools Sd) : têtes à lentille
          (fresnel, flash, tungsten — Dedolight) → 0,8 % linéaire jusqu'à
          60°. Panneaux et tubes (demi-angle ≥ 45°) : couverts par la
@@ -395,7 +410,7 @@ const Light = (() => {
   }
 
   function faceContrib(scene, subj, lightEl, occ) {
-    const R = resolve(lightEl);
+    const R = resolve(lightEl, scene.weather);
     const hp = headPoint(subj);
     /* Normale du visage (orientation du sujet, horizontale) */
     const n = { x: Math.cos(subj.rot), y: Math.sin(subj.rot) };
@@ -450,7 +465,7 @@ const Light = (() => {
   function bounceContribs(scene, subj, occ) {
     const out = [];
     const heads = scene.elements.filter(e => e.kind === "light" && e.on);
-    const resolvers = heads.map(resolve);
+    const resolvers = heads.map(L => resolve(L, scene.weather));
     for (const g of scene.elements) {
       const gdB = DATA.gearById[g.defId];
       if (g.kind !== "gear" || !gdB || !gdB.bounce) continue;
@@ -540,7 +555,7 @@ const Light = (() => {
   function wallBounceAt(scene, px, py, pz, nrm, occ) {
     const room = scene.room;
     const fin = WALL_FIN[room.fin] || WALL_FIN.blanc;
-    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(resolve);
+    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(L => resolve(L, scene.weather));
     if (!lights.length) return { level: 0, color: [0, 0, 0] };
     const walls = [
       { ax: 0, ay: 0, bx: room.w, by: 0, nx: 0, ny: 1 },
@@ -590,6 +605,47 @@ const Light = (() => {
         col[0] += cInc[0] / eInc * e * fin.tint[0];
         col[1] += cInc[1] / eInc * e * fin.tint[1];
         col[2] += cInc[2] / eInc * e * fin.tint[2];
+      }
+    }
+    /* Chantier B : renvoi du SOL (météo pluie / neige) — patches au sol,
+       normale vers le haut, albédo WF.ground (0,28 détrempé / 0,8 neige).
+       Météo « none » = pas de terme (références des sondes inchangées).
+       Soleil : incidence sur le sol = sin(hauteur) comme le mètre. */
+    const wfG = WXF[scene.weather];
+    if (wfG && wfG.ground > 0) {
+      const gp = [[room.w * 0.25, room.h * 0.25], [room.w * 0.75, room.h * 0.25],
+                  [room.w * 0.25, room.h * 0.75], [room.w * 0.75, room.h * 0.75],
+                  [room.w * 0.5, room.h * 0.5]];
+      for (const [gx, gy] of gp) {
+        const tx = px - gx, ty = py - gy, tz = pz;
+        const d2 = tx * tx + ty * ty + tz * tz;
+        if (d2 < 0.5) continue;
+        const d = Math.sqrt(d2);
+        const cosW = tz / d;                       /* le sol renvoie vers le haut */
+        if (cosW <= 0.05) continue;
+        const cosP = nrm ? -(tx * nrm.x + ty * nrm.y + tz * (nrm.z || 0)) / d : 0.5;
+        if (cosP <= 0.02) continue;
+        let eInc = 0;
+        const cInc = [0, 0, 0];
+        for (const L of lights) {
+          let lux = intensityAt(L, gx, gy, 0);
+          if (lux <= 0) continue;
+          const tr = transmission(scene, gx, gy, L.x, L.y, occ, 0, L.h);
+          if (tr <= 0) continue;
+          if (L.sun) lux *= Math.abs(L.axis.z);
+          const c = lux * tr;
+          eInc += c;
+          cInc[0] += L.color[0] * c; cInc[1] += L.color[1] * c; cInc[2] += L.color[2] * c;
+        }
+        if (eInc <= 0) continue;
+        const tr2 = transmission(scene, gx, gy, px, py, occ, 0, pz);
+        if (tr2 <= 0) continue;
+        const A = (room.w * room.h) / gp.length;   /* patch = quint du sol */
+        const e = eInc * wfG.ground * A * cosW * cosP / (Math.PI * d2);
+        sum += e;
+        col[0] += cInc[0] / eInc * e;
+        col[1] += cInc[1] / eInc * e;
+        col[2] += cInc[2] / eInc * e;              /* sol neutre (pas de teinte) */
       }
     }
     if (sum <= 0) return { level: 0, color: [0, 0, 0] };
@@ -708,7 +764,7 @@ const Light = (() => {
        ni la key ni le fill. Un seul soleil pris en compte. */
     for (const L of scene.elements) {
       if (L.kind !== "light" || !L.on) continue;
-      const RL = resolve(L);
+      const RL = resolve(L, scene.weather);
       if (!RL.sun || !RL.skyE) continue;
       const hpS = headPoint(subj);
       const lvl = RL.skyE * 0.5;
@@ -783,7 +839,7 @@ const Light = (() => {
      modèle qu'exposureEV). */
   function meterAt(scene, px, py, occ) {
     const MZ = 1.5;
-    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(resolve);
+    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(L => resolve(L, scene.weather));
     const parts = [];
     let skyE = 0;
     for (const L of lights) {
@@ -815,7 +871,7 @@ const Light = (() => {
      Pour chaque lumière : projection homothétique de l'emprise
      de chaque occultateur (sommet à topH) sur le sol z=0.    */
   function floorShadows(scene, lightEl) {
-    const R = resolve(lightEl);
+    const R = resolve(lightEl, scene.weather);
     if (R.h <= 0.25) return [];
     const occ = occluders(scene, { ignore: new Set([lightEl.id]) });
     const out = [];
@@ -1008,7 +1064,7 @@ const Light = (() => {
     const { w, h } = scene.room;
     const gw = Math.ceil(w / res), gh = Math.ceil(h / res);
     const data = new Float32Array(gw * gh);
-    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(resolve);
+    const lights = scene.elements.filter(e => e.kind === "light" && e.on).map(L => resolve(L, scene.weather));
     if (!lights.length) return { gw, gh, res, data, max: 0 };
     /* Ciel ambiant (2026-12-24) : hémisphère uniforme sur le sol —
        le plancher voit tout l'hémisphère (facteur 1, contrairement
@@ -1040,7 +1096,7 @@ const Light = (() => {
   return {
     D2R, clamp, cctToRGB, lightColor, cssRGB, cctOfRGB, gelCCT, resolve, intensityAt,
     occluders, transmission, faceContrib, bounceContribs, faceInfo, pathWarnings,
-    floorShadows, pool, heatGrid, headPoint, headHeightOf, toPct, EXPO_REF,
+    floorShadows, pool, heatGrid, headPoint, headHeightOf, toPct, EXPO_REF, WXF,
     fovOf, shotSizeOf, exposureEV, exposureBandOf, dofOf, focusDistOf, blurPxOf, reachOf, k1Of,
     wallBounceAt, WALL_FIN, WALL_H, meterAt,
     FURN_H, GEAR_H, rotPts, rectPts, circlePts, hexRGB,

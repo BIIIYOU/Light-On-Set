@@ -1710,6 +1710,13 @@ const UI = (() => {
       '<option value="bois">Bois clair (ρ 0,30)</option>' +
       '<option value="noir">Noir (ρ 0,10)</option>' +
       '</select></div>' +
+      '<div class="insp-row"><label>Ciel &amp; météo</label><select id="roomWx">' +
+      '<option value="none">Dégagé</option>' +
+      '<option value="haze">Voiles (haze)</option>' +
+      '<option value="fog">Brouillard</option>' +
+      '<option value="rain">Pluie (sol réfléchissant)</option>' +
+      '<option value="snow">Neige (sol albédo 0,8)</option>' +
+      '</select></div>' +
       '<div class="insp-row"><label>Rotation du plan</label><input type="range" id="roomRot" min="-180" max="180" step="1" value="' + deg + '" style="flex:1"><span class="hint" id="roomRotVal" style="min-width:42px;text-align:right">' + deg + '°</span></div>' +
       '<div class="insp-row"><label>Murs courbes</label><button class="mbtn" id="roomTrace">Tracer</button>' +
       (S.room.pts ? '<button class="mbtn" id="roomPtsClear">Rectangle</button>' : '') +
@@ -1733,6 +1740,15 @@ const UI = (() => {
       '<div class="modal-actions" style="margin-top:12px"><button class="mbtn" id="roomApply">Appliquer</button><span class="hint">Le plan est recadré après application. La finition nourrit les rebonds des murs.</span></div>';
     $("roomFin").value = S.room.fin || "blanc";
     $("roomMirror").value = S.mirrorLine || "";
+    $("roomWx").value = S.weather || "none";
+
+    /* Ciel & météo (chantier B) — immédiat : facteurs soleil/ciel,
+       faisceaux rendus, renvoi du sol (pluie/neige) */
+    $("roomWx").onchange = () => {
+      History.push(S);
+      S.weather = $("roomWx").value;
+      afterChange(true); requestRender();
+    };
 
     /* Ligne miroir (P4d) */
     $("roomMirror").onchange = () => {
@@ -3722,7 +3738,7 @@ const UI = (() => {
       }
 
       /* Infos calculées */
-      const R = Light.resolve(el);
+      const R = Light.resolve(el, S.weather);
       sec("Évaluation");
       const info = document.createElement("div");
       info.className = "insp-info";
