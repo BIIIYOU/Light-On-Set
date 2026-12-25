@@ -419,6 +419,17 @@ const Light = (() => {
   const WIN_N = { n: [0, -1], e: [1, 0], s: [0, 1], o: [-1, 0] };  /* normales extérieures */
   const WIN_LBL = { n: "N", e: "E", s: "S", o: "O" };               /* N = haut du plan (cap 0) */
 
+  /* Chantier F (2026-12-25) : transmission des cheveux au contre-jour.
+     Une masse chevelue capte une partie de la lumière (absorption +
+     diffusion) : le rim qui la traverse est atténué ou amplifié selon la
+     coupe — ras (cuir chevelu, 0,94) aux boucles/afro volumineuses
+     (1,06-1,10, la lumière rebondit dans la masse). V1 : table figée
+     par style (ids DATA.HAIRS), modulation ±6 % autour de 1. */
+  const HAIR_TX = {
+    court: 1, "mi-long": 1.04, long: 1.08, carre: 1.02, pixie: 0.98,
+    boucle: 1.06, afro: 1.10, chignon: 1, queue: 1, ras: 0.94,
+  };
+
   /* Étendue latérale [a0,a1] (mètres) le long du mur + coordonnée du mur. */
   function winSpan(scene, o) {
     const { w, h } = scene.room;
@@ -558,8 +569,9 @@ const Light = (() => {
       level = lux * cosI * trans;
       role = "front";
     } else {
-      /* Derrière le sujet → contre/rim atténué */
-      level = lux * (-cosI) * 0.38 * trans;
+      /* Derrière le sujet → contre/rim atténué ; le rim traverse la
+         chevelure : transmission de la coupe (Chantier F, HAIR_TX) */
+      level = lux * (-cosI) * 0.38 * trans * (HAIR_TX[subj.hair] || 1);
       role = "rim";
     }
     /* Dureté d'ombre (it11) : taille angulaire apparente de la source vue
@@ -571,13 +583,27 @@ const Light = (() => {
     const thDeg = 2 * Math.atan((R.size * 0.5) / Math.max(d3, 0.4)) / D2R;
     const soft = R.sun ? (SUNM[R.sunCond] != null ? SUNM[R.sunCond] : 0.18)
                        : clamp((thDeg - 2) / 22, 0, 1);
+    /* Chantier F : teinte du rim par la chevelure. La lumière qui traverse
+       des cheveux prend leur couleur — d'autant que la masse est foncée
+       (elle rabote l'intensité, la teinte ressort). Blended sur la couleur
+       de la source ; le liseré de l'aperçu et la table du bilan lisent
+       déjà c.color, la teinte flow sans les toucher. */
+    let colRim = R.color;
+    if (role === "rim" && subj.hairColor && /^#[0-9a-f]{6}$/i.test(subj.hairColor)) {
+      const hb = hexRGB(subj.hairColor);
+      const lumH = clamp(0.3 * hb[0] + 0.59 * hb[1] + 0.11 * hb[2], 0, 1);
+      const k = 0.30 + 0.35 * (1 - lumH);
+      colRim = [R.color[0] * (1 - k) + hb[0] * k,
+                R.color[1] * (1 - k) + hb[1] * k,
+                R.color[2] * (1 - k) + hb[2] * k];
+    }
     return {
       el: lightEl, R, lux, level, trans, role, soft,
       cosI, elev: Math.asin(clamp(sinE, -1, 1)) / D2R,
       /* Angle horizontal de la lumière vu du sujet, relatif à son orientation */
       relAngle: Math.atan2(dy, dx) - subj.rot,
       dist: d3,
-      color: R.color,
+      color: colRim,
     };
   }
 

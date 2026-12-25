@@ -215,6 +215,68 @@ const Render = (() => {
       ctx.restore();
     }
 
+    /* — Chantier F (2026-12-25) : regard & contre au plan — ligne de
+       visée caméra → sujet (pointillés + losange côté caméra), tick de
+       direction (le sujet regarde vers rot, 1,1 m) et halo de contre
+       dans la chevelure : arc cheveux (teint de la masse) + arc peau
+       chaude, additifs, alpha ∝ Σ niveaux rim. Le liseré de l'aperçu
+       et la table du bilan lisent déjà c.color : la teinte F circule. — */
+    const subjG = (view.subjP && view.subjP.kind === "subject")
+      ? view.subjP : scene.elements.find(e => e.kind === "subject");
+    let nCamG = 0, nHaloG = 0, tickG = 0, rimG = 0;
+    if (subjG) {
+      const infoG = Light.faceInfo(scene, subjG);
+      const gx = X(subjG.x), gy = Y(subjG.y);
+      const hrG = Math.max((subjG.headR || 0.105) * 1.55 * S, 6);
+      for (const c of infoG.contribs) if (c.role === "rim") rimG += Math.max(0, c.level);
+      if (rimG > 0) {
+        const aG = clamp(rimG / 3200, 0.14, 0.6);
+        const hbG = (subjG.hairColor && /^#[0-9a-f]{6}$/i.test(subjG.hairColor))
+          ? Light.hexRGB(subjG.hairColor) : [122, 98, 74];
+        ctx.save();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.strokeStyle = Light.cssRGB(hbG, aG * 0.8);
+        ctx.lineWidth = Math.max(1.5, hrG * 0.20);
+        ctx.beginPath(); ctx.arc(gx, gy, hrG * 1.12, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(226,124,90," + (aG * 0.45).toFixed(3) + ")";
+        ctx.lineWidth = Math.max(1, hrG * 0.14);
+        ctx.beginPath(); ctx.arc(gx, gy, hrG * 1.20, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        nHaloG = 1;
+      }
+      /* Tick de direction : rot en radians, 1,1 m vers l'avant du sujet */
+      const rotG = subjG.rot || 0;
+      ctx.save();
+      ctx.strokeStyle = "rgba(88,183,214,0.65)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy);
+      ctx.lineTo(gx + Math.cos(rotG) * 1.1 * S, gy + Math.sin(rotG) * 1.1 * S);
+      ctx.stroke();
+      ctx.restore();
+      tickG = 1;
+      /* Lignes de visée : caméras → tête du sujet, losange côté caméra */
+      ctx.save();
+      ctx.strokeStyle = "rgba(150,190,235,0.5)";
+      ctx.fillStyle = "rgba(150,190,235,0.75)";
+      ctx.lineWidth = 1.1;
+      ctx.setLineDash([5, 4]);
+      for (const el of scene.elements) {
+        if (el.kind !== "camera" || !visOf(el)) continue;
+        const camX = X(el.x), camY = Y(el.y);
+        ctx.beginPath(); ctx.moveTo(camX, camY); ctx.lineTo(gx, gy); ctx.stroke();
+        ctx.save();
+        ctx.setLineDash([]);
+        ctx.translate(camX, camY); ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-2.6, -2.6, 5.2, 5.2);
+        ctx.restore();
+        nCamG++;
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    window.__f8 = { nE: { cam: nCamG, tick: tickG }, nH: nHaloG, rim: Math.round(rimG) };
+
     /* — Étiquettes — */
     if (scene.settings.labels) {
       ctx.font = "10.5px 'Segoe UI', sans-serif";
@@ -3210,6 +3272,46 @@ const Render = (() => {
     }
     ctx.restore();
 
+    /* — Chantier F : subsurface dermique du contre — la lumière qui
+       traverse la joue ressort en teinte chaude ; dans la chevelure,
+       elle prend sa couleur (le niveau porte déjà HAIR_TX). Disque
+       radial additif du côté du contre le plus fort, sous le liseré. — */
+    {
+      let rimPctG = 0, rimCG = null;
+      for (const c of info.contribs) {
+        if (c.role === "rim" && c.pct >= 1.5) {
+          rimPctG += c.pct;
+          if (!rimCG || c.pct > rimCG.pct) rimCG = c;
+        }
+      }
+      let sideG = 0;
+      if (rimCG) {
+        sideG = Math.sin(lAng(rimCG.relAngle)) >= 0 ? -1 : 1;
+        const hbG = (subj.hairColor && /^#[0-9a-f]{6}$/i.test(subj.hairColor))
+          ? Light.hexRGB(subj.hairColor) : [226, 124, 90];
+        const aG = clamp(rimPctG / 150, 0.08, 0.30);
+        const sxG = cx + sideG * R * 0.52;
+        const gG = ctx.createRadialGradient(sxG, cy, R * 0.08, sxG, cy, R * 0.85);
+        gG.addColorStop(0, Light.cssRGB(hbG, aG));
+        gG.addColorStop(0.55, Light.cssRGB(hbG, aG * 0.42));
+        gG.addColorStop(1, Light.cssRGB(hbG, 0));
+        ctx.save();
+        headPath();
+        ctx.clip();
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = gG;
+        ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+        ctx.restore();
+      }
+      window.__f8r = {
+        pct: Math.round(rimPctG * 10) / 10,
+        r: rimCG ? Math.round(rimCG.color[0]) : 0,
+        b: rimCG ? Math.round(rimCG.color[2]) : 0,
+        hair: subj.hairColor || null,
+        side: sideG,
+      };
+    }
+
     /* Catchlights : reflet de la key dans les yeux dessinés
        (positions réelles de dbg3d.eyes — plus de reflet sur la nuque) */
     if (info.key && info.key.pct > 2) {
@@ -3582,6 +3684,27 @@ const Render = (() => {
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
+
+    /* Chantier F : lignes de visée 3D — axe optique caméra → tête du
+       sujet projeté (la visée sol existante montre le couloir au pied ;
+       celle-ci l'axe réel, à hauteur de tête). Caméras filmant un AUTRE
+       sujet écartées (même garde que la visée sol). */
+    ctx.save();
+    ctx.strokeStyle = "rgba(150,190,235,0.5)";
+    ctx.lineWidth = 1.1 / k;
+    ctx.setLineDash([5, 4]);
+    for (const el of scene.elements) {
+      if (el.kind !== "camera") continue;
+      if (scene.elements.some(q => q.kind === "subject" && q.id !== subj.id && q.camId === el.id)) continue;
+      const pcE = proj(el);
+      const hyE = pcE.py - (el.height || 1.5) * scaleY;
+      ctx.beginPath();
+      ctx.moveTo(pcE.sx, hyE);
+      ctx.lineTo(cx, headY);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
     ctx.restore();
 
     /* Éléments triés en profondeur (loin → près) */

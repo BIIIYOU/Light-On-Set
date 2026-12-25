@@ -1975,6 +1975,37 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       dupliqués à la milliseconde (deux Ajouts d'affilée).
     sw **v63**.
 
+54. **R8 — Peau & cheveux au contre** — le rim qui traverse la
+    chevelure porte sa coupe et sa teinte, et le regard se lit sur
+    le plan comme en 3D.
+    - **HAIR_TX** (lighting.js) — table de transmission par coupe
+      (ras 0,94 → afro 1,10) : le niveau du rim est multiplié par
+      celle du sujet — la lumière rebondit dans une masse
+      volumineuse, le cuir chevelu rasé la laisse passer.
+    - **Teinte du rim** — un rim qui traverse des cheveux prend
+      leur couleur : blend de la source et de `hairColor`, d'autant
+      plus marqué que la masse est foncée (k = 0,30 + 0,35 ×
+      (1 − luminance)). Le liseré de l'aperçu et la table du bilan
+      lisent déjà la couleur du contrib : la teinte circule sans
+      les toucher.
+    - **Regard au plan** — lignes de visée caméra → sujet (pointillés
+      + losange côté caméra), tick de direction (rot, 1,1 m) et
+      halo de contre dans la chevelure : arcs additifs cheveux
+      (teinte de la masse) + peau chaude, alpha ∝ Σ niveaux rim.
+    - **Aperçu** — subsurface dermique : disque radial chaud du
+      côté du contre le plus fort, sous le liseré (sucre `__f8r`).
+    - **3D** — lignes de visée caméra → tête du sujet projeté
+      (l'axe optique, au-dessus de la visée sol existante).
+    - **Sonde** — `probe-r8.js` (9392) : 11/11 — ratio HAIR_TX
+      afro/ras ×1,1702, neutralité court/chignon ×1,0000, teintes
+      rouge R>B et bleue B−R renversée, `__f8` (tick + cam + halo +
+      rim), pixels halo vs témoin rim éteint, losange caméra, tick
+      cyan, `__f8r`, renderScene3D offscreen, visée 3D 8/8 points.
+      Bug attrapé au passage : un canvas détaché mesure 1×1 aux
+      yeux de setupCanvas (getBoundingClientRect) — les sondes
+      offscreen attachent leur canvas avec une taille CSS fixe.
+    sw **v64**.
+
 ---
 
 ## Structure du projet
@@ -2258,6 +2289,7 @@ node tools/probe-r4.js                                  # R4 : boussole du plan 
 node tools/probe-r5.js                                  # R5 : ciel & météo — facteurs WXF, renvoi sol, faisceaux (CDP)
 node tools/probe-r6.js                                  # R6 : bibliothèque light plots — gabarits + presets (CDP)
 node tools/probe-r7.js                                  # R7 : ouvertures fenêtres/portes — jour qui entre (CDP)
+node tools/probe-r8.js                                  # R8 : peau & cheveux au contre — HAIR_TX, teinte rim, visées (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
