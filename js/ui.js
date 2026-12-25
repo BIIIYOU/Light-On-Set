@@ -73,6 +73,7 @@ const UI = (() => {
     History.reset(S);
 
     fitView();
+    Render.setUnderlayRefresh(requestRender); /* P4c : re-rendu quand la photo sous-jacente est décodée */
     /* Masquer l'indice après quelques secondes */
     setTimeout(() => els.hint.classList.add("fade"), 9000);
 
@@ -83,7 +84,12 @@ const UI = (() => {
   function fitView() {
     const r = els.stage.getBoundingClientRect();
     const pad = 70;
-    view.scale = clamp(Math.min((r.width - pad * 2) / S.room.w, (r.height - pad * 2) / S.room.h), 12, 260);
+    /* P4c : emprise de la salle TOURNÉE (la rotation pivote autour du
+       centre — l'origine ox/oy reste calée sur la salle non tournée) */
+    const thR = Math.abs(S.rot || 0);
+    const rwR = S.room.w * Math.abs(Math.cos(thR)) + S.room.h * Math.abs(Math.sin(thR));
+    const rhR = S.room.w * Math.abs(Math.sin(thR)) + S.room.h * Math.abs(Math.cos(thR));
+    view.scale = clamp(Math.min((r.width - pad * 2) / rwR, (r.height - pad * 2) / rhR), 12, 260);
     view.ox = (r.width - S.room.w * view.scale) / 2;
     view.oy = (r.height - S.room.h * view.scale) / 2;
     updateZoomLabel();
@@ -99,8 +105,29 @@ const UI = (() => {
     requestRender();
   }
   function updateZoomLabel() { els.zoomVal.textContent = Math.round(view.scale / 70 * 100) + "%"; }
-  const s2w = (px, py) => ({ x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale });
-  const w2s = (x, y) => ({ x: x * view.scale + view.ox, y: y * view.scale + view.oy });
+  /* P4c : la rotation du canvas (S.rot) pivote autour du centre de la salle,
+     en écran. w2s/s2w portent la rotation directe et inverse — hitTest,
+     drag, pinch, palette et mètre suivent sans autre changement. Le centre
+     de render.js (X(room.w/2), Y(room.h/2)) est le même point. */
+  function rotC() { return { x: (S.room.w / 2) * view.scale + view.ox, y: (S.room.h / 2) * view.scale + view.oy }; }
+  function w2s(x, y) {
+    const b = { x: x * view.scale + view.ox, y: y * view.scale + view.oy };
+    const th = S.rot || 0;
+    if (!th) return b;
+    const c = rotC(), dx = b.x - c.x, dy = b.y - c.y;
+    const cs = Math.cos(th), sn = Math.sin(th);
+    return { x: c.x + dx * cs - dy * sn, y: c.y + dx * sn + dy * cs };
+  }
+  function s2w(px, py) {
+    const th = S.rot || 0;
+    if (!th) return { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale };
+    const c = rotC(), dx = px - c.x, dy = py - c.y;
+    const cs = Math.cos(-th), sn = Math.sin(-th);
+    return {
+      x: (c.x + dx * cs - dy * sn - view.ox) / view.scale,
+      y: (c.y + dx * sn + dy * cs - view.oy) / view.scale,
+    };
+  }
 
   /* ══════════ Rendu ══════════ */
   let raf = 0;
@@ -122,6 +149,7 @@ const UI = (() => {
       Render.renderPlan(els.plan, S, view, {
         selId, hoverId, ghost: ghostEl,
         meter: meterPt ? { x: meterPt.x, y: meterPt.y, lux: meterM ? meterM.total : 0 } : null,
+        trace: traceOn ? tracePts : null, /* P4c : tracé de murs en cours */
       });
     }
     renderPreviewPanel(subjP, infoP);
@@ -469,10 +497,12 @@ const UI = (() => {
 
   function hitTest(px, py) {
     const prio = ["light", "camera", "subject", "gear", "furniture"];
+    const hid = S.layersHidden || [];
     for (const kind of prio) {
       for (let i = S.elements.length - 1; i >= 0; i--) {
         const el = S.elements[i];
         if (el.kind !== kind) continue;
+        if (el.layer && hid.indexOf(el.layer) >= 0) continue; /* P4c : calque masqué = non cliquable */
         const c = w2s(el.x, el.y);
         const r = Math.max(selRadiusPx(el), 14);
         if (Math.hypot(px - c.x, py - c.y) <= r) return el;
@@ -492,7 +522,8 @@ const UI = (() => {
   function rotHandlePos(el) {
     const c = w2s(el.x, el.y);
     const r = selRadiusPx(el) + 25;
-    return { x: c.x + Math.cos(el.rot) * r, y: c.y + Math.sin(el.rot) * r };
+    const a = el.rot + (S.rot || 0); /* P4c : la poignée suit la rotation du canvas */
+    return { x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r };
   }
 
   let spaceDown = false;
@@ -502,6 +533,19 @@ const UI = (() => {
     closeCtx();
     const r = els.plan.getBoundingClientRect();
     const px = ev.clientX - r.left, py = ev.clientY - r.top;
+
+    /* Murs courbes (P4c) : mode tracé — chaque clic pose un point ;
+       clic sur le 1er point (≥ 3 points posés) = ferme et valide. */
+    if (traceOn && ev.button === 0) {
+      if (tracePts.length >= 3) {
+        const f0 = w2s(tracePts[0][0], tracePts[0][1]);
+        if (Math.hypot(px - f0.x, py - f0.y) <= 12) { finishTrace(); return; }
+      }
+      const pT = s2w(px, py);
+      tracePts.push([+pT.x.toFixed(2), +pT.y.toFixed(2)]);
+      requestRender();
+      return;
+    }
 
     /* Tactile : suivi des pointeurs ; 2e doigt = pinch (D6).
        Avant tout branche : le 1er doigt a pu démarrer un drag, on
@@ -525,7 +569,8 @@ const UI = (() => {
 
     /* Mètre lux : clic = poser le point de mesure (pas de sélection) */
     if (meterOn && ev.button === 0) {
-      meterPt = { x: (px - view.ox) / view.scale, y: (py - view.oy) / view.scale };
+      const pm = s2w(px, py); /* P4c : s2w porte la rotation du canvas */
+      meterPt = { x: pm.x, y: pm.y };
       meterCompute(); updateMeterPanel(); requestRender();
       return;
     }
@@ -626,7 +671,8 @@ const UI = (() => {
       requestRender();
     } else if (drag.mode === "rot") {
       const c = w2s(drag.el.x, drag.el.y);
-      let a = Math.atan2(py - c.y, px - c.x);
+      /* P4c : l'angle écran inclut la rotation du canvas → on la retire */
+      let a = Math.atan2(py - c.y, px - c.x) - (S.rot || 0);
       if (ev.shiftKey) a = Math.round(a / (15 * D2R)) * 15 * D2R;
       if (!drag.pushed) { History.push(S); drag.pushed = true; }
       drag.el.rot = a;
@@ -646,6 +692,38 @@ const UI = (() => {
     }
     if (mode3d) els.plan.style.cursor = "grab";
     drag = null;
+  }
+
+  /* ── Murs courbes (P4c) : mode tracé ───────────────────────────────
+     Lancé depuis la modale Plateau ; les clics sur le plan empilent des
+     points (monde), Entrée valide, Échap annule, clic sur le 1er point
+     ferme. room.pts ≥ 3 → drawRoom dessine le polygone. */
+  let traceOn = false, tracePts = [];
+  function startTrace() {
+    traceOn = true; tracePts = [];
+    closeModal();
+    els.plan.style.cursor = "crosshair";
+    toast("Tracé des murs : cliquez pour poser les points — Entrée valide, Échap annule");
+    requestRender();
+  }
+  function finishTrace() {
+    traceOn = false;
+    els.plan.style.cursor = "";
+    if (tracePts.length >= 3) {
+      History.push(S);
+      S.room.pts = tracePts.map(p => [p[0], p[1]]);
+      afterChange(true);
+      toast("Murs tracés : " + tracePts.length + " points");
+    } else {
+      toast("Tracé annulé (3 points minimum)");
+    }
+    tracePts = [];
+    requestRender();
+  }
+  function cancelTrace() {
+    traceOn = false; tracePts = [];
+    els.plan.style.cursor = "";
+    requestRender();
   }
 
   /* ── Menu contextuel ── */
@@ -739,6 +817,13 @@ const UI = (() => {
       if (ev.code === "Space" && !typing) { spaceDown = true; els.plan.style.cursor = "grab"; ev.preventDefault(); }
       if (typing) {
         if (ev.key === "Escape") document.activeElement.blur();
+        return;
+      }
+      /* P4c : tracé de murs en cours — Entrée valide, Échap annule,
+         le reste des raccourcis est mis en attente */
+      if (traceOn) {
+        if (ev.key === "Enter") { ev.preventDefault(); finishTrace(); }
+        else if (ev.key === "Escape") { ev.preventDefault(); cancelTrace(); }
         return;
       }
       /* Audit regard extérieur (#14) : modale ouverte → seuls Échap (fermer)
@@ -1386,8 +1471,27 @@ const UI = (() => {
     line();
   }
 
+  /* Modale Plateau (P4c) : dimensions + finition, rotation du canvas,
+     tracé de murs, photo sous-jacente (underlay) et calques. */
   function renderRoomModal() {
     const body = $("roomBody");
+    const ul = S.underlay || null;
+    const layNames = [];
+    const layCount = new Map();
+    for (const e of S.elements) {
+      if (!e.layer) continue;
+      if (!layCount.has(e.layer)) { layCount.set(e.layer, 0); layNames.push(e.layer); }
+      layCount.set(e.layer, layCount.get(e.layer) + 1);
+    }
+    const hid = S.layersHidden || [];
+    const deg = Math.round((S.rot || 0) * R2D);
+    let layHtml = "";
+    layNames.forEach((nm, i) => {
+      const isHid = hid.indexOf(nm) >= 0;
+      layHtml += '<div class="insp-row"><label style="flex:1">' + esc(nm) +
+        ' <span class="hint">(' + layCount.get(nm) + ')</span></label>' +
+        '<button class="mbtn" data-ly="' + i + '">' + (isHid ? "afficher" : "masquer") + '</button></div>';
+    });
     body.innerHTML =
       '<div class="insp-row"><label>Largeur (m)</label><input type="number" id="roomW" min="3" max="40" step="0.5" value="' + S.room.w + '"></div>' +
       '<div class="insp-row"><label>Profondeur (m)</label><input type="number" id="roomH" min="3" max="40" step="0.5" value="' + S.room.h + '"></div>' +
@@ -1397,8 +1501,23 @@ const UI = (() => {
       '<option value="bois">Bois clair (ρ 0,30)</option>' +
       '<option value="noir">Noir (ρ 0,10)</option>' +
       '</select></div>' +
+      '<div class="insp-row"><label>Rotation du plan</label><input type="range" id="roomRot" min="-180" max="180" step="1" value="' + deg + '" style="flex:1"><span class="hint" id="roomRotVal" style="min-width:42px;text-align:right">' + deg + '°</span></div>' +
+      '<div class="insp-row"><label>Murs courbes</label><button class="mbtn" id="roomTrace">Tracer</button>' +
+      (S.room.pts ? '<button class="mbtn" id="roomPtsClear">Rectangle</button>' : '') +
+      '<span class="hint">' + (S.room.pts ? S.room.pts.length + " points tracés" : "polygone à la place du rectangle") + '</span></div>' +
+      '<div class="insp-row"><label>Photo sous-jacente</label><input type="file" id="ulFile" accept="image/*"></div>' +
+      (ul ?
+        '<div class="insp-row"><label>Largeur (m)</label><input type="number" id="ulW" min="0.5" max="60" step="0.25" value="' + (ul.w || 4) + '"></div>' +
+        '<div class="insp-row"><label>Opacité</label><input type="range" id="ulOp" min="10" max="100" step="5" value="' + Math.round((typeof ul.op === "number" ? ul.op : 0.55) * 100) + '" style="flex:1"></div>' +
+        '<div class="insp-row"><label>Rotation (°)</label><input type="range" id="ulRot" min="-180" max="180" step="1" value="' + Math.round((ul.rot || 0) * R2D) + '" style="flex:1"></div>' +
+        '<div class="insp-row"><label>Position X/Y (m)</label><input type="number" id="ulX" step="0.25" value="' + (ul.x || 0) + '"><input type="number" id="ulY" step="0.25" value="' + (ul.y || 0) + '"></div>' +
+        '<div class="insp-row"><label></label><button class="mbtn" id="ulDel">Supprimer la photo</button></div>'
+        : '') +
+      (layNames.length ? '<div class="insp-row"><label>Calques</label><span class="hint">nom · nb · masquer/afficher (ligne « Calque » dans l\'inspecteur)</span></div>' + layHtml : '') +
       '<div class="modal-actions" style="margin-top:12px"><button class="mbtn" id="roomApply">Appliquer</button><span class="hint">Le plan est recadré après application. La finition nourrit les rebonds des murs.</span></div>';
     $("roomFin").value = S.room.fin || "blanc";
+
+    /* Dimensions + recadrage */
     $("roomApply").onclick = () => {
       History.push(S);
       S.room.w = clamp(+$("roomW").value || 9, 3, 40);
@@ -1407,6 +1526,90 @@ const UI = (() => {
       afterChange(true); closeModal(); fitView(); requestRender();
       toast("Plateau : " + S.room.w + " × " + S.room.h + " m");
     };
+
+    /* Rotation du canvas — live au glissement, recadrage au relâchement */
+    let rotPushed = false;
+    const rrEl = $("roomRot");
+    rrEl.addEventListener("input", () => {
+      if (!rotPushed) { History.push(S); rotPushed = true; }
+      S.rot = +rrEl.value * D2R;
+      $("roomRotVal").textContent = rrEl.value + "°";
+      requestRender();
+    });
+    rrEl.addEventListener("change", () => { rotPushed = false; afterChange(true); fitView(); });
+
+    /* Tracé de murs */
+    $("roomTrace").onclick = () => startTrace();
+    if ($("roomPtsClear")) {
+      $("roomPtsClear").onclick = () => {
+        History.push(S);
+        S.room.pts = null;
+        afterChange(true); renderRoomModal(); requestRender();
+        toast("Murs : rectangle");
+      };
+    }
+
+    /* Photo sous-jacente — fichier → dataURL redimensionnée (1200 px max,
+       localStorage + JSON scène), posée centrée dans la salle */
+    $("ulFile").onchange = ev => {
+      const f = ev.target.files && ev.target.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.onload = () => {
+        const im0 = new Image();
+        im0.onload = () => {
+          const k = Math.min(1, 1200 / Math.max(im0.naturalWidth, im0.naturalHeight));
+          const cvs = document.createElement("canvas");
+          cvs.width = Math.max(1, Math.round(im0.naturalWidth * k));
+          cvs.height = Math.max(1, Math.round(im0.naturalHeight * k));
+          cvs.getContext("2d").drawImage(im0, 0, 0, cvs.width, cvs.height);
+          History.push(S);
+          const wM = +(Math.min(S.room.w, S.room.h) * 1.2).toFixed(2);
+          S.underlay = {
+            src: cvs.toDataURL("image/jpeg", 0.82),
+            x: +((S.room.w - wM) / 2).toFixed(2), y: +((S.room.h - wM) / 2).toFixed(2),
+            w: wM, rot: 0, op: 0.55,
+          };
+          afterChange(true); renderRoomModal(); requestRender();
+          toast("Photo sous-jacente posée (centrée)");
+        };
+        im0.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+    };
+    if (ul) {
+      let ulPushed = false;
+      const ulUpd = () => {
+        if (!ulPushed) { History.push(S); ulPushed = true; }
+        S.underlay.w = clamp(+$("ulW").value || 4, 0.5, 60);
+        S.underlay.op = +$("ulOp").value / 100;
+        S.underlay.rot = +$("ulRot").value * D2R;
+        S.underlay.x = +$("ulX").value; S.underlay.y = +$("ulY").value;
+        requestRender();
+      };
+      for (const id of ["ulW", "ulOp", "ulRot", "ulX", "ulY"]) {
+        $(id).addEventListener("input", ulUpd);
+        $(id).addEventListener("change", () => { ulPushed = false; afterChange(true); });
+      }
+      $("ulDel").onclick = () => {
+        History.push(S);
+        S.underlay = null;
+        afterChange(true); renderRoomModal(); requestRender();
+        toast("Photo sous-jacente supprimée");
+      };
+    }
+
+    /* Calques : œil masquer/afficher */
+    for (const b of body.querySelectorAll("[data-ly]")) {
+      b.onclick = () => {
+        const nm = layNames[+b.getAttribute("data-ly")];
+        const h = S.layersHidden || (S.layersHidden = []);
+        const iH = h.indexOf(nm);
+        if (iH >= 0) h.splice(iH, 1); else h.push(nm);
+        b.textContent = iH >= 0 ? "masquer" : "afficher";
+        afterChange(true); requestRender();
+      };
+    }
   }
 
   /* Batteries en jeu (V-mount auto ou forcée, externe) par modèle :
@@ -2545,6 +2748,8 @@ const UI = (() => {
     row("Position X", num(el.x, -20, 60, 0.05, v => { el.x = v; }));
     row("Position Y", num(el.y, -20, 60, 0.05, v => { el.y = v; }));
     row("Orientation", rng(Math.round(el.rot * R2D), -180, 180, 1, v => { el.rot = v * D2R; }, v => v + "°"));
+    /* P4c : calque — masquer/afficher un groupe entier depuis la modale Plateau */
+    row("Calque", txt(el.layer || "", v => { el.layer = v.trim(); }));
 
     /* Angle par rapport à la face du sujet — repositionne sur l'arc (distance conservée) */
     if (el.kind !== "subject") {

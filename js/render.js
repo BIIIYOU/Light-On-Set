@@ -134,7 +134,24 @@ const Render = (() => {
     ctx.fillStyle = "#0e1013";
     ctx.fillRect(0, 0, w, h);
 
+    /* — P4c : rotation du canvas autour du centre de la salle. Le
+       transform englobe tout le contenu du plan (pièce, underlay, faisceaux,
+       éléments, étiquettes) ; l'échelle reste en écran, hors transform.
+       ui.js porte la rotation inverse dans s2w/w2s (clics, drag, pinch). — */
+    const th = scene.rot || 0;
+    if (th) {
+      const cx = X(scene.room.w / 2), cy = Y(scene.room.h / 2);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(th); ctx.translate(-cx, -cy);
+    }
+
+    /* — P4c : calques masqués — */
+    const hidL = new Set(scene.layersHidden || []);
+    const visOf = el => !el.layer || !hidL.has(el.layer);
+
     drawRoom(ctx, scene, view);
+
+    /* — P4c : photo sous-jacente (underlay), au-dessus du sol — */
+    if (scene.underlay && scene.underlay.src) drawUnderlay(ctx, scene, view);
 
     /* — Carte de chaleur — */
     if (scene.settings.heat) {
@@ -148,7 +165,7 @@ const Render = (() => {
 
     /* — Cônes champ caméra — */
     for (const el of scene.elements) {
-      if (el.kind === "camera") drawFov(ctx, el, view);
+      if (el.kind === "camera" && visOf(el)) drawFov(ctx, el, view);
     }
 
     /* — Nappes de lumière (additives) — */
@@ -156,7 +173,7 @@ const Render = (() => {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
       for (const el of scene.elements) {
-        if (el.kind !== "light" || !el.on) continue;
+        if (el.kind !== "light" || !el.on || !visOf(el)) continue;
         drawPool(ctx, el, view);
         drawCone(ctx, el, view);
       }
@@ -166,7 +183,7 @@ const Render = (() => {
     /* — Ombres portées — */
     if (scene.settings.shadows) {
       for (const el of scene.elements) {
-        if (el.kind !== "light" || !el.on) continue;
+        if (el.kind !== "light" || !el.on || !visOf(el)) continue;
         drawShadows(ctx, el, view);
       }
     }
@@ -187,9 +204,9 @@ const Render = (() => {
       cams: scene.elements.filter(e => e.kind === "camera").length,
     };
 
-    /* — Éléments (du fond vers l'avant) — */
+    /* — Éléments (du fond vers l'avant), calques masqués écartés — */
     const order = { furniture: 0, gear: 1, subject: 2, camera: 3, light: 4 };
-    const els = [...scene.elements].sort((a, b) => (order[a.kind] ?? 1) - (order[b.kind] ?? 1));
+    const els = [...scene.elements].filter(visOf).sort((a, b) => (order[a.kind] ?? 1) - (order[b.kind] ?? 1));
     for (const el of els) {
       ctx.save();
       drawElement(ctx, el, view, ui);
@@ -221,6 +238,9 @@ const Render = (() => {
       if (el) drawHover(ctx, el, view);
     }
 
+    /* — Murs courbes (P4c) : tracé en cours, au-dessus des éléments — */
+    if (ui.trace && ui.trace.length) drawTrace(ctx, ui.trace, view);
+
     /* — Mètre lux (2026-12-24) : point de mesure libre — */
     if (ui.meter) drawMeter(ctx, ui.meter, view);
 
@@ -232,8 +252,63 @@ const Render = (() => {
       ctx.restore();
     }
 
-    /* — Échelle — */
+    if (th) ctx.restore();
+
+    /* — Échelle (écran, hors rotation) — */
     drawScaleBar(ctx, view, w, h);
+  }
+
+  /* ── P4c : photo sous-jacente + tracé de murs ─────────────────────
+     underlayImg : cache d'images (dataURL → Image) ; au chargement,
+     le callback enregistré par ui.js redemande un rendu (sinon le
+     premier dessin verrait une image pas encore décodée). */
+  const _ulImgs = new Map();
+  let _ulRefresh = null;
+  function underlayImg(src) {
+    let im = _ulImgs.get(src);
+    if (!im) {
+      im = new Image();
+      im.onload = () => { if (_ulRefresh) _ulRefresh(); };
+      im.src = src;
+      _ulImgs.set(src, im);
+    }
+    return im;
+  }
+  function drawUnderlay(ctx, scene, view) {
+    const u = scene.underlay;
+    const im = underlayImg(u.src);
+    if (!im.complete || !im.naturalWidth) return;
+    const S = view.scale;
+    const wM = Math.max(0.5, u.w || 4);
+    const hM = wM * im.naturalHeight / im.naturalWidth;
+    ctx.save();
+    ctx.globalAlpha = typeof u.op === "number" ? u.op : 0.55;
+    ctx.translate(((u.x || 0) + wM / 2) * S + view.ox, ((u.y || 0) + hM / 2) * S + view.oy);
+    if (u.rot) ctx.rotate(u.rot);
+    ctx.drawImage(im, (-wM / 2) * S, (-hM / 2) * S, wM * S, hM * S);
+    ctx.restore();
+  }
+  function drawTrace(ctx, trace, view) {
+    const S = view.scale, X = x => x * S + view.ox, Y = y => y * S + view.oy;
+    ctx.save();
+    ctx.strokeStyle = "#f0a83c";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    trace.forEach((p, i) => { i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])); });
+    if (trace.length >= 2) ctx.lineTo(X(trace[0][0]), Y(trace[0][1])); /* pré-fermeture */
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#f0a83c";
+    for (let i = 0; i < trace.length; i++) {
+      ctx.beginPath(); ctx.arc(X(trace[i][0]), Y(trace[i][1]), i === 0 ? 5 : 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+    const last = trace[trace.length - 1];
+    ctx.font = "10.5px 'Segoe UI', sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(trace.length + " pts — Entrée : valide · clic 1er point : ferme · Échap : annule",
+      X(last[0]) + 10, Y(last[1]) - 8);
+    ctx.restore();
   }
 
   /* ── Pièce ── */
@@ -242,12 +317,27 @@ const Render = (() => {
     const S = view.scale, X = x => x * S + view.ox, Y = y => y * S + view.oy;
     const x0 = X(0), y0 = Y(0), x1 = X(rw), y1 = Y(rh);
 
+    /* P4c : murs courbes — room.pts (≥ 3 points, mètres monde) remplace
+       le rectangle. Sol et grille se découpent dans le polygone ; les
+       rebonds murs et la carte de chaleur gardent l'emprise rectangle
+       (enveloppe du tracé, documenté README). */
+    const pts = Array.isArray(scene.room.pts) ? scene.room.pts : null;
+    const poly = pts && pts.length >= 3;
+    const tracePath = () => {
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) { i ? ctx.lineTo(X(pts[i][0]), Y(pts[i][1])) : ctx.moveTo(X(pts[i][0]), Y(pts[i][1])); }
+      ctx.closePath();
+    };
+
     /* Sol */
     ctx.fillStyle = "#181b21";
-    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    if (poly) { tracePath(); ctx.fill(); }
+    else ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
 
     /* Grille */
     if (scene.settings.grid) {
+      ctx.save();
+      if (poly) { tracePath(); ctx.clip(); }
       const step = 0.5;
       ctx.lineWidth = 1;
       for (let gx = 0; gx <= rw + 1e-6; gx += step) {
@@ -260,6 +350,23 @@ const Render = (() => {
         ctx.strokeStyle = major ? "#262b34" : "#1e222a";
         ctx.beginPath(); ctx.moveTo(x0, Y(gy)); ctx.lineTo(x1, Y(gy)); ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    if (poly) {
+      /* Murs tracés : double trait + points aux sommets */
+      tracePath();
+      ctx.strokeStyle = "#454d5c";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.strokeStyle = "#5d6675";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = "#5d6675";
+      for (let i = 0; i < pts.length; i++) {
+        ctx.beginPath(); ctx.arc(X(pts[i][0]), Y(pts[i][1]), 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      return;
     }
 
     /* Murs */
@@ -4601,5 +4708,6 @@ const Render = (() => {
     renderPlan, renderPreview, renderScene3D, renderRadar, drawElementIcon, drawBrand, shade,
     markHeatDirty() { heatDirty = true; },
     markShadowsDirty() { _throttle.shKey = ""; _throttle.pwKey = ""; _throttle.sh.clear(); _throttle.pw = null; }, /* audit (j) */
+    setUnderlayRefresh(cb) { _ulRefresh = cb; }, /* P4c : re-rendu à l'image décodée */
   };
 })();

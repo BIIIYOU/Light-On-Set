@@ -22,6 +22,8 @@ const Scene = (() => {
         heat: false, labels: true, snap: true, angles: true,
         power: true,               /* P4b : power paths (câbles source → lumières) */
       },
+      rot: 0,                      /* P4c : rotation du canvas (radians, centre = salle) */
+      layersHidden: [],            /* P4c : noms de calques masqués */
       elements: [],
       shots: [],                       // §5.5 : liste de cadrages (shot list)
       packed: {},                      // checklist matériel : clés cochées
@@ -148,6 +150,11 @@ const Scene = (() => {
     const s = Object.assign(newScene(sc.name), sc);
     s.room = Object.assign({ w: 9, h: 6.5 }, sc.room);
     s.settings = Object.assign(newScene().settings, sc.settings);
+    /* P4c : rotation + calques + underlay (anciennes scènes → défauts) */
+    s.rot = +s.rot || 0;
+    if (!Array.isArray(s.layersHidden)) s.layersHidden = [];
+    if (s.room.pts && !Array.isArray(s.room.pts)) s.room.pts = null;
+    if (s.underlay && !s.underlay.src) s.underlay = null;
     s.elements = s.elements.filter(e => e && typeof e === "object" && e.kind && e.id);
     for (const e of s.elements) {
       if (typeof e.x !== "number" || typeof e.y !== "number") { e.x = 4; e.y = 3; }

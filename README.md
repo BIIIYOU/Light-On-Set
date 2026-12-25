@@ -1662,6 +1662,43 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     toggle (715 px), « Feeder 6 m » + « Rallonge 10 m » à la liste matériel,
     sections du bilan + 3 circuits, 0 erreur — **verte 16/16**. — sw **v53**.
 
+44. **Redo Blushtools — le plan : rotation, murs courbes, photo
+    sous-jacente, calques (P4c)** (2026-12-25) — la modale **Plateau**
+    devient l'atelier du plan :
+
+    - **Rotation du canvas** : curseur −180…180° — le plan pivote autour
+      du centre de la salle (tout le contenu suit, l'échelle reste à
+      l'écran) ; `fitView` recadre sur l'emprise tournée ; clics, drag,
+      pinch et mètre suivent via la rotation inverse portée par `s2w`/`w2s`
+      (poignée de rotation et angle écran compensés).
+    - **Murs courbes** : bouton « Tracer » → mode tracé (clics sur le
+      plan = points, Entrée valide, Échap annule, clic sur le 1er point
+      ferme) ; `room.pts` ≥ 3 remplace le rectangle — sol et grille se
+      découpent dans le polygone, double trait + sommets. Bouton
+      « Rectangle » pour revenir. Rebonds murs et carte de chaleur
+      gardent l'emprise rectangle (enveloppe du tracé).
+    - **Photo sous-jacente (underlay)** : fichier image → dataURL
+      redimensionnée (1200 px max, JPEG 82 % — tient dans localStorage),
+      posée centrée dans la salle ; largeur, opacité, rotation, position
+      X/Y et suppression dans la modale. Dessinée au-dessus du sol, sous
+      tout le reste.
+    - **Calques** : ligne « Calque » dans l'inspecteur (tous éléments) ;
+      la modale Plateau liste les calques avec leur nombre et un bouton
+      masquer/afficher (`layersHidden`) — un calque masqué échappe aussi
+      au clic (hitTest), et faisceaux/ombres des lumières cachées suivent.
+    - Modèle : `scene.rot`, `scene.room.pts`, `scene.underlay`,
+      `scene.layersHidden` + `el.layer` — migration des anciennes scènes
+      dans `sanitize` (défauts + normalisation).
+
+    **Sonde** — `probe-p4c.js` (9382) : phase 0 vm — newScene, sanitize
+    (ancienne scène, scène complète, underlay sans src, pts invalide) ;
+    CDP — sous-jacente (diff 471 980 px, pixel exact #2a4a6a), murs
+    courbes (coin hors polygone = fond, intérieur = sol), rotation 30°
+    (diff 160 041 px + **clic CDP réel sur le sujet tourné** →
+    inspecteur « Sujet · sub-solo »), calques masqués (diff 4 594 px,
+    clic non sélectif), modale Plateau (4 blocs), tracé fonctionnel
+    (3 clics + Entrée → 3 points), 0 erreur — **verte 17/17**. — sw **v54**.
+
 ---
 
 ## Structure du projet
@@ -1934,6 +1971,7 @@ node tools/probe-outlets.js                             # prises + rallonges + l
 node tools/probe-catalogue.js                           # catalogue blush 286 lumières : intégrité + rendu (CDP + vm)
 node tools/probe-p4a.js                                 # éléments plateau P4a : 10 gear, 2D/3D, palette (CDP + vm)
 node tools/probe-p4b.js                                 # électrique P4b : circuits, breakers, power paths (CDP + vm)
+node tools/probe-p4c.js                                 # plan P4c : rotation, murs courbes, underlay, calques (CDP + vm)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
