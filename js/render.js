@@ -708,7 +708,15 @@ const Render = (() => {
        rectangle — le ×0,55 binaire faisait sauter la nappe au franchissement
        du mur (audit faisceau, nuit 2026-12-20). */
     const dOut = Math.hypot(Math.max(0, -P.cx, P.cx - rw), Math.max(0, -P.cy, P.cy - rh));
-    const a = clamp(Math.pow(floorLux / Light.EXPO_REF, 0.5) * 0.4, 0.03, 0.42) / (1 + dOut / 12);
+    /* R1 (2026-12-25) : plafond 0,42 → 0,30 — la nappe dominait le cône
+       (mesure _beam-profile : faisceau PLUS bright au bout qu'auprès de la
+       source). R1 bis : 0,30 → 0,24 ET chute rapide depuis le centre —
+       l'ellipse de nappe fait 6,8 m de long (faisceau incliné, stretch
+       = 1/sin(élévation)) et son dégradé (0,55 → 0,45·a) baignait TOUT le
+       faisceau : l'axe du cône sombrait de 0,29 → 0,06 pendant que le pool
+       montait de 0,002 → 0,30 — somme plate. Le cœur lumineux reste à
+       l'impact, le milieu du faisceau n'est plus lavé. */
+    const a = clamp(Math.pow(floorLux / Light.EXPO_REF, 0.5) * 0.4, 0.03, 0.24) / (1 + dOut / 12);
     const radMaj = P.rad * P.stretch * S, radMin = P.rad * S;
     ctx.save();
     ctx.beginPath();
@@ -718,7 +726,8 @@ const Render = (() => {
     ctx.rotate(P.rot);
     const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(radMaj, radMin));
     grad.addColorStop(0, ca(R.color, a));
-    grad.addColorStop(0.55, ca(R.color, a * 0.45));
+    grad.addColorStop(0.35, ca(R.color, a * 0.5));
+    grad.addColorStop(0.7, ca(R.color, a * 0.12));
     grad.addColorStop(1, ca(R.color, 0));
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -793,8 +802,13 @@ const Render = (() => {
     ctx.translate(cx, cy);
     ctx.rotate(el.rot);
 
-    /* Alpha de base ∝ puissance (le rhéostat). */
-    const a0 = clamp(0.05 + (el.power / 100) * 0.09, 0.04, 0.16);
+    /* Alpha de base ∝ puissance (le rhéostat). R1 (2026-12-25) : 0,09 → 0,16
+       par watt — le cœur du faisceau près de la source doit l'emporter sur la
+       nappe pour que l'estompage avec la distance se LISE sur le plan.
+       R1 bis : plafond 0,22 → 0,30 (0,08 + 0,22·p) — mesure _beam-profile :
+       près de la source 0,29 vs 0,26 au milieu (nappe résiduelle) = chute
+       ~15 % à peine visible ; avec 0,30 le cœur passe à ~0,40. */
+    const a0 = clamp(0.08 + (el.power / 100) * 0.22, 0.06, 0.30);
     /* Dureté du bord — exposant du cosinus centre→bord (Blush : ^0,65).
        Soie/diffusion → bords très mous ; panneau/tube → souples ;
        fresnel/spot nu → net ; lanterne ≥ 170° → enveloppe douce. */
@@ -820,11 +834,15 @@ const Render = (() => {
       const angF = Math.pow(Math.cos(Math.min(1, L) * Math.PI / 2), f);
       const A = a0 * angF;
       if (A < 0.004) continue;
-      /* Dégradé de profondeur : cœur près de la source, extinction au bout. */
+      /* Dégradé de profondeur : cœur près de la source, extinction au bout.
+         R1 (2026-12-25) : arrêts resserrés — 1,45 → 1,0 → 0,55 → 0,22 → 0
+         (avant : 1,2 → 0,85 → 0,4 → 0, soit −15 % seulement au mi-longueur,
+         estompage invisible à l'œil ; mesure _beam-profile). */
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
-      g.addColorStop(0, ca(R.color, A * 1.2));
-      g.addColorStop(0.5, ca(R.color, A * 0.85));
-      g.addColorStop(0.8, ca(R.color, A * 0.4));
+      g.addColorStop(0, ca(R.color, A * 1.45));
+      g.addColorStop(0.22, ca(R.color, A * 1.0));
+      g.addColorStop(0.5, ca(R.color, A * 0.55));
+      g.addColorStop(0.78, ca(R.color, A * 0.22));
       g.addColorStop(1, ca(R.color, 0));
       ctx.fillStyle = g;
       ctx.beginPath();
@@ -1560,12 +1578,44 @@ const Render = (() => {
         ctx.fill();
         ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1.1; ctx.stroke();
         ctx.fillStyle = "#dfe3e8";
-        const nD = gdD && gdD.cap === 125 ? 12 : 6;
+        const nD = (gdD && gdD.outs) || (gdD && gdD.cap === 125 ? 12 : 6);
         const rD = Math.min(2.2, dD * 0.22);
         for (let i = 0; i < nD; i++) {
           const xD = -wD / 2 + wD * (i + 0.5) / nD;
           ctx.beginPath(); ctx.arc(xD, 0, rD, 0, Math.PI * 2); ctx.fill();
         }
+        break;
+      }
+      case "reel": {
+        /* Réal / enrouleur (R1, 2026-12-25) : tambour + flasque + poignée */
+        const wRe = el.w * S, dRe = Math.max(el.d * S, 8);
+        const rRe = Math.min(wRe, dRe) / 2;
+        ctx.fillStyle = "#2b303a";
+        ctx.beginPath(); ctx.arc(0, 0, rRe, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.strokeStyle = "#8b93a1";
+        ctx.beginPath(); ctx.arc(0, 0, rRe * 0.55, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = "#f0a83c";
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(2, rRe * 0.14), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#565e6d"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(rRe * 0.7, -rRe * 0.7); ctx.lineTo(wRe / 2 + 4, -dRe / 2 - 4); ctx.stroke();
+        break;
+      }
+      case "bank": {
+        /* Power bank (R1, 2026-12-25) : bloc + LED de charge + poignée */
+        const wB = el.w * S, dB = Math.max(el.d * S, 8);
+        ctx.fillStyle = "#33363d";
+        rr(ctx, -wB / 2, -dB / 2, wB, dB, 3);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.5)"; ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.fillStyle = "#7dc98f";
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.arc(-wB * 0.28 + wB * 0.14 * i, -dB * 0.22, Math.min(1.8, dB * 0.1), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(-wB * 0.2, dB * 0.24); ctx.lineTo(wB * 0.2, dB * 0.24); ctx.stroke();
         break;
       }
       default: {

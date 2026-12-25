@@ -858,6 +858,14 @@ const DATA = (() => {
     { id:"gen-truck",   brand:"Élec",      name:"Groupe sur camion",   sub:"1400 A · grosses charges",     shape:"generator", w:2.60, d:1.00, cap:1400 },
     { id:"distro-6",    brand:"Élec",      name:"Lunchbox 6 sorties",  sub:"6 × 16 A · entrée 63 A",       shape:"distro",    w:0.60, d:0.35, cap:63 },
     { id:"distro-12",   brand:"Élec",      name:"Lunchbox 12 sorties", sub:"12 × 16 A · entrée 125 A",     shape:"distro",    w:0.80, d:0.40, cap:125 },
+    /* Élec léger (R1, 2026-12-25) : multiprise (source à part entière —
+       chaîne prise → multiprise → lumière comme un lunchbox), réels et
+       power banks (références de transport). */
+    { id:"strip-4",     brand:"Élec",      name:"Multiprise 4 postes", sub:"230 V · 4 × 16 A",               shape:"distro",    w:0.45, d:0.22, cap:16, outs:4 },
+    { id:"reel-25",     brand:"Élec",      name:"Réal 25 m",           sub:"enrouleur 16 A · 2,5 mm²",       shape:"reel",      w:0.55, d:0.45 },
+    { id:"reel-50",     brand:"Élec",      name:"Réal 50 m",           sub:"enrouleur 32 A · 6 mm²",         shape:"reel",      w:0.70, d:0.55 },
+    { id:"bank-99",     brand:"Élec",      name:"Power bank 99 Wh",    sub:"batterie nomade · cabine",       shape:"bank",      w:0.35, d:0.25 },
+    { id:"bank-v230",   brand:"Élec",      name:"Power bank V-mount 230 Wh", sub:"alim. lumière · plateau",  shape:"bank",      w:0.28, d:0.18 },
   ];
 
   /* ─────────── Objets portés (nuit 2026-12-20) ───────────
@@ -982,6 +990,9 @@ const DATA = (() => {
         if (d.shape === "note")     { el.noteTxt = ""; el.height = 0.01; }
         if (d.shape === "generator"){ el.height = (d.cap || 0) >= 1000 ? 1.80 : 1.10; }
         if (d.shape === "distro")   { el.height = 0.45; }
+        /* R1 (2026-12-25) : réels et power banks au sol */
+        if (d.shape === "reel")     { el.height = 0.50; }
+        if (d.shape === "bank")     { el.height = 0.25; }
         /* Item 15 (2026-12-20) : réflecteur — hauteur réglable (disque :
            centre, rendu depuis l'aube 0,45 + rayon ; panneau : hauteur
            totale) + standId = pied couplé ("" = pied intégré) */
@@ -1022,12 +1033,20 @@ const DATA = (() => {
     { tab:"Sujets", items: SUBJECTS.map(s => ({ kind:"subject", defId:s.id, name:s.name, sub:s.sub })) },
     { tab:"Caméras", items: byBrand(CAMERAS, c => ({ kind:"camera", defId:c.id, name:c.name, sub:c.sub + " · " + (c.lensMount || "—") })) },
     { tab:"Lumières", items: [] }, // rempli ci-dessous
+    { tab:"⚡ Élec", items: [] },   // rempli ci-dessous (R1, 2026-12-25)
     { tab:"Mobilier", items: FURNITURE.map(f => ({ kind:"furniture", defId:f.id, name:f.name, sub:f.cat })) },
     { tab:"Matériel", items: [] }, // rempli ci-dessous
   ];
   PALETTE[2].items = byBrand(LIGHTS, l => ({ kind:"light", defId:l.id, name:l.name, sub:l.watts + " W · " + (KIND_FR[l.kind] || l.kind) }));
   PALETTE[2].groups = brandOrder(LIGHTS);   /* séparateurs par marque */
-  PALETTE.find(p => p.tab === "Matériel").items = byBrand(GEAR, g => ({
+  /* Onglet ⚡ Élec (R1, 2026-12-25) : toute l'alimentation regroupe au même
+     endroit — elle dormait éparpillée A→Z au milieu des 53 items de
+     « Matériel ». La nappe de câbles (marque Générique) rejoint l'onglet. */
+  const isElec = g => g.brand === "Élec" || g.id === "nappe-cables";
+  PALETTE[3].items = GEAR.filter(isElec).map(g => ({
+    kind: "gear", defId: g.id, name: g.name, sub: g.sub || "",
+  }));
+  PALETTE.find(p => p.tab === "Matériel").items = byBrand(GEAR.filter(g => !isElec(g)), g => ({
     kind: "gear", defId: g.id, name: g.name,
     sub: g.bounce
       ? (g.ph ? Math.round(g.w * 100) + "×" + Math.round(g.ph * 100) + " cm · " : "Ø " + Math.round(g.w * 100) + " cm · ") + (g.faces ? g.faces.length + " faces" : "")
@@ -1155,13 +1174,14 @@ const DATA = (() => {
      batterie (V/P/B) en sont dispensées. */
   const CORD_STD = 25, CORD_LAST = 10, CORD_SLACK = 1.5;
   const STINGER_R = 15, GEN_R = 40, CAP80 = 230 * 0.8;
-  const srcKindOf = e => e.defId.indexOf("distro") === 0 ? "distro"
+  const srcKindOf = e => (e.defId.indexOf("distro") === 0 || e.defId.indexOf("strip") === 0) ? "distro"
     : e.defId.indexOf("gen-") === 0 ? "gen" : "outlet";
   function circuits(S) {
     const els = (S && S.elements) || [];
     const lights = els.filter(e => e.kind === "light" && e.on !== false && pwrEffOf(e) === "S");
     const srcs = els.filter(e => e.kind === "gear" && e.defId &&
-      (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 || e.defId.indexOf("gen-") === 0));
+      (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
+       e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
     const outlets = srcs.filter(e => srcKindOf(e) === "outlet");
     const distros = srcs.filter(e => srcKindOf(e) === "distro");
     const gens = srcs.filter(e => srcKindOf(e) === "gen");
@@ -1181,10 +1201,17 @@ const DATA = (() => {
     let noSource = 0;
     for (const L of lights) {
       const cands = [];
-      for (const d of distros) { const dd = Math.hypot(d.x - L.x, d.y - L.y); if (dd <= STINGER_R) cands.push({ src: d, d: dd }); }
-      for (const o of outlets) { const dd = Math.hypot(o.x - L.x, o.y - L.y); cands.push({ src: o, d: dd }); }
-      for (const g of gens) { const dd = Math.hypot(g.x - L.x, g.y - L.y); if (dd <= GEN_R) cands.push({ src: g, d: dd }); }
-      cands.sort((a, b) => a.d - b.d);
+      /* R1 (2026-12-25) : lien manuel el.srcId — la lumière désigne sa
+         source sur le plan (sans limite de rayon) ; sinon la plus proche. */
+      const forced = L.srcId ? srcs.find(s => s.id === L.srcId) : null;
+      if (forced) {
+        cands.push({ src: forced, d: Math.hypot(forced.x - L.x, forced.y - L.y) });
+      } else {
+        for (const d of distros) { const dd = Math.hypot(d.x - L.x, d.y - L.y); if (dd <= STINGER_R) cands.push({ src: d, d: dd }); }
+        for (const o of outlets) { const dd = Math.hypot(o.x - L.x, o.y - L.y); cands.push({ src: o, d: dd }); }
+        for (const g of gens) { const dd = Math.hypot(g.x - L.x, g.y - L.y); if (dd <= GEN_R) cands.push({ src: g, d: dd }); }
+        cands.sort((a, b) => a.d - b.d);
+      }
       const n = cands[0] || null;
       if (!n) { noSource++; assigns.push({ el: L, src: null, via: "", run: 0, eff: 0, vd: 0 }); continue; }
       const kind = srcKindOf(n.src);

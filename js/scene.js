@@ -238,6 +238,8 @@ const Scene = (() => {
            battId = id du catalogue BATTERIES ("" = défaut de classe) */
         if (e.pwrMode !== "secteur" && e.pwrMode !== "batterie") e.pwrMode = "auto";
         if (typeof e.battId !== "string" || !DATA.battById[e.battId]) e.battId = "";
+        /* R1 (2026-12-25) : lien manuel vers une source du plan ("" = auto) */
+        if (typeof e.srcId !== "string") e.srcId = "";
       }
       /* — Migration caméras : profil d'image (it11), batterie (2026-12-20),
            balance des blancs (item 14) — */

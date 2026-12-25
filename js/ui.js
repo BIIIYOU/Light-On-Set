@@ -3479,6 +3479,16 @@ const UI = (() => {
       row("Alimentation", sel([["auto", "Auto — " + PWR_LAB[pwrAuto]],
         ["secteur", "Secteur 230 V"], ["batterie", "Batterie"]],
         el.pwrMode || "auto", v => { el.pwrMode = v; }));
+      /* Source manuelle (R1, 2026-12-25) : la lumière secteur peut être
+         reliée à une source précise du plan ; sinon la plus proche (auto). */
+      if (DATA.pwrEffOf(el) === "S") {
+        const srcsE = S.elements.filter(e => e.kind === "gear" && e.defId &&
+          (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
+           e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
+        row("Source", sel([["", "Auto — la plus proche"]].concat(
+          srcsE.map(s => [s.id, s.name + " — " + s.x.toFixed(1) + " ; " + s.y.toFixed(1) + " m"])),
+          el.srcId || "", v => { el.srcId = v; }));
+      }
       if ((el.pwrMode || "auto") === "batterie") {
         const b = DATA.battOf(el);
         row("Batterie", sel(DATA.BATTERIES.map(x => [x.id, x.name]).sort((a, b) => byLabel(a[1], b[1])),

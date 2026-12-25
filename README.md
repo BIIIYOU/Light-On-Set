@@ -1750,6 +1750,48 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
     86 202 / 613 990 octets, 0 erreur — **verte 17/17 dès le 1er run**.
     — sw **v55**.
 
+46. **R1 — faisceau estompé + onglet ⚡ Élec + matériel vidéaste**
+    (2026-12-25) — post-P4d, audit des 3 symptômes signalés par
+    l'utilisateur : le faisceau ne semble pas s'estomper avec la distance,
+    pas d'onglet « Électricité » pour poser des prises et relier les
+    équipements, power banks/rallonges/multiprises absents.
+
+    - **Faisceau estompé** : `tools/_beam-profile.js` mesure la luminance
+      le long de l'axe (7 lignes de pixels, 0,25 m de pas) avec diag des
+      valeurs internes — verdict : la **nappe** (`drawPool`) était un
+      ellipse de 6,8 m de long (faisceau incliné, stretch = 1/sin) dont
+      le dégradé (0→a, 0,55→0,45a, 1→0) **baignait tout le faisceau** :
+      axe plat 103→116, pool 0,002→0,30 en sens inverse du cône
+      0,29→0,06 (composite « lighter » additif). Fix : pool plafond
+      0,42→**0,24** + chute rapide (0→a, 0,35→0,5a, 0,7→0,12a, 1→0) ;
+      cône a0 = clamp(0,08+0,22·p, 0,06, **0,30**) + arrêts resserrés
+      1,45/1,0/0,55/0,22/0. Après : **124 (0,5 m) → 101 (4 m) = −18 %**,
+      creux au milieu, cœur lumineux à l'impact.
+    - **Onglet ⚡ Élec** : 6e onglet de la palette (entre Lumières et
+      Mobilier) — toute l'alimentation regrouppée au même endroit
+      (**12 items** : prises murales, lunchbox, générators, nappe de
+      câbles, multiprise, réels, power banks) ; « Matériel » reste 46
+      items sans élec (avant : 53 éparpillés A→Z).
+    - **Matériel +5** (`GEAR`) : **Multiprise 4 postes** (shape distro,
+      source à part entière — chaîne prise → multiprise → lumière comme
+      un lunchbox), **Réals 25/50 m** (shape reel), **Power banks 99 Wh
+      et V-mount 230 Wh** (shape bank) — hauteurs 0,45/0,50/0,25 m.
+    - **Lien manuel source→lumière** : `el.srcId` — l'inspecteur des
+      lumières secteur gagne une row « Source » (Auto — la plus proche,
+      ou chaque prise/lunchbox/multiprise/générateur du plan avec ses
+      coordonnées) ; la boucle d'assignation de `circuits()` respecte le
+      lien forcé **sans limite de rayon** ; power paths et câbles
+      suivent automatiquement ; sanitize : srcId non-chaîne → "".
+    - **Sonde** — `probe-r1.js` (9385) : P0 DATA (6 onglets dont ⚡ Élec
+      [3], 12 items = GEAR élec, Matériel 46 sans élec, GEAR +5,
+      hauteurs, sanitize srcId 42→"" / "abc" conservé) ; P1 palette DOM
+      (6 boutons, 12 items rendus avec icônes, noms nouveaux) ; P2 power
+      paths (auto = plus proche D2, forcé = D1, diff 2 793 px) ; P3
+      inspecteur (clic CDP sur la lumière → row Source, 3 options,
+      select → srcId posé, diff 2 791 px) ; P4 faisceau (124,1 > 107,5 >
+      101,5 et 6 m < 0,5 m) — **verte 19/19 dès le 1er run**.
+      — sw **v56**.
+
 ---
 
 ## Structure du projet
@@ -1759,9 +1801,10 @@ index.html            page unique
 css/app.css           7 thèmes Nuit → Menthol (variables CSS + surcouches)
 js/data.js            catalogues (286 lumières, 42 modificateurs, 12 gélatines,
                       33 caméras à capteurs réels, 150 objectifs par marque,
-                      21 profils d'image, 53 pièces de matériel (dont 4
+                      21 profils d'image, 58 pièces de matériel (dont 4
                       pratiques émettrices, 1 nappe de câbles, 2 prises
-                      murales et 10 éléments plateau P4a), 16 meubles
+                      murales, 1 multiprise, 2 réels et 2 power banks
+                      R1, et 10 éléments plateau P4a), 16 meubles
                       dont 5 assises (seatH), 9 objets portés, 2 poses de
                       bras, 11 ratios,
                       6 batteries amovibles, 17 accessoires
@@ -2025,6 +2068,7 @@ node tools/probe-p4a.js                                 # éléments plateau P4a
 node tools/probe-p4b.js                                 # électrique P4b : circuits, breakers, power paths (CDP + vm)
 node tools/probe-p4c.js                                 # plan P4c : rotation, murs courbes, underlay, calques (CDP + vm)
 node tools/probe-p4d.js                                 # export & UI P4d : photométrie, miroir, échelle, thèmes, feuilles (CDP + vm)
+node tools/probe-r1.js                                  # R1 : faisceau estompé, onglet ⚡ Élec, matériel élec, lien source (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)
