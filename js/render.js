@@ -258,6 +258,8 @@ const Render = (() => {
 
     /* — Échelle (écran, hors rotation) — */
     drawScaleBar(ctx, view, w, h);
+    /* — Boussole (écran, chantier C) : Nord orienté par sunCalc.cap — */
+    drawCompass(ctx, w, h, (scene.sunCalc && +scene.sunCalc.cap) || 0);
   }
 
   /* ── P4c : photo sous-jacente + tracé de murs ─────────────────────
@@ -1795,6 +1797,55 @@ const Render = (() => {
     ctx.font = "10px 'Cascadia Code', monospace";
     ctx.textAlign = "left";
     ctx.fillText(m + " m", x + px + 7, y + 3.5);
+  }
+
+  /* ── Boussole du plan (chantier C, 2026-12-25) ──
+     Rose des vents écran (bas-droite) : le Nord est orienté par
+     sunCalc.cap (cap = cap boussole du haut du plan, 0 = Nord en haut).
+     Cliquable (ui.js) : le Nord se pose à l'angle du pointeur, glisser
+     = ajuster. window.__comp = géométrie écran (px CSS du canvas). */
+  function drawCompass(ctx, w, h, cap) {
+    const cx = w - 46, cy = h - 46, r = 24;
+    cap = ((Math.round(cap) % 360) + 360) % 360;
+    const thN = (-cap - 90) * Math.PI / 180;      /* angle écran du Nord (y bas) */
+    const ax = Math.cos(thN), ay = Math.sin(thN);
+    const qx = -ay, qy = ax;                      /* perpendiculaire */
+    /* Anneau + graduations (fortes aux caps cardinaux) */
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    for (let a = 0; a < 360; a += 30) {
+      const t = (a - cap - 90) * Math.PI / 180;
+      const lg = a % 90 === 0;
+      ctx.strokeStyle = lg ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.18)";
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(t) * (r - (lg ? 5 : 3)), cy + Math.sin(t) * (r - (lg ? 5 : 3)));
+      ctx.lineTo(cx + Math.cos(t) * r, cy + Math.sin(t) * r);
+      ctx.stroke();
+    }
+    /* Aiguille : demi-Nord ambre, demi-Sud gris */
+    ctx.fillStyle = "#f0a83c";
+    ctx.beginPath();
+    ctx.moveTo(cx + ax * (r - 6), cy + ay * (r - 6));
+    ctx.lineTo(cx + qx * 4.5, cy + qy * 4.5);
+    ctx.lineTo(cx - qx * 4.5, cy - qy * 4.5);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "rgba(148,155,170,0.40)";
+    ctx.beginPath();
+    ctx.moveTo(cx - ax * (r - 10), cy - ay * (r - 10));
+    ctx.lineTo(cx + qx * 4.5, cy + qy * 4.5);
+    ctx.lineTo(cx - qx * 4.5, cy - qy * 4.5);
+    ctx.closePath(); ctx.fill();
+    /* Lettre N (au bout du Nord) + cap — le cap passe au-dessus de la
+       rose quand le Nord pointe vers le bas (évite la collision) */
+    ctx.textAlign = "center";
+    ctx.font = "700 10px 'Segoe UI', sans-serif";
+    ctx.fillStyle = "#f0a83c";
+    ctx.fillText("N", cx + ax * (r + 9), cy + ay * (r + 9) + 3.5);
+    ctx.font = "9px 'Cascadia Code', monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.42)";
+    ctx.fillText("cap " + cap + "°", cx, ay > 0.55 ? cy - r - 8 : cy + r + 13);
+    window.__comp = { x: cx, y: cy, r: r, cap: cap };
   }
 
   /* ─────────── Icônes (palette, inspecteur, marque) ─────────── */

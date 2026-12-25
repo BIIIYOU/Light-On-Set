@@ -1891,6 +1891,23 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       Escape referme, pixels ambre du badge.
     sw **v59**.
 
+50. **R4 — boussole du plan (rose cliquable)** — une rose des vents écran
+    (bas-droite) indique le Nord sur le plan 2D, orientée par `sunCalc.cap`
+    (cap boussole du haut du plan) :
+    - **Rendu** — `drawCompass` (render.js) : anneau + graduations tous les
+      30° (fortes aux cardinaux), aiguille demi-Nord ambre / demi-Sud gris,
+      lettre N, libellé « cap X° » (qui passe au-dessus de la rose quand le
+      Nord pointe vers le bas) ; `window.__comp` = géométrie écran pour le
+      hit-test et les sondes. Masquée en 3D et radar (`__comp = null`).
+    - **Clic** — clic ou drag dans la rose : le Nord se pose à l'angle du
+      pointeur (cap = (−θ − 90) mod 360), ajustement au glisser ; Ctrl+Z
+      annule ; curseur pointer au survol. Le champ « Cap haut du plan » de
+      l'inspecteur soleil redemande un rendu (la rose suit dans les deux sens).
+    - **Sonde** — `probe-r4.js` (9388) : 15/15 — géométrie bas-droite,
+      pixels ambre + anneau, clic droite → 270 / bas → 180 / gauche → 90,
+      Ctrl+Z, drag 270 → 180, inspecteur soleil cap 180, champ 45 → rose 45.
+    sw **v60**.
+
 ---
 
 ## Structure du projet
@@ -2170,6 +2187,7 @@ node tools/probe-p4d.js                                 # export & UI P4d : phot
 node tools/probe-r1.js                                  # R1 : faisceau estompé, onglet ⚡ Élec, matériel élec, lien source (CDP)
 node tools/probe-r2.js                                  # R2 : position solaire date/heure/lieu, autonomie auto, grip tissu (CDP)
 node tools/probe-r3.js                                  # R3 : lux au sujet — bilan, aperçu, badge radar (CDP)
+node tools/probe-r4.js                                  # R4 : boussole du plan — rose cliquable, cap bidirectionnel (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

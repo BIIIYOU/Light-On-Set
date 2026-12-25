@@ -486,6 +486,11 @@ const UI = (() => {
       if (modeRadar) { cv.style.cursor = "default"; return; }
       if (mode3d) { cv.style.cursor = "grab"; return; }
       const r = cv.getBoundingClientRect();
+      /* Chantier C : survol de la boussole → curseur pointer */
+      const cpH = window.__comp;
+      if (cpH && Math.hypot(ev.clientX - r.left - cpH.x, ev.clientY - r.top - cpH.y) <= cpH.r + 8) {
+        cv.style.cursor = "pointer"; return;
+      }
       const hit = hitTest(ev.clientX - r.left, ev.clientY - r.top);
       const id = hit ? hit.id : null;
       if (id !== hoverId) { hoverId = id; requestRender(); }
@@ -536,6 +541,14 @@ const UI = (() => {
 
   let spaceDown = false;
 
+  /* Chantier C : cap du plan depuis un angle écran autour de la boussole.
+     θ = atan2(y−cy, x−cx) (y vers le bas) ; le Nord posé à θ donne
+     cap = (−θ° − 90) mod 360 (θ = −90 → Nord en haut → cap 0). */
+  function compCap(cx0, cy0, px, py) {
+    const th = Math.atan2(py - cy0, px - cx0) * 180 / Math.PI;
+    return ((Math.round(-th - 90) % 360) + 360) % 360;
+  }
+
   function onPlanDown(ev) {
     if (modeRadar) return;            /* §5.9 radar : vue figée, sans sélection */
     closeCtx();
@@ -553,6 +566,22 @@ const UI = (() => {
       tracePts.push([+pT.x.toFixed(2), +pT.y.toFixed(2)]);
       requestRender();
       return;
+    }
+
+    /* Boussole (chantier C) : clic ou drag dans la rose — le Nord se pose
+       à l'angle du pointeur (cap = (−θ − 90) mod 360), on ajuste en glissant. */
+    const cpC = window.__comp;
+    if (cpC && !mode3d && ev.button === 0) {
+      const dC = Math.hypot(px - cpC.x, py - cpC.y);
+      if (dC <= cpC.r + 8 && dC >= 5) {
+        const sccC = S.sunCalc || (S.sunCalc = { date: "", time: "", lat: 48.86, lon: 2.35, cap: 0 });
+        const capN = compCap(cpC.x, cpC.y, px, py);
+        if (capN !== Math.round(sccC.cap)) { History.push(S); sccC.cap = capN; }
+        drag = { mode: "cap", cx: cpC.x, cy: cpC.y };
+        capture(ev);
+        requestRender();
+        return;
+      }
     }
 
     /* Tactile : suivi des pointeurs ; 2e doigt = pinch (D6).
@@ -685,6 +714,10 @@ const UI = (() => {
       if (!drag.pushed) { History.push(S); drag.pushed = true; }
       drag.el.rot = a;
       requestRender();
+    } else if (drag.mode === "cap") {
+      /* Chantier C : la rose suit le pointeur — cap = (−θ − 90) mod 360 */
+      const capN = compCap(drag.cx, drag.cy, px, py);
+      if (capN !== Math.round(S.sunCalc.cap)) { S.sunCalc.cap = capN; requestRender(); }
     }
   }
 
@@ -1177,6 +1210,7 @@ const UI = (() => {
       : modeRadar ? "↩ Radar — revenir au plan" : "";
     els.modeBadge.classList.toggle("show", mode3d || modeRadar);
     window.__radar = { on: modeRadar };   // sonde (§5.9)
+    if (mode3d || modeRadar) window.__comp = null;   // boussole = plan 2D (chantier C)
     requestRender();
   }
 
@@ -3609,7 +3643,7 @@ const UI = (() => {
         calcBox.appendChild(sunFld("Latitude", "number", SC.lat, v => { SC.lat = +v; }, { min: -90, max: 90, step: 0.01 }));
         calcBox.appendChild(sunFld("Longitude", "number", SC.lon, v => { SC.lon = +v; }, { min: -180, max: 180, step: 0.01 }));
         calcBox.appendChild(sunFld("Cap haut du plan", "number", SC.cap,
-          v => { SC.cap = ((+v % 360) + 360) % 360; }, { min: 0, max: 359, step: 1 }));
+          v => { SC.cap = ((+v % 360) + 360) % 360; requestRender(); }, { min: 0, max: 359, step: 1 }));
         const doCalc = () => {
           const dv = SC.date || "";
           if (!/^\d{4}-\d{2}-\d{2}$/.test(dv)) { toast("Position solaire : indiquer une date (AAAA-MM-JJ)"); return; }
