@@ -80,7 +80,7 @@ async function main() {
   const p0 = JSON.parse(phase0());
   console.log("-- 0 : intégrité GEAR plateau (vm) --");
   console.log("   ", JSON.stringify(p0));
-  ok(p0.total === 58, "GEAR = 58 (53 + 5 R1)", p0.total);
+  ok(p0.total === 59, "GEAR = 59 (53 + 5 R1 + cutter R11)", p0.total);
   ok(p0.dupIds === 0, "ids uniques", p0.dupIds);
   ok(p0.missing.length === 0, "10 ids présents", p0.missing.join(",") || "tous");
   ok(p0.badShape.length === 0, "GEAR_SHAPE exacts", p0.badShape.join(",") || "tous");

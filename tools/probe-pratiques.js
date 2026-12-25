@@ -256,7 +256,7 @@ async function main() {
 
   const tA = p0.tubeA, tB = p0.lampeB;
   const ok =
-    p0.gearN === 58 && p0.emitN === 4 && p0.hLampe === 0.62 &&
+    p0.gearN === 59 && p0.emitN === 4 && p0.hLampe === 0.62 &&
     p0.mk.emitOn === true && p0.mk.name === "Décor Tube Ledo" &&
     /* tube à 1,155 m : E = 2400/4π·1,334 = 143,2 ; cosI 0,946 ; 4,2 % */
     tA && tA.role === "key" && tA.pct > 3.5 && tA.pct < 5 &&

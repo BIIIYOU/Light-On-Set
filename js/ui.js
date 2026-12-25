@@ -3879,10 +3879,32 @@ const UI = (() => {
         bPlace.type = "button"; bPlace.className = "insp-btn"; bPlace.textContent = "Placer le soleil";
         bPlace.addEventListener("click", () => {
           const azR = (el.sunAz === undefined ? 215 : el.sunAz) * Math.PI / 180;
-          const d = Math.max(S.room.w, S.room.h) * 0.6 + 2;
+          const dx = Math.cos(azR), dy = Math.sin(azR);
+          /* R11 : room.pts tracé (P4c) → distance réelle du centroïde au
+             polygone dans le cap (+ 2 m de marge) ; sinon l'ancienne
+             formule 0,6 × la plus grande dimension + 2 m */
+          let cx = S.room.w / 2, cy = S.room.h / 2, d = Math.max(S.room.w, S.room.h) * 0.6 + 2;
+          const pts = S.room.pts;
+          if (Array.isArray(pts) && pts.length >= 3) {
+            let bx = 0, by = 0;
+            for (const p of pts) { bx += p[0]; by += p[1]; }
+            cx = bx / pts.length; cy = by / pts.length;
+            let best = Infinity;
+            for (let i = 0; i < pts.length; i++) {
+              const a = pts[i], b = pts[(i + 1) % pts.length];
+              const ex = b[0] - a[0], ey = b[1] - a[1];
+              const den = dx * ey - dy * ex;
+              if (Math.abs(den) < 1e-9) continue;
+              const wx = a[0] - cx, wy = a[1] - cy;
+              const t = (wx * ey - wy * ex) / den;
+              const u = (wx * dy - wy * dx) / den;
+              if (t > 0 && u >= 0 && u <= 1 && t < best) best = t;
+            }
+            if (best < Infinity) d = best + 2;
+          }
           History.push(S);
-          el.x = S.room.w / 2 + Math.cos(azR) * d;
-          el.y = S.room.h / 2 + Math.sin(azR) * d;
+          el.x = cx + dx * d;
+          el.y = cy + dy * d;
           afterChange(true); buildInspector(); requestRender();
           toast("Soleil placé au cap " + (el.sunAz === undefined ? 215 : el.sunAz) + "° — " + d.toFixed(1) + " m du centre");
         });
@@ -3902,7 +3924,8 @@ const UI = (() => {
         sunHint.className = "insp-info";
         sunHint.innerHTML = "Azimut vrai depuis le Nord pour la date/heure et le lieu "
           + "donnés — <b>cap</b> = boussole du haut du plan (0 = Nord en haut). "
-          + "« Placer » déplace la lumière soleil à " + (Math.max(S.room.w, S.room.h) * 0.6 + 2).toFixed(1) + " m du centre.";
+          + "« Placer » déplace la lumière soleil au-delà de la paroi visée "
+          + "(polygone tracé : bord + 2 m ; sinon " + (Math.max(S.room.w, S.room.h) * 0.6 + 2).toFixed(1) + " m du centre).";
         box.appendChild(sunHint);
       } else {
         row("Hauteur", rng(el.height, 0.4, 4.5, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
@@ -3995,6 +4018,21 @@ const UI = (() => {
           + (+el.height).toFixed(2).replace(".", ",") + " m</span>";
         box.appendChild(infT);
       }
+      if (gdI && gdI.cutTilt) {
+        /* R11 : cutter bash — toile inclinée, montage sur un pied de la
+           scène (C-stand) comme les réflecteurs */
+        const standsC = S.elements
+          .filter(q => q.kind === "gear" && DATA.STAND_IDS.indexOf(q.defId) >= 0)
+          .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+        row("Trépied", sel([["", "— Pied intégré —"]].concat(standsC.map(q => [q.id, q.name])),
+          el.standId || "", v => { setHold(el, v ? S.elements.find(q => q.id === v) || null : null); }));
+        const stC = el.standId ? S.elements.find(q => q.id === el.standId) : null;
+        const infC = document.createElement("div");
+        infC.className = "insp-info";
+        infC.innerHTML = (stC ? "Monté sur <b>" + esc(stC.name) + "</b>" : "Pied intégré")
+          + " — toile inclinée (cut bas)";
+        box.appendChild(infC);
+      }
       if (el.defId === "boom") {
         row("Bras", rng(el.arm, 0.4, 1.6, 0.05, v => { el.arm = v; }, v => v.toFixed(2) + " m"));
         row("Hauteur", rng(el.height, 0.8, 2.6, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
@@ -4023,7 +4061,8 @@ const UI = (() => {
       /* L'inverse (item 15) : monter un réflecteur de la scène sur ce pied */
       if (DATA.STAND_IDS.indexOf(el.defId) >= 0) {
         const reflsI = S.elements
-          .filter(q => q.kind === "gear" && (DATA.gearById[q.defId] || {}).bounce)
+          .filter(q => q.kind === "gear"
+            && ((DATA.gearById[q.defId] || {}).bounce || (DATA.gearById[q.defId] || {}).block === 1))
           .sort((a, b) => a.name.localeCompare(b.name, "fr"));
         row("Réflecteur", sel([["", "— Aucun —"]].concat(reflsI.map(q => [q.id, q.name])),
           el.holdId || "", v => { setHold(v ? S.elements.find(q => q.id === v) || null : null, el); }));

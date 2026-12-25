@@ -215,6 +215,8 @@ const Light = (() => {
     "boom":null, "mic-stand":1.45, "apple-box":0.3, "sandbag":0.16, "cart":0.95,
     /* it10 : drapeaux, scrims et cadres diffusion */
     "flag-44":1.8, "flag-22":1.5, "scrim-full":2.6, "scrim-half":2.0, "frame-diff":1.6,
+    /* R11 : cutter bash — drapeau incliné sur C-stand (coupe basse) */
+    "cutter-bash":1.7,
     /* §5.3 pratiques : hauteur du corps (le pied ne bloque pas la tête) */
     "lampe-chevet":0.62, "neon":1.80, "tube-ledo":1.35, "guirlande":1.05,
     /* §5.10 chemins/câbles : nappe plate, posée au sol */

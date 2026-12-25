@@ -1472,6 +1472,13 @@ const Render = (() => {
       /* Pied (tête grip vue de dessus) */
       ctx.fillStyle = "#3d434e";
       ctx.beginPath(); ctx.arc(-w / 2 + 6, 0, 3.4, 0, Math.PI * 2); ctx.fill();
+      if (gdD.cutTilt) {
+        /* Cutter bash (R11) : barre d'inclinaison depuis la tête grip */
+        ctx.strokeStyle = "#565d6b"; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-w / 2 + 6, 0);
+        ctx.lineTo(-w / 2 + 6 + w * 0.2, -dpt * 0.9); ctx.stroke();
+        ctx.lineWidth = 1;
+      }
       ctx.restore();
       return;
     }
@@ -2349,7 +2356,7 @@ const Render = (() => {
       if (!defF) {
         if (gdBB && gdBB.bounce) col = e3.surface === "or" ? "#d8b25e" : e3.surface === "blanc" ? "#e8e6df" : e3.surface === "noir" ? "#2a2d33" : e3.surface === "diffusion" ? "#dfe3e8" : "#c8ccd4";
         else if (e3.defId === "scrim") col = "#b9bcc4";
-        else if (e3.defId === "flag" || e3.defId === "floppy") col = "#1d1f25";
+        else if (e3.defId === "flag" || e3.defId === "floppy" || e3.defId === "cutter-bash") col = "#1d1f25";
         else if (e3.defId === "tripod" || e3.defId === "boom" || e3.defId === "mic-stand") col = "#31363f";
       }
       if (shape === "circle") {
@@ -4043,11 +4050,26 @@ const Render = (() => {
           ctx.fillStyle = "#3d434e";
           ctx.beginPath(); ctx.arc(p.sx, bot + 3, 2.5, 0, Math.PI * 2); ctx.fill();
           ctx.strokeStyle = "#6a7383"; ctx.lineWidth = 1; ctx.stroke();
-          /* Toile + cadre */
+          /* Toile + cadre — cutter bash (R11) : quad incliné depuis la
+             tête grip (cutTilt), sinon rectangle vertical */
           ctx.fillStyle = isSoie ? "rgba(226,230,236,0.42)" : "#191b20";
           ctx.strokeStyle = isSoie ? "#8b93a1" : "#3d434e"; ctx.lineWidth = 1.3;
-          rr(ctx, p.sx - pw / 2, top, pw, bot - top, 2);
-          ctx.fill(); ctx.stroke();
+          if (gd3.cutTilt) {
+            const sh = (bot - top) * 0.42;
+            ctx.beginPath();
+            ctx.moveTo(p.sx - pw / 2, top);
+            ctx.lineTo(p.sx + pw / 2, top);
+            ctx.lineTo(p.sx + pw / 2 + sh, bot + 2);
+            ctx.lineTo(p.sx - pw / 2 + sh, bot + 2);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+            /* Clip bash sur la tête grip */
+            ctx.fillStyle = "#6a7383";
+            ctx.fillRect(p.sx - 2.5, bot, 5, 4);
+          } else {
+            rr(ctx, p.sx - pw / 2, top, pw, bot - top, 2);
+            ctx.fill(); ctx.stroke();
+          }
           if (isSoie) {
             /* Trame : deux reflets horizontaux */
             ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = 1;

@@ -2065,6 +2065,37 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       déterministe.
     sw **v66**.
 
+57. **R11 — Fond de panier** — catalogue, cutter bash, soleil sur
+    polygone.
+    - **Catalogues** — caméras 33 → **46** (FX2, α7C II, α9 III,
+      α7R V, EOS R1, R5 Mark II, C80, Z6III, Z9, X-T5, X-S20,
+      V-RAPTOR XL 16K, URSA Cine 12K — capteurs réels en mm) ;
+      optiques 150 → **380** (+230 entrées générées : RF/EF, FE,
+      Sigma, Zeiss Milvus/Otus/Loxia/ZM/CP.2, Cooke, ARRI Signature
+      manquantes, Fujinon, XF/GF, Nikon Z, Panasonic/S · Leica DG,
+      Tamron/Tokina/Viltrox/Laowa/Voigtlander/Samyang, Angénieux,
+      CN-E, RED, BMM — dédup marque + monture + focale + ouverture
+      contre l'existant). `verify-catalogs` : ids uniques, formes,
+      montures — aucun échec.
+    - **Cutter bash** (GEAR `cutter-bash`) — drapeau incliné sur
+      C-stand : `block:1` + `cutTilt:true`, GEAR_H 1,7 m. Plan :
+      toile + barre d'inclinaison ; 3D : quad incliné depuis la tête
+      grip + clip bash. Inspecteur : ligne « Trépied » (couplage
+      `setHold` comme les réflecteurs) ; le dropdown inverse
+      « Réflecteur » des pieds accepte désormais tous les blocs
+      (`bounce` ou `block === 1`).
+    - **Soleil sur `room.pts`** — « Placer le soleil » tire un rayon
+      du centroïde du polygone tracé dans le cap ; la lumière est
+      posée au-delà de la paroi visée (bord + 2 m) au lieu de
+      0,6 × la salle. Fallback inchangé sans polygone.
+    - **Sonde** — `probe-r11.js` (9395) : 8/8 — catalogues
+      (46/380/59, ids uniques, formes, cutter, capteurs), pixels
+      plan et 3D (diff avec/sans cutter : 1 924 / 1 489 px),
+      dropdown inverse (cutter + flag + ombrelle), couplage
+      standId/holdId + snap, soleil rectangle (4 ; 7), triangle
+      (31/3 ; 4/3), fallback (0,6 × salle + 2 m).
+    sw **v67**.
+
 ---
 
 ## Structure du projet
