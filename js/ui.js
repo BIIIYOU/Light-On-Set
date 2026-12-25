@@ -141,7 +141,7 @@ const UI = (() => {
     view.subjP = subjP; /* (#28) couloirs et avertissements ciblent le sujet prévisualisé */
     const infoP = subjP ? Light.faceInfo(S, subjP) : { contribs: [], key: null, fill: null, ratio: 0 };
     if (mode3d) Render.renderScene3D(els.plan, S, subjP, infoP, v3);
-    else if (modeRadar) Render.renderRadar(els.plan, S, subjP);
+    else if (modeRadar) Render.renderRadar(els.plan, S, subjP, infoP);
     else {
       /* Mètre : recalculé à chaque rendu quand le point est posé —
          la carte suit les changements de scène (drag, puissance…) */
@@ -230,6 +230,14 @@ const UI = (() => {
     if (info.key && info.ratio) {
       const rr = info.ratio === "∞" ? "∞" : info.ratio.toFixed(1) + ":1";
       html += '<div class="ls-ratio">Ratio key : fill — ' + rr + (info.fill ? "" : " (pas de fill)") + "</div>";
+    }
+    /* Chantier A (2026-12-25) : éclairement total au visage (lx + T-stop) */
+    const totLuxF = info.contribs.reduce((s2, c) => s2 + (c.lux || 0), 0);
+    if (totLuxF > 0.5) {
+      html += '<div class="ls-row"><span class="ls-name" style="color:var(--txt-faint)">Visage</span>'
+        + '<span class="ls-role"></span>'
+        + '<span class="ls-val">' + Math.round(totLuxF) + " lx · f/"
+        + (2.8 * Math.sqrt(totLuxF / Light.EXPO_REF)).toFixed(1) + "</span></div>";
     }
     /* Mesure d'exposition : caméra liée, puis sélectionnée, puis première */
     const cams = S.elements.filter(e => e.kind === "camera");
@@ -1268,7 +1276,9 @@ const UI = (() => {
   function grabRadarPNG() {
     const cv = $("plan");
     if (!cv) return "";
-    Render.renderRadar(cv, S, currentSubject());
+    const subjP = currentSubject();
+    const infoP = subjP ? Light.faceInfo(S, subjP) : { contribs: [], key: null, fill: null, ratio: 0 };
+    Render.renderRadar(cv, S, subjP, infoP);
     try { return cv.toDataURL("image/png"); } catch (e) { return ""; }
   }
   function dlRadarPNG() {
@@ -1887,16 +1897,39 @@ const UI = (() => {
     /* P4b : circuits réels par source (prise, lunchbox, groupe) + chutes
        de tension + breakers — DATA.circuits */
     const circ = DATA.circuits(S);
+    /* Chantier A (2026-12-25) : lux au sujet — total + rôles + T-stop depuis
+       faceInfo (mêmes formules que le mètre lux : N = 2,8·√(lx/EXPO_REF) au
+       1/50 s · ISO 800). Premier sujet de la scène. */
+    const subj0 = S.elements.find(e => e.kind === "subject");
+    let face = null;
+    if (subj0) {
+      const fi = Light.faceInfo(S, subj0);
+      const totLux = fi.contribs.reduce((a, c) => a + (c.lux || 0), 0);
+      face = {
+        name: subj0.name || "Sujet", totLux,
+        pct: totLux / Light.EXPO_REF * 100,
+        tStop: totLux > 0 ? 2.8 * Math.sqrt(totLux / Light.EXPO_REF) : 0,
+        ratio: fi.ratio, shSoft: fi.shSoft,
+        parts: fi.contribs.filter(c => (c.lux || 0) > 0.05)
+          .sort((a, b) => b.lux - a.lux)
+          .map(c => ({
+            name: c.el ? (c.el.name || "?") : (c.sky ? "Ciel ambiant" : (c.wall ? "Rebonds murs" : "?")),
+            role: c.role, lux: c.lux, pct: c.pct,
+          })),
+      };
+    }
     window.__bilan = { n: rows.length, nOn: onR.length, totS, totV, totP, totB, tot,
                        amps: +amps.toFixed(2), c16, rest16, c32, vmH: +vmH.toFixed(2), vmDay,
                        batts: battGroups,
+                       face: face ? { name: face.name, totLux: +face.totLux.toFixed(1), tStop: +face.tStop.toFixed(2),
+                                      ratio: face.ratio === "∞" ? "∞" : +face.ratio.toFixed(2), n: face.parts.length } : null,
                        circ: { n: circ.circs.length, over: circ.circs.filter(c => c.over).length,
                                worstVd: circ.worstVd, noSource: circ.noSource } };
-    return { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, vmH, vmDay, battGroups, camRows, circ };
+    return { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, vmH, vmDay, battGroups, camRows, circ, face };
   }
 
   function bilanContentHTML(B) {
-    const { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, battGroups, camRows, circ } = B;
+    const { rows, onR, totS, totV, totP, totB, tot, amps, c16, rest16, c32, battGroups, camRows, circ, face } = B;
     const P_FR = { S: "Secteur 230 V", V: "V-mount", P: "Batterie intégrée", B: "Batterie externe" };
     let html = '<div class="bil-sec">Lumières — ' + onR.length + " allumée" + (onR.length > 1 ? "s" : "") + " sur " + rows.length + "</div>";
     if (!rows.length) {
@@ -1943,6 +1976,34 @@ const UI = (() => {
       + '<div class="bil-s">' + (tot ? "toutes alimentations" : "—") + "</div></div>";
     html += "</div>";
     html += '<div class="hint" style="margin-top:8px">Conso estimée = puissance constructeur × intensité. Circuits : 16 A utilisables à 80 % (2 944 W), 32 A (5 888 W). Batteries : autonomie ≈ Wh × 90 % utiles ÷ W, journée de 8 h.</div>';
+
+    /* Chantier A (2026-12-25) : lux au sujet — éclairage du visage (total,
+       ratio, T-stop, dureté des ombres + détail par source) */
+    if (face) {
+      const fr2 = v => String(v).replace(".", ",");
+      html += '<div class="bil-sec">Sujet — illumination au visage · ' + esc(face.name) + "</div>";
+      html += '<div class="bil-tot">';
+      html += '<div class="card"><div class="bil-k">Visage</div><div class="bil-v">' + Math.round(face.totLux) + " lx</div>"
+        + '<div class="bil-s">' + fr2(face.pct.toFixed(1)) + " % d'expo (réf. " + Light.EXPO_REF + " lx)</div></div>";
+      const rrF = face.ratio === "∞" ? "∞" : face.ratio ? face.ratio.toFixed(1) + ":1" : "—";
+      html += '<div class="card"><div class="bil-k">Ratio key : fill</div><div class="bil-v">' + rrF + "</div>"
+        + '<div class="bil-s">' + (face.ratio === "∞" ? "pas de fill" : !face.ratio ? "pas de key" : "key " + Math.round(face.ratio) + " × fill") + "</div></div>";
+      html += '<div class="card"><div class="bil-k">T-stop · 1/50 s</div><div class="bil-v">f/' + fr2(face.tStop.toFixed(1)) + "</div>"
+        + '<div class="bil-s">ISO 800 · N = 2,8·√(lx/réf.)</div></div>';
+      const softL = face.shSoft > 0.6 ? "douces" : face.shSoft > 0.35 ? "mi-douces" : "dures";
+      html += '<div class="card"><div class="bil-k">Ombres</div><div class="bil-v">' + softL + "</div>"
+        + '<div class="bil-s">dureté moy. ' + fr2(face.shSoft.toFixed(2)) + "</div></div>";
+      html += "</div>";
+      if (face.parts.length) {
+        const ROLE = { key: "Key", fill: "Fill", rim: "Rim", bounce: "Renvoi", amb: "Amb.", front: "" };
+        html += '<table class="bil-t"><thead><tr><th>Source</th><th>Rôle</th><th class="num">lx</th><th class="num">%</th></tr></thead><tbody>';
+        for (const p of face.parts) {
+          html += "<tr><td>" + esc(p.name) + "</td><td>" + (ROLE[p.role] || p.role || "") + '</td><td class="num">'
+            + Math.round(p.lux) + '</td><td class="num">' + Math.round(p.pct) + " %</td></tr>";
+        }
+        html += "</tbody></table>";
+      }
+    }
 
     /* redo Blushtools P4b (2026-12-24) : circuits RÉELS par source posée —
        prise / lunchbox / groupe, charge, breaker (règle 80 %), chutes de

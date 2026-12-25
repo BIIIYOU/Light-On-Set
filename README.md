@@ -1872,6 +1872,25 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       (4) modèles 3D étendus (corps entiers, décors) ; (5) previz DMX
       (registre éloigné, écarté pour l'instant).
 
+49. **R3 — lux au sujet (bilan + aperçu + radar)** — l'éclairement du
+    visage du sujet devient lisible à trois endroits, depuis le même
+    calcul (`Light.faceInfo`, formules du mètre lux : N = 2,8·√(lx/3 224)
+    au 1/50 s · ISO 800) :
+    - **Bilan** — section « Sujet — illumination au visage » : 4 cards
+      (visage lx + % d'expo, ratio key : fill — « pas de fill » si ∞,
+      « pas de key » si 0, T-stop, ombres douces/mi-douces/dures) +
+      table par source (Source / Rôle / lx / %, triées) ;
+      `window.__bilan.face` pour les sondes.
+    - **Aperçu sujet** — row « Visage · X lx · f/N » sous le ratio.
+    - **Radar** — badge ambre sous l'en-tête « Sujet · X lx · f/N ·
+      ratio R » ; `renderRadar(cv, scene, subj, info)` reçoit désormais
+      le `faceInfo` (comme la vue 3D) ; `window.__radar.faceLux/faceT/faceR`.
+    - **Sonde** — `probe-r3.js` (9387) : 19/19 — scène démo 6 190,5 lx
+      (key/rim/fill/bounce, ratio 5,31, f/3,88), totLux identique
+      bilan = recalcul direct = radar = aperçu, 4 cards, table 6 lignes,
+      Escape referme, pixels ambre du badge.
+    sw **v59**.
+
 ---
 
 ## Structure du projet
@@ -2150,6 +2169,7 @@ node tools/probe-p4c.js                                 # plan P4c : rotation, m
 node tools/probe-p4d.js                                 # export & UI P4d : photométrie, miroir, échelle, thèmes, feuilles (CDP + vm)
 node tools/probe-r1.js                                  # R1 : faisceau estompé, onglet ⚡ Élec, matériel élec, lien source (CDP)
 node tools/probe-r2.js                                  # R2 : position solaire date/heure/lieu, autonomie auto, grip tissu (CDP)
+node tools/probe-r3.js                                  # R3 : lux au sujet — bilan, aperçu, badge radar (CDP)
 node tools/probe-murs.js                                # rebonds des murs + finitions de salle (CDP + vm)
 node tools/probe-metre.js                               # mètre lux libre : carte, T-stop, ratio (CDP + vm)
 node tools/shot-themes.js                               # sanity thèmes + captures (CDP)

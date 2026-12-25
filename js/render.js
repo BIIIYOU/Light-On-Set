@@ -1854,7 +1854,7 @@ const Render = (() => {
      sujet au centre, cercles de distance 1-4 m, lumières (couleur CCT,
      halo, trait vers le sujet), caméras (cône de FOV), matériel et
      mobilier en points gris. Auto-cadré, vue figée (sans interaction). */
-  function renderRadar(cv, scene, subj) {
+  function renderRadar(cv, scene, subj, info) {
     const { ctx, w, h } = setupCanvas(cv);
     ctx.fillStyle = "#101216";
     ctx.fillRect(0, 0, w, h);
@@ -1873,10 +1873,22 @@ const Render = (() => {
       ctx.fillStyle = col || "rgba(255,255,255,0.72)";
       ctx.fillText(txt, x, y);
     };
+    /* Chantier A (2026-12-25) : lux au visage — faceInfo passé par ui
+       (même calcul que l'aperçu sujet) : badge sous l'en-tête + sonde. */
+    let faceLux = 0, faceT = "", faceR = "";
+    if (s0 && info && info.contribs) {
+      faceLux = info.contribs.reduce((a, c) => a + (c.lux || 0), 0);
+      if (faceLux > 0.5) {
+        faceT = (2.8 * Math.sqrt(faceLux / Light.EXPO_REF)).toFixed(1).replace(".", ",");
+        faceR = typeof info.ratio === "number"
+          ? (info.ratio > 0 ? info.ratio.toFixed(1).replace(".", ",") + ":1" : "—") : "∞";
+      }
+    }
     window.__radar = {
       on: true, S: +S.toFixed(2), hasSubj: !!s0,
       nL: all.filter(e => e.kind === "light").length,
       nC: all.filter(e => e.kind === "camera").length,
+      faceLux: Math.round(faceLux), faceT, faceR,
     };
 
     /* Plateau (faufilé) + cercles de distance */
@@ -1999,6 +2011,11 @@ const Render = (() => {
     ctx.font = "11px system-ui, sans-serif";
     ctx.fillStyle = "rgba(255,255,255,0.55)";
     ctx.fillText("RADAR — " + scene.name, 12, 20);
+    /* Chantier A : lecture lux au visage sous l'en-tête */
+    if (faceT) {
+      ctx.fillStyle = "rgba(240,168,60,0.90)";
+      ctx.fillText("Sujet · " + Math.round(faceLux) + " lx · f/" + faceT + " · ratio " + faceR, 12, 36);
+    }
   }
 
   /* ─────────── Aperçu sujet (face réaliste, cadrage caméra) ─────────── */
