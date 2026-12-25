@@ -3489,19 +3489,20 @@ const UI = (() => {
           srcsE.map(s => [s.id, s.name + " — " + s.x.toFixed(1) + " ; " + s.y.toFixed(1) + " m"])),
           el.srcId || "", v => { el.srcId = v; }));
       }
-      if ((el.pwrMode || "auto") === "batterie") {
-        const b = DATA.battOf(el);
-        row("Batterie", sel(DATA.BATTERIES.map(x => [x.id, x.name]).sort((a, b) => byLabel(a[1], b[1])),
-          b ? b.id : "", v => { el.battId = v; }));
+      /* R2 (2026-12-25) : autonomie affichée dès que la batterie EFFECTIVE
+         existe (mode « batterie », ou V-mount en auto) — avant : mode
+         « batterie » seulement. */
+      const bAtt = DATA.battOf(el);
+      if (bAtt) {
+        row("Batterie", sel(DATA.BATTERIES.map(x => [x.id, x.name]).sort((a, c) => byLabel(a[1], c[1])),
+          bAtt.id, v => { el.battId = v; }));
         const wEff = el.on !== false && model ? Math.round(model.watts * (el.power || 80) / 100) : 0;
         const di = document.createElement("div");
         di.className = "insp-info";
-        di.innerHTML = b
-          ? (wEff
-            ? "≈ <span class='mono'>" + (b.wh * 0.9 / wEff).toFixed(1).replace(".", ",") + " h</span> à fond ("
-              + b.wh + " Wh × 90 % ÷ " + wEff + " W) · " + String(b.kg).replace(".", ",") + " kg"
-            : "Éteinte — autonomie à recalculer à l'allumage")
-          : "—";
+        di.innerHTML = wEff
+          ? "≈ <span class='mono'>" + (bAtt.wh * 0.9 / wEff).toFixed(1).replace(".", ",") + " h</span> à fond ("
+            + bAtt.wh + " Wh × 90 % ÷ " + wEff + " W) · " + String(bAtt.kg).replace(".", ",") + " kg"
+          : "Éteinte — autonomie à recalculer à l'allumage";
         box.appendChild(di);
       }
 
@@ -3524,6 +3525,81 @@ const UI = (() => {
           c.addEventListener("change", () => { History.push(S); el.sunSky = c.checked; afterChange(true); buildInspector(); requestRender(); });
           return c;
         })());
+        /* Position solaire par date/heure/lieu (R2, 2026-12-25 — inspire
+           Helios) : azimut vrai + hauteur → sunAz/sunAlt. Mapping plan :
+           az_plan = (az_vrai − cap − 90) mod 360 (cap = boussole du haut du
+           plan, 0 = Nord en haut ; plan : x → droite écran, y → bas écran). */
+        sec("Soleil — position réelle");
+        const SC = S.sunCalc || (S.sunCalc = { date: "", time: "", lat: 48.86, lon: 2.35, cap: 0 });
+        const calcBox = document.createElement("div");
+        calcBox.className = "sun-calc";
+        const sunFld = (tag, type, val, fn, attrs) => {
+          const w = document.createElement("label");
+          const sp = document.createElement("span"); sp.textContent = tag;
+          const i = document.createElement("input");
+          i.type = type; i.value = val;
+          if (attrs) for (const k in attrs) i[k] = attrs[k];
+          i.addEventListener("change", () => { History.push(S); fn(i.value); afterChange(false); });
+          w.appendChild(sp); w.appendChild(i);
+          return w;
+        };
+        calcBox.appendChild(sunFld("Date", "date", SC.date || "", v => { SC.date = v; }));
+        calcBox.appendChild(sunFld("Heure", "time", SC.time || "", v => { SC.time = v; }));
+        calcBox.appendChild(sunFld("Latitude", "number", SC.lat, v => { SC.lat = +v; }, { min: -90, max: 90, step: 0.01 }));
+        calcBox.appendChild(sunFld("Longitude", "number", SC.lon, v => { SC.lon = +v; }, { min: -180, max: 180, step: 0.01 }));
+        calcBox.appendChild(sunFld("Cap haut du plan", "number", SC.cap,
+          v => { SC.cap = ((+v % 360) + 360) % 360; }, { min: 0, max: 359, step: 1 }));
+        const doCalc = () => {
+          const dv = SC.date || "";
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(dv)) { toast("Position solaire : indiquer une date (AAAA-MM-JJ)"); return; }
+          const tv = /^\d{2}:\d{2}$/.test(SC.time || "") ? SC.time : "12:00";
+          const p = dv.split("-").map(Number);
+          const t = tv.split(":").map(Number);
+          const pos = DATA.sunPos(new Date(p[0], p[1] - 1, p[2], t[0], t[1], 0).getTime(), +SC.lat, +SC.lon);
+          History.push(S);
+          el.sunAz = Math.round(((pos.az - (+SC.cap || 0) - 90) % 360 + 360) % 360);
+          const night = pos.alt < 2;
+          el.sunAlt = Math.round(Math.min(89, Math.max(2, pos.alt)));
+          afterChange(true); buildInspector(); requestRender();
+          toast(night
+            ? "☀ Soleil sous l'horizon (" + pos.alt.toFixed(1) + "°) — hauteur bridée à 2°"
+            : "☀ " + p[2] + "/" + p[1] + " " + tv + " — azimut vrai " + Math.round(pos.az) +
+              "° · hauteur " + pos.alt.toFixed(1) + "° → azimut plan " + el.sunAz + "°");
+        };
+        const bRow = document.createElement("div");
+        bRow.className = "sc-full sc-btns";
+        const bCalc = document.createElement("button");
+        bCalc.type = "button"; bCalc.className = "insp-btn primary"; bCalc.textContent = "☀ Calculer";
+        bCalc.addEventListener("click", doCalc);
+        const bPlace = document.createElement("button");
+        bPlace.type = "button"; bPlace.className = "insp-btn"; bPlace.textContent = "Placer le soleil";
+        bPlace.addEventListener("click", () => {
+          const azR = (el.sunAz === undefined ? 215 : el.sunAz) * Math.PI / 180;
+          const d = Math.max(S.room.w, S.room.h) * 0.6 + 2;
+          History.push(S);
+          el.x = S.room.w / 2 + Math.cos(azR) * d;
+          el.y = S.room.h / 2 + Math.sin(azR) * d;
+          afterChange(true); buildInspector(); requestRender();
+          toast("Soleil placé au cap " + (el.sunAz === undefined ? 215 : el.sunAz) + "° — " + d.toFixed(1) + " m du centre");
+        });
+        const bNow = document.createElement("button");
+        bNow.type = "button"; bNow.className = "insp-btn"; bNow.textContent = "Maintenant";
+        bNow.addEventListener("click", () => {
+          const n = new Date(); const z = v => String(v).padStart(2, "0");
+          History.push(S);
+          SC.date = n.getFullYear() + "-" + z(n.getMonth() + 1) + "-" + z(n.getDate());
+          SC.time = z(n.getHours()) + ":" + z(n.getMinutes());
+          afterChange(true); buildInspector(); requestRender();
+        });
+        bRow.appendChild(bCalc); bRow.appendChild(bPlace); bRow.appendChild(bNow);
+        calcBox.appendChild(bRow);
+        box.appendChild(calcBox);
+        const sunHint = document.createElement("div");
+        sunHint.className = "insp-info";
+        sunHint.innerHTML = "Azimut vrai depuis le Nord pour la date/heure et le lieu "
+          + "donnés — <b>cap</b> = boussole du haut du plan (0 = Nord en haut). "
+          + "« Placer » déplace la lumière soleil à " + (Math.max(S.room.w, S.room.h) * 0.6 + 2).toFixed(1) + " m du centre.";
+        box.appendChild(sunHint);
       } else {
         row("Hauteur", rng(el.height, 0.4, 4.5, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
         /* Inclinaison + repère 0° (it8) : trait et légende sous la piste à

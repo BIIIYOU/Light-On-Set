@@ -1162,6 +1162,38 @@ const DATA = (() => {
     return p;
   };
 
+  /* ─────────── Position solaire (R2, 2026-12-25 — inspire Helios) ───────────
+     Azimut VRAI (cap boussole depuis le Nord, 0→360) + hauteur solaire pour
+     une date/heure locale et un lieu (lat/lon en degrés, lon Est positif).
+     Algorithme NOAA simplifié (série de Meeus tronquée) : précision ~0,1° —
+     largement assez pour la previz (réfraction non corrigée).
+     dMs = ms epoch du Date local (new Date(y, m-1, d, h, min)). */
+  const sunPos = (dMs, lat, lon) => {
+    const rad = Math.PI / 180;
+    const jd = dMs / 86400000 + 2440587.5;
+    const n = jd - 2451545.0;                        /* jours depuis J2000 */
+    const L = (280.460 + 0.9856474 * n) % 360;       /* longitude moyenne */
+    const g = (357.5291 + 0.9856003 * n) % 360;      /* anomalie moyenne */
+    const lam = L + 1.915 * Math.sin(g * rad) + 0.020 * Math.sin(2 * g * rad);
+    const e = 23.439 - 0.0000004 * n;                /* obliquité écliptique */
+    let ra = Math.atan2(Math.cos(e * rad) * Math.sin(lam * rad), Math.cos(lam * rad)) / rad;
+    if (ra < 0) ra += 360;
+    const dec = Math.asin(Math.sin(e * rad) * Math.sin(lam * rad)) / rad;
+    let gmst = (280.46061837 + 360.98564736629 * n) % 360;
+    if (gmst < 0) gmst += 360;
+    let H = (gmst + lon - ra) % 360;                 /* angle horaire local */
+    if (H < 0) H += 360;
+    if (H > 180) H -= 360;
+    const sinAlt = Math.sin(lat * rad) * Math.sin(dec * rad) +
+                   Math.cos(lat * rad) * Math.cos(dec * rad) * Math.cos(H * rad);
+    const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt))) / rad;
+    let A = Math.acos(Math.max(-1, Math.min(1,
+      (Math.sin(dec * rad) - Math.sin(lat * rad) * sinAlt) /
+      (Math.cos(lat * rad) * Math.cos(alt * rad))))) / rad;
+    if (Math.sin(H * rad) > 0) A = 360 - A;          /* après le midi → ouest */
+    return { az: A, alt };
+  };
+
   /* ─────────── Rallonges + circuits (redo Blushtools, 2026-12-24) ───────────
      Chaque lumière SUR SECTEUR (pwrEffOf « S ») tire sa course de la source
      la plus proche : lunchbox à ≤ 15 m (stinger), prise murale (rallonge),
@@ -1330,7 +1362,7 @@ const DATA = (() => {
     GEAR_SHAPE, STAND_IDS, STAND_BAG_IDS, FURN_SHAPE, ASPECT_V, lensGroups, camGroups, lightBrandGroups,
     PICT_PROFILES, BRAND_PROFILE, profileGroups, pictProfileById,
     lightById, modById, gelById, camById, subById, furnById, gearById, lensById, carriedById,
-    pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf,
+    pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf, sunPos,
     ACCESSORIES, accById,
     makeElement, uid, cordPlan, circuits,
     PHOTO, photoOf,

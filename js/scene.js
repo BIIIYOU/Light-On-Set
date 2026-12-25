@@ -26,6 +26,7 @@ const Scene = (() => {
       layersHidden: [],            /* P4c : noms de calques masqués */
       mirrorLine: "",              /* P4d : ligne miroir "" | "lr" | "ud" | "shot" */
       fixtureScale: 1,             /* P4d : échelle du matériel (0.5 à 2) */
+      sunCalc: { date: "", time: "", lat: 48.86, lon: 2.35, cap: 0 },  /* R2 : position solaire par date/heure/lieu */
       elements: [],
       shots: [],                       // §5.5 : liste de cadrages (shot list)
       packed: {},                      // checklist matériel : clés cochées
@@ -160,6 +161,16 @@ const Scene = (() => {
     /* P4d : ligne miroir + échelle matériel (anciennes scènes → défauts) */
     if (["lr", "ud", "shot"].indexOf(s.mirrorLine) < 0) s.mirrorLine = "";
     s.fixtureScale = Math.min(2, Math.max(0.5, +s.fixtureScale || 1));
+    /* R2 (2026-12-25) : position solaire (anciennes scènes → défauts Paris) */
+    const scc = s.sunCalc;
+    if (!scc || typeof scc !== "object") s.sunCalc = { date: "", time: "", lat: 48.86, lon: 2.35, cap: 0 };
+    else {
+      if (typeof scc.date !== "string") scc.date = "";
+      if (typeof scc.time !== "string") scc.time = "";
+      scc.lat = isFinite(+scc.lat) ? +scc.lat : 48.86;
+      scc.lon = isFinite(+scc.lon) ? +scc.lon : 2.35;
+      scc.cap = isFinite(+scc.cap) ? ((+scc.cap % 360) + 360) % 360 : 0;
+    }
     s.elements = s.elements.filter(e => e && typeof e === "object" && e.kind && e.id);
     for (const e of s.elements) {
       if (typeof e.x !== "number" || typeof e.y !== "number") { e.x = 4; e.y = 3; }
