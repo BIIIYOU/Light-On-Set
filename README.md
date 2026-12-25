@@ -2033,6 +2033,38 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       bank-230) et canvas offscreen attaché avec taille CSS fixe.
     sw **v65**.
 
+56. **R10 — Previz DMX (planche de patch)** — la scène part à la
+    console.
+    - **Évaluation** — l'analyse du chantier H (« Capture/Depence/
+      WYSIWYG : console → projection ») dit effort très élevé :
+      ArtNet/sACN = UDP, et le navigateur ne parle pas UDP seul — il
+      faudrait un pont natif (ou une intégration console), pour une
+      audience vidéaste où le DMX live est niche. Décision : **borner**
+      — la sortie DMX devient une planche de patch exportable, pas un
+      flux live. Le report du live est documenté ici (pont UDP =
+      piste future).
+    - **Profils génériques** (lighting.js, `DMX_PROFILES`) — par
+      famille du catalogue : dimmable 1 ch (mono, cct min = max),
+      bi-color 2 ch (Dimmer + CCT), full-color 5 ch (`color:true` —
+      Dimmer, CCT, R, G, B). Modèle inconnu → dimmer. Le soleil
+      reste au gabarit dim (canalisé séparément en console).
+    - **Auto-patch** (`Light.dmxPatch`) — fixtures groupées par profil
+      (dim → bic → fc), puis modèle, puis ordre de scène ; adresses
+      séquentielles, 512 slots par univers, retour à l'adresse 1 à
+      l'univers suivant.
+    - **Hub Export** — groupe « Previz DMX » : résumé live (N
+      luminaires · M canaux · U univers), **CSV planche** (Uni /
+      Adresse / Fixture / Modèle / Profil / Canaux adressés, « ; »
+      Excel FR) et **JSON `los-dmx-v1`** (univers + fixtures +
+      totaux). `window.__dmx` = dernière planche calculée (sondes).
+    - **Sonde** — `probe-r10.js` (9394) : 7/7 — profils (M 18 → 1 ch,
+      LS 600x → 2 ch, SkyPanel S60-C → 5 ch, inconnu → 1 ch), patch
+      synthétique 3+2+2 (17 canaux, 1 univers, groupes ordonnés),
+      débordement 110 full-color (550 ch → 2 univers : 510 + 40
+      slots), rangées CSV, JSON los-dmx-v1, hub + boutons, scène démo
+      déterministe.
+    sw **v66**.
+
 ---
 
 ## Structure du projet

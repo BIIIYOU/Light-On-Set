@@ -1264,6 +1264,68 @@ const Light = (() => {
     return { gw, gh, res, data, max };
   }
 
+  /* ─────────── Previz DMX (chantier H, 2026-12-26) ───────────
+     Gabarits de patch. Le navigateur ne parle pas UDP : ArtNet/sACN
+     exige un pont natif (ou une console qui tire la scène), donc la
+     sortie DMX de Light-On-Set est une PLANCHE DE PATCH — univers,
+     adresses, canaux — exportée CSV/JSON pour se charger dans une
+     console ou un pont. Profils génériques par famille (la planche
+     précise ensuite les canaux réels de la fixture) :
+       · dim  1 ch  Dimmer              — mono (cct min = max)
+       · bic  2 ch  Dimmer, CCT         — bi-color (cct min ≠ max)
+       · fc   5 ch  Dimmer, CCT, R, G, B — full-color (color:true)
+     Auto-patch : fixtures groupées par profil (dim → bic → fc), puis
+     modèle, puis ordre de scène ; adresses séquentielles, 512 slots
+     par univers, retour à l'adresse 1 à l'univers suivant. Les éléments
+     soleil restent au gabarit dim (canalisé séparément en console). */
+  const DMX_PROFILES = [
+    { id: "dim", name: "Dimmable 1 ch",   ch: ["Dimmer"] },
+    { id: "bic", name: "Bi-color 2 ch",   ch: ["Dimmer", "CCT"] },
+    { id: "fc",  name: "Full-color 5 ch", ch: ["Dimmer", "CCT", "Rouge", "Vert", "Bleu"] },
+  ];
+  function dmxProfileOf(modelId) {
+    const m = DATA.lightById[modelId];
+    if (!m) return DMX_PROFILES[0]; /* modèle inconnu → dimmer */
+    if (m.color) return DMX_PROFILES[2];
+    if (Array.isArray(m.cct) && m.cct[0] !== m.cct[1]) return DMX_PROFILES[1];
+    return DMX_PROFILES[0];
+  }
+  function dmxPatch(scene) {
+    const els = ((scene || {}).elements || []).filter(e => e.kind === "light");
+    const rank = p => DMX_PROFILES.indexOf(p);
+    const list = els.map((e, i) => ({ e: e, i: i, p: dmxProfileOf(e.modelId) }))
+      .sort((a, b) => rank(a.p) - rank(b.p)
+        || String(a.e.modelId).localeCompare(String(b.e.modelId)) || a.i - b.i);
+    const fixtures = [];
+    let uni = 1, addr = 0;
+    for (const it of list) {
+      const e = it.e, p = it.p;
+      if (addr + p.ch.length > 512) { uni++; addr = 0; }
+      const first = addr + 1;
+      addr += p.ch.length;
+      fixtures.push({
+        uni: uni, addr: first, elId: e.id, name: e.name || "",
+        modelId: e.modelId, model: (DATA.lightById[e.modelId] || {}).name || e.modelId,
+        profile: p.name, nch: p.ch.length, channels: p.ch.slice(),
+      });
+    }
+    const universes = [];
+    for (const f of fixtures) {
+      let u = null;
+      for (const x of universes) if (x.id === f.uni) { u = x; break; }
+      if (!u) { u = { id: f.uni, slots: 0, fixtures: 0 }; universes.push(u); }
+      u.slots += f.nch; u.fixtures++;
+    }
+    return {
+      fixtures: fixtures, universes: universes,
+      totals: {
+        fixtures: fixtures.length,
+        channels: fixtures.reduce((a, f) => a + f.nch, 0),
+        universes: universes.length,
+      },
+    };
+  }
+
   return {
     D2R, clamp, cctToRGB, lightColor, cssRGB, cctOfRGB, gelCCT, resolve, intensityAt,
     occluders, transmission, faceContrib, bounceContribs, faceInfo, pathWarnings,
@@ -1273,5 +1335,7 @@ const Light = (() => {
     FURN_H, GEAR_H, rotPts, rectPts, circlePts, hexRGB,
     /* Chantier D : ouvertures (jour) */
     daylightAt, winPass, winSpan, WIN_LBL,
+    /* Chantier H : previz DMX (planche de patch) */
+    DMX_PROFILES, dmxProfileOf, dmxPatch,
   };
 })();

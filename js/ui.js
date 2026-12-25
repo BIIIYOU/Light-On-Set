@@ -1056,7 +1056,7 @@ const UI = (() => {
     /* Hub Export (2026-12-21) : « Export » ouvre la modale modalExport —
        PDF, JPG/PNG, JSON et CSV au même endroit (avant : JSON seul ici,
        le reste dispersé dans cinq modales). */
-    $("btnExport").onclick = () => openModal("modalExport");
+    $("btnExport").onclick = () => { renderExportHub(); openModal("modalExport"); };
     $("btnExpDossierPdf").onclick = printDossier;
     $("btnExpBilanPdf").onclick = printBilan;
     $("btnExpJpgPlan").onclick = dlPlanJPG;
@@ -1064,6 +1064,10 @@ const UI = (() => {
     $("btnExpPngRadar").onclick = dlRadarPNG;
     $("btnExpJson").onclick = exportJSON;
     $("btnExpCsvPos").onclick = () => dlCSV(dlName("-positions.csv"), posCSVRows(positionRows()));
+    /* Previz DMX (chantier H) : planche de patch CSV + JSON */
+    $("btnExpDmxSheet").onclick = () => { const d = dmxCompute(); dlCSV(dlName("-dmx.csv"), d.rows); };
+    $("btnExpDmxJson").onclick = () => { const d = dmxCompute(); dlBlob(dlName("-dmx.json"),
+      new Blob([JSON.stringify(d.json, null, 1)], { type: "application/json" })); };
     /* Feuilles d'export 1/2/4-up (P4d) — planches composites PNG */
     $("btnExpSheet1").onclick = () => dlSheet(1);
     $("btnExpSheet2").onclick = () => dlSheet(2);
@@ -2897,6 +2901,40 @@ const UI = (() => {
         r.h !== "" ? f2(r.h) : "", String(r.det).replace(/<[^>]+>/g, "")]);
     }
     return out;
+  }
+
+  /* ── Previz DMX (chantier H, 2026-12-26) : planche de patch ──
+     Le navigateur ne parle pas UDP (ArtNet/sACN = pont natif), donc la
+     sortie DMX est une planche — univers, adresses, canaux par fixture —
+     exportée CSV (planche imprimable, « ; » Excel FR) ou JSON
+     (los-dmx-v1, réimportable). window.__dmx : dernière planche
+     calculée (sondes probe-r10). Le résumé du hub se met à jour à
+     l'ouverture (renderExportHub depuis btnExport). */
+  function dmxCompute() {
+    const patch = Light.dmxPatch(S);
+    const rows = [["Uni", "Adresse", "Fixture", "Modèle", "Profil", "Canaux"]];
+    for (const f of patch.fixtures) {
+      rows.push([f.uni, f.addr, f.name || f.model, f.model, f.profile,
+        f.channels.map((c, i) => (f.addr + i) + ":" + c).join(" ")]);
+    }
+    const json = {
+      format: "los-dmx-v1", scene: S.name, generated: new Date().toISOString(),
+      note: "Profils génériques par famille (dim 1 ch / bi-color 2 ch / "
+        + "full-color 5 ch) — affiner aux canaux réels de la fixture à "
+        + "l'import console.",
+      universes: patch.universes, fixtures: patch.fixtures, totals: patch.totals,
+    };
+    window.__dmx = { patch: patch, rows: rows, json: json };
+    return window.__dmx;
+  }
+  function renderExportHub() {
+    const el = $("expDmxInfo");
+    if (!el) return;
+    const t = Light.dmxPatch(S).totals;
+    el.textContent = t.fixtures
+      ? t.fixtures + " luminaires · " + t.channels + " canaux · " + t.universes
+        + " univers" + (t.universes > 1 ? " — 512 slots par univers" : "")
+      : "Aucune lumière dans la scène — rien à patcher.";
   }
 
   /* Mise en place pas à pas : les lumières allumées d'abord (pas numérotés),

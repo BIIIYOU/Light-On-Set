@@ -226,7 +226,15 @@ try {
           <button id="btnExpCsvPos" class="mbtn">⬇ CSV — Positions</button>
         </div>
       </div>
-      <p class="hint">PDF : dans la fenêtre d'impression du navigateur, choisir <b>« Enregistrer au format PDF »</b>. JPG : image légère pour un envoi rapide ; PNG : qualité maximale. Le JSON se réimporte via le bouton <b>Import</b>.</p>
+      <div class="exp-group">
+        <span class="exp-cap">Previz DMX</span>
+        <div class="modal-actions">
+          <button id="btnExpDmxSheet" class="mbtn">⬇ CSV — Planche DMX</button>
+          <button id="btnExpDmxJson" class="mbtn">⬇ JSON — Patch DMX</button>
+        </div>
+        <p class="hint" id="expDmxInfo"></p>
+      </div>
+      <p class="hint">PDF : dans la fenêtre d'impression du navigateur, choisir <b>« Enregistrer au format PDF »</b>. JPG : image légère pour un envoi rapide ; PNG : qualité maximale. Le JSON se réimporte via le bouton <b>Import</b>. DMX : la planche (univers, adresses, canaux) se charge dans une console ou un pont ArtNet/sACN — le navigateur ne parle pas UDP seul.</p>
     </div>
   </div>
 
