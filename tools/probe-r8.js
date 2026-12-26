@@ -163,15 +163,21 @@ async function main() {
     ok("P1 __f8 : tick+cam+nH+rim", o5 && o5.nE && o5.nE.tick === 1 && o5.nE.cam === 1
       && o5.nH === 1 && o5.rim > 0,
       o5 ? JSON.stringify(o5) : "null");
-    /* 6. pixels halo : anneau 1,16 hr avec rim vs témoin rim éteint */
+    /* 6. pixels halo : anneau 1 (1,12 hr) avec rim vs témoin rim éteint.
+       R12 (2026-12-26) : tête passée de 1,55× à 1,25× → hr suit, et le
+       centre du halo est (gx, gy) (centre sujet, render.js:240) : on
+       échantillonne au centre de l'anneau 1 (1,12 hrG), additif « lighter »
+       dessiné APRÈS les éléments — avant R12 l'échantillon 1,16 × 1,55 hr
+       tombait dedans, après R12 il était hors anneaux (bord ext 17,5 px)
+       et mesurait le sol ombré par le contre (343) au lieu du halo. */
     const sampleRing = `(() => {
       const cv = document.getElementById("plan");
       const ctx = cv.getContext("2d");
       const v = UI.view, S = v.scale;
       const s = UI.scene, sub = s.__subj;
       const gx = v.ox + sub.x * S, gy = v.oy + sub.y * S;
-      const hr = Math.max((sub.headR || 0.105) * 1.55 * S, 6);
-      const px = Math.round(gx + hr * 1.16), py = Math.round(gy);
+      const hr = Math.max((sub.headR || 0.105) * 1.25 * S, 6);
+      const px = Math.round(gx + hr * 1.12), py = Math.round(gy);
       const d = ctx.getImageData(px - 1, py - 1, 3, 3).data;
       let sum = 0;
       for (let i = 0; i < d.length; i += 4) sum += d[i] + d[i + 1] + d[i + 2];

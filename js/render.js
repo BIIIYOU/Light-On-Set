@@ -227,7 +227,7 @@ const Render = (() => {
     if (subjG) {
       const infoG = Light.faceInfo(scene, subjG);
       const gx = X(subjG.x), gy = Y(subjG.y);
-      const hrG = Math.max((subjG.headR || 0.105) * 1.55 * S, 6);
+      const hrG = Math.max((subjG.headR || 0.105) * 1.25 * S, 6); /* R12 : même échelle que drawSubject */
       for (const c of infoG.contribs) if (c.role === "rim") rimG += Math.max(0, c.level);
       if (rimG > 0) {
         const aG = clamp(rimG / 3200, 0.14, 0.6);
@@ -863,14 +863,22 @@ const Render = (() => {
     ctx.clip();
     ctx.translate(cx, cy);
     ctx.rotate(P.rot);
-    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(radMaj, radMin));
+    /* R12 (2026-12-26, signalement 3) : le dégradé suit l'ELLIPSE — avant,
+       circulaire de rayon radMaj (jusqu'à 21,7 m avec stretch 3,2), l'ellipse
+       n'en utilisait que 31 % : bord de nappe à 55 % de son alpha → calque
+       plat sur toute la pièce. Échelle locale (radMaj/radMin, 1) + dégradé
+       circulaire de rayon radMin = dégradé fidèle à l'ellipse, mort à zéro
+       sur son bord. */
+    const gs = Math.max(1.001, radMaj / Math.max(radMin, 0.001));
+    ctx.scale(gs, 1);
+    const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, Math.max(radMin, 1));
     grad.addColorStop(0, ca(R.color, a));
     grad.addColorStop(0.35, ca(R.color, a * 0.5));
     grad.addColorStop(0.7, ca(R.color, a * 0.12));
     grad.addColorStop(1, ca(R.color, 0));
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.ellipse(0, 0, radMaj, radMin, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, radMin * gs, radMin, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -941,15 +949,17 @@ const Render = (() => {
     ctx.translate(cx, cy);
     ctx.rotate(el.rot);
 
-    /* Alpha de base ∝ puissance (le rhéostat). R1 (2026-12-25) : 0,09 → 0,16
-       par watt — le cœur du faisceau près de la source doit l'emporter sur la
-       nappe pour que l'estompage avec la distance se LISE sur le plan.
-       R1 bis : plafond 0,22 → 0,30 (0,08 + 0,22·p) — mesure _beam-profile :
-       près de la source 0,29 vs 0,26 au milieu (nappe résiduelle) = chute
-       ~15 % à peine visible ; avec 0,30 le cœur passe à ~0,40.
+    /* Alpha de base ∝ puissance. R1 (2026-12-25) : 0,09 → 0,16 par watt —
+       le cœur du faisceau près de la source doit l'emporter sur la nappe.
+       R12 (2026-12-26, signalement 3) : ∝ intensité RÉELLE cd =
+       lumens×gain/omega (resolve inclut déjà le rhéostat), échelle log —
+       2 000 cd → 0,08 ; 12 000 cd → 0,30. Avant : a0 ne dépendait que du
+       rhéostat — une lanterne 100 W et un fresnel 1 kW à 100 % avaient le
+       même faisceau, et rien ne baissait en approchant du bout du throw.
        Chantier B : haze/fog → faisceaux plus virés (× beam). */
     const wfB = (view.scene.weather && Light.WXF[view.scene.weather]) ? Light.WXF[view.scene.weather].beam : 1;
-    const a0 = clamp(0.08 + (el.power / 100) * 0.22, 0.06, 0.30) * wfB;
+    const cd = (R.lumens || 0) * (R.gain || 1) / Math.max(0.2, R.omega || 2.4);
+    const a0 = clamp(0.08 + 0.22 * clamp(Math.log10(Math.max(1, cd / 2000)) / Math.log10(6), 0, 1), 0.05, 0.30) * wfB;
     /* Dureté du bord — exposant du cosinus centre→bord (Blush : ^0,65).
        Soie/diffusion → bords très mous ; panneau/tube → souples ;
        fresnel/spot nu → net ; lanterne ≥ 170° → enveloppe douce. */
@@ -976,15 +986,20 @@ const Render = (() => {
       const A = a0 * angF;
       if (A < 0.004) continue;
       /* Dégradé de profondeur : cœur près de la source, extinction au bout.
-         R1 (2026-12-25) : arrêts resserrés — 1,45 → 1,0 → 0,55 → 0,22 → 0
-         (avant : 1,2 → 0,85 → 0,4 → 0, soit −15 % seulement au mi-longueur,
-         estompage invisible à l'œil ; mesure _beam-profile). */
+         R1 (2026-12-25) : arrêts resserrés — 1,45 → 1,0 → 0,55 → 0,22 → 0.
+         R12 (2026-12-26, signalement 3) : chute EN MÈTRES ABSOLUS — avant,
+         les arrêts étaient relatifs à lenM : un throw de 20 m restait
+         demi-bright à 10 m quelle que soit la lampe. d0 = demi-portée
+         optique (clamp 2-8 m) ; α ∝ (1+(d/d0)²)^-0,75 (diffusion haze ∝
+         illuminance, adoucie) × taper (1−t^2,2) → 0 au bout. Un faisceau
+         court (lanterne) s'éteint plus vite au mètre qu'un fresnel long. */
+      const d0 = clamp(throwM / 2, 2, 8);
       const g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
-      g.addColorStop(0, ca(R.color, A * 1.45));
-      g.addColorStop(0.22, ca(R.color, A * 1.0));
-      g.addColorStop(0.5, ca(R.color, A * 0.55));
-      g.addColorStop(0.78, ca(R.color, A * 0.22));
-      g.addColorStop(1, ca(R.color, 0));
+      for (const tt of [0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1]) {
+        const dd = tt * lenM;
+        const fall = Math.pow(1 + (dd / d0) * (dd / d0), -0.75) * (1 - Math.pow(tt, 2.2));
+        g.addColorStop(tt, ca(R.color, A * 1.45 * Math.max(0, fall)));
+      }
       ctx.fillStyle = g;
       ctx.beginPath();
       ctx.moveTo(0, 0);
@@ -1124,16 +1139,18 @@ const Render = (() => {
       }
       ctx.fill(); ctx.stroke();
     }
-    /* Épaules */
-    ctx.fillStyle = el.shirt;
+    /* Épaules — mannequin : argile neutre (R12, signalement 4) */
+    ctx.fillStyle = el.model === "mannequin" ? "#98a0ac" : el.shirt;
     ctx.strokeStyle = "rgba(0,0,0,0.45)";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.ellipse(0, 0, el.shoulders * 0.5 * S, el.shoulders * 0.31 * S, 0, 0, Math.PI * 2);
     ctx.fill(); ctx.stroke();
-    /* Tête */
-    const hr = Math.max(el.headR * 1.55 * S, 6);
-    ctx.fillStyle = el.skin;
+    /* Tête — R12 (signalement 4) : 1,55× → 1,25×headR (Ø 0,26 m, lisible
+       au plan, proche des 1,15× de la vue 3D et de l'aperçu) ; mannequin :
+       tête neutre argile comme la vue 3D. */
+    const hr = Math.max(el.headR * 1.25 * S, 6);
+    ctx.fillStyle = el.model === "mannequin" ? "#c6ccd7" : el.skin;
     ctx.beginPath();
     ctx.arc(hr * 0.18, 0, hr, 0, Math.PI * 2); // léger décalage avant
     ctx.fill();
@@ -1873,7 +1890,7 @@ const Render = (() => {
     if (!cp.assigns.length) return;
     ctx.save();
     for (const a of cp.assigns) {
-      if (!a.src) continue;
+      if (!a.src || a.cord === false) continue;   /* R12 : câble masqué par lumière */
       const x1 = X(view, a.x1), y1 = Y(view, a.y1), x2 = X(view, a.x2), y2 = Y(view, a.y2);
       const feeder = a.via === "feeder";
       ctx.strokeStyle = feeder ? "rgba(226,120,60,0.55)" : "rgba(240,168,60,0.42)";
@@ -2266,7 +2283,7 @@ const Render = (() => {
     }
     const total = info.contribs.reduce((s, c) => s + Math.max(0, c.pct), 0);
     const amb = clamp(total / 130, 0, 1);     // exposition ambiante 0..1
-    const lum = 0.34 + 0.66 * amb;            // luminance de la peau
+    const lum = 0.44 + 0.56 * amb;            // luminance de la peau — R12 : plancher 0,44 (avant 0,34 : l'aperçu sans lumière était une silhouette noire)
 
     /* Profil d'image (it11) : au-delà du genou (latitude − 2,2 IL sous le
        seuil de brûlage), le gain double par IL — l'aperçu continue de brûler
@@ -2471,11 +2488,11 @@ const Render = (() => {
       const bodyH = fr.h * clamp(spanB / (visHm || 1), 0.06, 0.92);
       const topY = feetY - bodyH;
       const sB = bodyH / spanB;
-      const headR2 = Math.max(2.2, 0.124 * sB);
+      const headR2 = Math.max(2.2, (subj.headR || 0.105) * 1.15 * sB); /* R12 : même tête 1,15× que le portrait et la 3D */
       const cyB = topY + headR2 * 1.12;
       const shW2 = 0.20 * sB;
       const hipY = seatFB ? feetY - seatFB * sB : topY + bodyH * 0.52;
-      const skinB = 0.34 + 0.66 * amb, shirtB = 0.3 + 0.7 * amb;
+      const skinB = 0.44 + 0.56 * amb, shirtB = 0.40 + 0.60 * amb; /* R12 : planchers lisibles sans lumière */
       /* Torse */
       ctx.fillStyle = shade(subj.shirt, shirtB);
       rr(ctx, cx - shW2, cyB + headR2 * 0.9, shW2 * 2, hipY - (cyB + headR2 * 0.9) + 3, 5);
@@ -2652,7 +2669,7 @@ const Render = (() => {
        (défaut 2.19 → 1.70 R, comme avant ; mêmes unités que la vue 3D) */
     const kW = (subj.shoulders || 0.46) / (2 * (subj.headR || 0.105));
     const shW = R * 1.56 * kW;
-    const shirtLum = 0.3 + 0.7 * amb;
+    const shirtLum = 0.38 + 0.62 * amb;       /* R12 : plancher 0,38 */
     const hsB = Math.hypot(1.7 * ct, 0.85 * st) / 1.7;
     ctx.save();
     ctx.translate(cx, cy); ctx.scale(hsB, 1); ctx.translate(-cx, -cy);
@@ -3588,7 +3605,11 @@ const Render = (() => {
     const pctById = {};
     for (const c of info.contribs) if (c.el) pctById[c.el.id] = c;
 
-    const headR = (subj.headR || 0.105) * scaleY;
+    /* R12 (2026-12-26, signalement 4) : tête unifiée à 1,15×headR — même
+       ratio que le portrait de l'aperçu (headFrac = headR×2,3/visH → R =
+       1,15×headR, Ø 0,24 m) ; avant : headR brut (Ø 0,21 m) et le plan à
+       1,55× (Ø 0,33 m) — trois têtes pour un sujet. */
+    const headR = (subj.headR || 0.105) * 1.15 * scaleY;
     const shW = (subj.shoulders || 0.46) / 2 * scaleX;
     /* Ancre tête : hauteur VRAIE des yeux (headHeightOf) — posture
        (assis/debout), buste et faisceaux 3D alignés sur la même
@@ -4589,9 +4610,14 @@ const Render = (() => {
          f = {} → boîte grise générique. */
       if (el.kind === "subject") {
         const s2 = el;
-        const skinL2 = 0.34 + 0.66 * amb, shirtL2 = 0.3 + 0.7 * amb;
+        /* R12 : mêmes planchers ambiants et même tête 1,15× que le buste de
+           référence (cohérence 3 vues) ; option mannequin 2,5D (model). */
+        const skinL2 = 0.44 + 0.56 * amb, shirtL2 = 0.40 + 0.60 * amb;
         const headH2 = Light.headHeightOf(s2);
-        const headR2 = (s2.headR || 0.105) * scaleY;
+        const headR2 = (s2.headR || 0.105) * 1.15 * scaleY;
+        const man2 = s2.model === "mannequin";
+        const skinC2 = man2 ? "#c6ccd7" : s2.skin;
+        const shirtC2 = man2 ? "#98a0ac" : s2.shirt;
         const shW2 = (s2.shoulders || 0.46) / 2 * scaleX;
         const hc2 = s2.hairColor || "#2c2620";
         const st2 = s2.hair || "court";
@@ -4626,7 +4652,7 @@ const Render = (() => {
         const headY2 = p.py - headH2 * scaleY;
         const shY2 = p.py - headH2 * scaleY + headR2 * 0.78;
         const hipY2 = assis2 ? seatY2 : p.py - 0.46 * headH2 * scaleY;
-        ctx.fillStyle = shade(s2.shirt, shirtL2);
+        ctx.fillStyle = shade(shirtC2, shirtL2);
         ctx.beginPath();
         ctx.moveTo(bx - bw2, hipY2);
         ctx.quadraticCurveTo(bx - bw2, shY2 + headR2 * 0.08, bx - cw2, shY2);
@@ -4659,9 +4685,9 @@ const Render = (() => {
         /* Bras (même pose que le sujet de référence) */
         drawArms(ctx, bx, shY2, bw2,
           assis2 ? seatY2 - shY2 : hipY2 - shY2 + 0.10 * scaleY,
-          s2.arms || "bas", s2.skin, s2.shirt, skinL2, shirtL2);
+          s2.arms || "bas", skinC2, shirtC2, skinL2, shirtL2);
         /* Col : V légèrement éclairci */
-        ctx.fillStyle = shade(s2.shirt, shirtL2 * 1.22);
+        ctx.fillStyle = shade(shirtC2, shirtL2 * 1.22);
         ctx.beginPath();
         ctx.moveTo(bx - headR2 * 0.52, shY2 - headR2 * 0.10);
         ctx.lineTo(bx, shY2 + headR2 * 0.44);
@@ -4669,7 +4695,7 @@ const Render = (() => {
         ctx.closePath();
         ctx.fill();
         /* Cheveux : masse arrière selon la coiffure */
-        if (st2 !== "court" && st2 !== "ras" && st2 !== "pixie") {
+        if (!man2 && st2 !== "court" && st2 !== "ras" && st2 !== "pixie") {
           const len2 = st2 === "long" ? headR2 * 2.6 : st2 === "mi-long" ? headR2 * 1.7 : headR2 * 1.2;
           ctx.fillStyle = shade(hc2, 0.30 + 0.48 * amb);
           rr(ctx, bx - headR2 * 1.15, headY2 - headR2 * 0.4, headR2 * 2.3,
@@ -4677,12 +4703,13 @@ const Render = (() => {
           ctx.fill();
         }
         /* Cou + tête */
-        ctx.fillStyle = shade(s2.skin, skinL2 * 0.88);
+        ctx.fillStyle = shade(skinC2, skinL2 * 0.88);
         ctx.fillRect(bx - headR2 * 0.42, headY2 - headR2 * 0.3, headR2 * 0.84, headR2 * 1.4);
         ctx.beginPath();
         ctx.ellipse(bx, headY2, headR2 * (fem2 ? 0.80 : 0.86), headR2, 0, 0, Math.PI * 2);
         ctx.fill();
-        /* Calotte + pattes (court/ras/pixie) */
+        /* Calotte + pattes (court/ras/pixie) — mannequin : tête lisse (R12) */
+        if (!man2) {
         ctx.fillStyle = shade(hc2, 0.4 + 0.6 * amb);
         ctx.beginPath();
         ctx.ellipse(bx, headY2 - headR2 * 0.32, headR2 * 0.92, headR2 * 0.75, 0, Math.PI, Math.PI * 2);
@@ -4697,6 +4724,7 @@ const Render = (() => {
             ctx.fill();
           }
         }
+        } /* fin R12 : calotte + pattes second sujet (mannequin : tête lisse) */
         labels.push({ x: p.sx, y: Math.min(p.py + 12, h - 5),
           txt: (s2.name || "Sujet") + "  ·  " + mDist(d2) });
         return;
@@ -4866,13 +4894,21 @@ const Render = (() => {
       const el = it.el, p = it.p;
       if (it.isSubj) {
         /* — Buste du sujet (référence) — */
-        const skinL = 0.34 + 0.66 * amb, shirtL = 0.3 + 0.7 * amb;
+        const skinL = 0.44 + 0.56 * amb, shirtL = 0.40 + 0.60 * amb; /* R12 : planchers */
         const fem3 = subj.sex === "femme";
         const assis3 = subj.pose === "assis";
         const headH3 = Light.headHeightOf(subj);
         const hc3 = subj.hairColor || "#2c2620";
         const st3 = subj.hair || "court";
         const hnv = parseInt(hc3.slice(1), 16) || 0x2c2620;
+        /* R12 (signalement 4) : mannequin 2,5D — palette neutre argile,
+           tête lisse (pas de cheveux/barbe/lunettes/traits) ; le rim glow
+           et les objets portés restent (c'est un modèle de plateau, pas
+           un mannequin dénué de lumière). L'aperçu garde le portrait
+           détaillé : c'est le point de vue caméra. */
+        const man3 = subj.model === "mannequin";
+        const skinC3 = man3 ? "#c6ccd7" : subj.skin;
+        const shirtC3 = man3 ? "#98a0ac" : subj.shirt;
         /* Assis (it10 + nuit 2026-12-20) : la hauteur d'assise vient du
            mobilier choisi (DATA.seatH — tabouret de bar 0,75, canapé
            0,42…) ou de la chaise générique 0,45 ; les yeux suivent déjà
@@ -4983,7 +5019,7 @@ const Render = (() => {
         m3d = { cx: cx, headY: headY, shY: shY, headR: headR, shW: shW, k3: k3,
           bw3: bw3, cw3: cw3, hipY3: hipY3, seatY: assis3 ? seatY : null,
           pose: subj.pose || "debout" };
-        ctx.fillStyle = shade(subj.shirt, shirtL);
+        ctx.fillStyle = shade(shirtC3, shirtL);
         ctx.beginPath();
         ctx.moveTo(cx - bw3, hipY3);
         ctx.quadraticCurveTo(cx - bw3, shY + headR * 0.08, cx - cw3, shY);
@@ -5015,25 +5051,27 @@ const Render = (() => {
         /* Bras (2026-12-20) : articulés, pose subj.arms — debout, les mains
            tombent au bassin, plus bas le long des jambes. */
         drawArms(ctx, cx, shY, bw3, assis3 ? seatY - shY : hipY3 - shY + 0.10 * scaleY,
-          subj.arms || "bas", subj.skin, subj.shirt, skinL, shirtL);
+          subj.arms || "bas", skinC3, shirtC3, skinL, shirtL);
         /* Col : V légèrement éclairci */
-        ctx.fillStyle = shade(subj.shirt, shirtL * 1.22);
+        ctx.fillStyle = shade(shirtC3, shirtL * 1.22);
         ctx.beginPath();
         ctx.moveTo(cx - headR * 0.52, shY - headR * 0.10);
         ctx.lineTo(cx, shY + headR * 0.44);
         ctx.lineTo(cx + headR * 0.52, shY - headR * 0.10);
         ctx.closePath();
         ctx.fill();
-        /* Cheveux : masse arrière selon la coiffure (couleur du sujet) */
-        if (st3 !== "court" && st3 !== "ras" && st3 !== "pixie") {
+        /* Cheveux : masse arrière selon la coiffure (couleur du sujet) —
+           mannequin : tête lisse (R12) */
+        if (!man3 && st3 !== "court" && st3 !== "ras" && st3 !== "pixie") {
           const len3 = st3 === "long" ? headR * 2.6 : st3 === "mi-long" ? headR * 1.7 : headR * 1.2;
           ctx.fillStyle = shade(hc3, 0.30 + 0.48 * amb);
           rr(ctx, cx - headR * 1.15, headY - headR * 0.4, headR * 2.3, headR * 1.1 + len3, headR * 0.55);
           ctx.fill();
         }
         /* Cou + tête — cou ancré sur headY (shY a bougé à 0.78 R) :
-           bas du cou à headY + 1.1 R, juste comme dans l'aperçu */
-        ctx.fillStyle = shade(subj.skin, skinL * 0.88);
+           bas du cou à headY + 1.1 R, juste comme dans l'aperçu.
+           Mannequin : argile (R12). */
+        ctx.fillStyle = shade(skinC3, skinL * 0.88);
         ctx.fillRect(cx - headR * 0.42, headY - headR * 0.3, headR * 0.84, headR * 1.4);
         ctx.beginPath();
         ctx.ellipse(cx, headY, headR * (fem3 ? 0.80 : 0.86), headR, 0, 0, Math.PI * 2);
@@ -5042,6 +5080,7 @@ const Render = (() => {
            « raffut court/ras/pixie » (arc 0,15→π−0,15) remplissait la
            MOITIÉ BASSE du visage en couleur cheveux. Remplacé par une
            ligne de cheveux haute + pattes. */
+        if (!man3) {
         ctx.fillStyle = shade(hc3, 0.4 + 0.6 * amb);
         ctx.beginPath();
         ctx.ellipse(cx, headY - headR * 0.32, headR * 0.92, headR * 0.75, 0, Math.PI, Math.PI * 2);
@@ -5055,12 +5094,13 @@ const Render = (() => {
             ctx.fill();
           }
         }
+        } /* fin R12 : calotte + pattes (mannequin : tête lisse) */
         /* Reflet du sommet du crâne (le « hairHi » de l'aperçu) : la
            calotte plate (0,4 + 0,6·amb) sombre quand l'exposition baisse
            (le gaussien Blushtools a fait chuter le contre de ~50° hors
            axe : tot 111,6 → 94,3) ; le liseré clair ancre le crâne et
            le rend lisible au pixel — cohérence visualisateur ↔ vue 3D. */
-        ctx.fillStyle = shade(hc3, 1.05 + 0.35 * amb);
+        ctx.fillStyle = shade(man3 ? "#dfe4ec" : hc3, man3 ? 0.95 + 0.35 * amb : 1.05 + 0.35 * amb);
         ctx.beginPath();
         ctx.ellipse(cx - headR * 0.16, headY - headR * 0.62, headR * 0.40, headR * 0.24, -0.35, 0, Math.PI * 2);
         ctx.fill();
@@ -5088,8 +5128,8 @@ const Render = (() => {
             ctx.restore();
           }
         }
-        /* Barbe (teinte cheveux) : menton + moustache */
-        if (subj.beard && subj.beard !== "none") {
+        /* Barbe (teinte cheveux) : menton + moustache — mannequin : non */
+        if (!man3 && subj.beard && subj.beard !== "none") {
           const bA3 = subj.beard === "stubble" ? 0.22 : subj.beard === "courte" ? 0.45 : 0.80;
           ctx.fillStyle = "rgba(" + ((hnv >> 16) & 255) + "," + ((hnv >> 8) & 255) + "," + (hnv & 255) + "," + bA3 + ")";
           ctx.beginPath();
@@ -5100,7 +5140,9 @@ const Render = (() => {
             ctx.fill();
           }
         }
-        /* Traits stylisés : sourcils, yeux, nez, bouche */
+        /* Traits stylisés : sourcils, yeux, nez, bouche — mannequin :
+           tête lisse (R12, signalement 4). */
+        if (!man3) {
         const eyeY3 = headY + headR * 0.04;
         for (const ex of [-1, 1]) {
           ctx.strokeStyle = "rgba(30,22,16," + (0.45 + 0.30 * amb) + ")";
@@ -5125,8 +5167,9 @@ const Render = (() => {
         ctx.moveTo(cx - headR * 0.20, headY + headR * 0.52);
         ctx.quadraticCurveTo(cx, headY + headR * 0.58, cx + headR * 0.20, headY + headR * 0.52);
         ctx.stroke();
+        } /* fin R12 : traits du visage (mannequin : tête lisse) */
         /* Lunettes du buste */
-        if (subj.glasses) {
+        if (subj.glasses && !man3) {
           ctx.strokeStyle = "rgba(38,30,24,0.9)";
           ctx.lineWidth = Math.max(1, headR * 0.09);
           ctx.beginPath();

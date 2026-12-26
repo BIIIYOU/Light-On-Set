@@ -1504,6 +1504,10 @@ const DATA = (() => {
         run, eff, vd: +(vd / 230 * 100).toFixed(2),
         outOver: kind === "distro" && eff / 230 > 16,
         x1: n.src.x, y1: n.src.y, x2: L.x, y2: L.y,
+        /* R12 (2026-12-26, signalement 2) : srcId "none" = le câble de cette
+           lumière est masqué (l'agrégat électrique le compte toujours — la
+           source auto reste calculée pour le bilan). */
+        cord: L.srcId !== "none",
       });
     }
     /* 3 — Agrégation par circuit : lumières directes + feeder des lunchbox */

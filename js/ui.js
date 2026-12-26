@@ -491,7 +491,8 @@ const UI = (() => {
       if (cpH && Math.hypot(ev.clientX - r.left - cpH.x, ev.clientY - r.top - cpH.y) <= cpH.r + 8) {
         cv.style.cursor = "pointer"; return;
       }
-      const hit = hitTest(ev.clientX - r.left, ev.clientY - r.top);
+      const hpx = ev.clientX - r.left, hpy = ev.clientY - r.top;
+      const hit = hitTest(hpx, hpy) || cableHit(hpx, hpy);
       const id = hit ? hit.id : null;
       if (id !== hoverId) { hoverId = id; requestRender(); }
       cv.style.cursor = id ? "pointer" : (spaceDown ? "grab" : "default");
@@ -522,6 +523,27 @@ const UI = (() => {
       }
     }
     return null;
+  }
+  /* R12 (2026-12-26, signalement 2) : hit-test CÂBLE — les câbles
+     source → lumière sont des overlays (DATA.circuits), pas des éléments
+     sélectionnables ; avant, il fallait trouver la lumière pour changer sa
+     source ou masquer son câble. Clic à ≤ 9 px d'un segment → la lumière
+     alimentée est sélectionnée (inspecteur ouvert sur Alimentation/Source). */
+  function cableHit(px, py) {
+    if (mode3d || modeRadar) return null;
+    if (S.settings && S.settings.power === false) return null;
+    const cp = DATA.circuits(S);
+    let best = null, bd = 9;
+    for (const a of cp.assigns) {
+      if (!a.src || a.cord === false) continue;
+      const p1 = w2s(a.x1, a.y1), p2 = w2s(a.x2, a.y2);
+      const dx = p2.x - p1.x, dy = p2.y - p1.y;
+      const L2 = dx * dx + dy * dy;
+      const t = L2 ? clamp(((px - p1.x) * dx + (py - p1.y) * dy) / L2, 0, 1) : 0;
+      const d = Math.hypot(px - (p1.x + t * dx), py - (p1.y + t * dy));
+      if (d < bd) { bd = d; best = a.el; }
+    }
+    return best;
   }
   function selRadiusPx(el) {
     switch (el.kind) {
@@ -629,7 +651,7 @@ const UI = (() => {
       return;
     }
 
-    const hit = hitTest(px, py);
+    const hit = hitTest(px, py) || cableHit(px, py);
     if (hit) {
       if (selId !== hit.id) { selId = hit.id; buildInspector(); }
       /* Tablette : le tap sur un élément ouvre l'inspecteur (D6) —
@@ -3310,6 +3332,12 @@ const UI = (() => {
       /* V6 : repères de cadrage corporel dans l'aperçu corps entier */
       row("Repères cadrage", sel([["1", "Affichés"], ["0", "Masqués"]],
         el.guides === false ? "0" : "1", v => { el.guides = v === "1"; }));
+      /* R12 (2026-12-26, signalement 4) : modèle des trois vues — buste
+         détaillé (défaut) ou mannequin 2,5D neutre au plan et en vue 3D
+         (même tête 1,15×headR partout ; l'aperçu garde le portrait :
+         c'est le point de vue caméra). */
+      row("Modèle 3D/2D", sel([["buste", "Buste détaillé"], ["mannequin", "Mannequin 2,5D"]],
+        el.model || "buste", v => { el.model = v; }));
 
       sec("Visage");
       row("Sexe", sel(DATA.SEXES.map(x => [x.id, x.name]).sort((a, b) => byLabel(a[1], b[1])),
@@ -3789,7 +3817,8 @@ const UI = (() => {
         const srcsE = S.elements.filter(e => e.kind === "gear" && e.defId &&
           (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
            e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
-        row("Source", sel([["", "Auto — la plus proche"]].concat(
+        row("Source", sel([["", "Auto — la plus proche"],
+          ["none", "— Sans câble (masqué) —"]].concat(
           srcsE.map(s => [s.id, s.name + " — " + s.x.toFixed(1) + " ; " + s.y.toFixed(1) + " m"])),
           el.srcId || "", v => { el.srcId = v; }));
       }

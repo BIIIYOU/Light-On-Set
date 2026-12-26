@@ -2096,6 +2096,52 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       (31/3 ; 4/3), fallback (0,6 × salle + 2 m).
     sw **v67**.
 
+58. **R12 — Ombres de prises, câbles, atténuation, modèle sujet** —
+    quatre signalements utilisateur.
+    - **Ombres de prises** — `floorShadows` projetait une ombre de
+      **tous** les occultateurs pour **toutes** les lumières, y compris
+      hors faisceau (mesuré : une prise à 10,25 m de la lumière, dans
+      son dos, en gardait une — α 0,38-0,41). R12 : les plaques
+      d'alimentation (`outlet` / `distro` / `strip`, topH ≤ 0,30 m,
+      plaquées mur/sol) sont exclues des ombres portées —
+      `floorShadows` ne rend plus que le sujet.
+    - **Câbles** — les câbles (overlays `DATA.circuits`) deviennent
+      **cliquables** : à ≤ 9 px d'un segment, la lumière alimentée est
+      sélectionnée (clic plan et survol). La ligne « Source » de
+      l'inspecteur lumière gagne l'option « — Sans câble (masqué) — » :
+      `srcId: "none"` masque le dessin (flag `cord` sur l'affectation)
+      mais **l'agrégat électrique le compte toujours** (charge, chute de
+      tension, source auto recalculée pour le bilan).
+    - **Atténuation** — l'alpha du faisceau `a0` ne dépendait que du
+      rhéostat : désormais ∝ à l'intensité réelle cd =
+      lumens × gain / omega, échelle logarithmique (2 000 cd → 0,08 ;
+      12 000 cd → 0,30). Les arrêts du dégradé de profondeur étaient
+      **relatifs** à la portée (un throw de 20 m restait demi-bright à
+      10 m) : désormais en **mètres absolus** — (1+(d/d0)²)^−0,75 ×
+      taper, d0 = demi-portée optique (clamp 2-8 m). Nappe (ellipse de
+      lumière) : le dégradé était circulaire de rayon radMaj (16 m à
+      stretch 2,4) sur une ellipse large radMin seulement (6,8 m) → le
+      bord gardait ~40 % d'alpha, calque plat sur toute la pièce ; il
+      suit désormais l'**ellipse** (échelle locale + dégradé de rayon
+      radMin), mort à zéro sur son bord.
+    - **Modèle sujet (3 vues)** — la tête mesurait trois tailles
+      différentes selon la vue : **1,15 × headR** en 3D et en aperçu
+      corps entier, 1,25 × sur l'icône plan ; planchers ambiants
+      relevés (0,44/0,40) pour que le sujet reste lisible lumières
+      éteintes. Nouvelle ligne « Modèle 3D/2D » sur le sujet :
+      **Buste détaillé** (défaut) ou **Mannequin 2,5D** (palette argile
+      #c6ccd7/#98a0ac, tête lisse — ni calotte, ni pattes, ni traits,
+      ni lunettes, ni barbe ; rim glow et objets portés conservés),
+      appliquée en vue 3D au buste de référence **et** au second sujet.
+    - **Sonde** — `probe-r12.js` (9397) : 8/8 — prises hors ombres
+      (sujet seul 5 ; 3,5 pour L1 et L2), clic câble → lumière, ligne
+      Source (4 options), « none » masque le câble (253 px) circuits
+      intacts (eff 510 W, run 4,6 m, charge o1), atténuation axe ×1,28
+      (137 → 106,7), pool elliptique mort au bord (35,5) / contrôle
+      119,8, ligne Modèle 3D/2D (buste/mannequin), tête 3D 25 px
+      (attendu 27,6, avant-fix 23,9) + diff buste↔mannequin 8 017 px.
+    sw **v68**.
+
 ---
 
 ## Structure du projet

@@ -1056,6 +1056,12 @@ const Light = (() => {
          faceContrib/heatGrid (lumière → visage/sol), pas dans l'ombre portée. */
       const gdS = o.el && o.el.defId ? DATA.gearById[o.el.defId] : null;
       if (gdS && gdS.bounce) continue;
+      /* R12 (2026-12-26, signalement 1) : plaques d'alimentation — prises,
+         lunchbox, strips (topH ≤ 0,30 m, plaquées mur/sol) : pas d'ombre
+         portée. Avant, TOUTES les lumières du plan en projetaient une corne
+         disproportionnée (α ≈ 0,4 mesurée), même hors faisceau — une prise
+         à 10,25 m de la lumière, dans le dos, en gardait une. */
+      if (gdS && /^(outlet|distro|strip)/.test(o.el.defId)) continue;
       if (R.sun) {
         /* Projection parallèle (§5.2) : l'ombre mesure topH/tan(hauteur
            soleil) dans le sens de propagation (éloigne du soleil). */

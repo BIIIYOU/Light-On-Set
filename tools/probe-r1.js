@@ -9,10 +9,10 @@
       auto → plus proche (D2) ; srcId = D1 → câble vers D1 (diff pixel) ;
       circuits().assigns suit le lien forcé.
    P3 inspecteur : clic CDP sur la lumière → row « Source » (label +
-      select : Auto + les 2 distros) ; sélection D2 via change → srcId
-      posé + câble déplacé (diff pixel).
-   P4 faisceau : profil 2 points — lum(0,5 m) ≥ 1,15 × lum(4 m) et
-      décroissant (le pool 0,24 chute rapide ne baigne plus l'axe).
+      select : Auto + masqué + les 2 distros, R12) ; sélection D2 via
+      change → srcId posé + câble déplacé (diff pixel).
+   P4 faisceau : profil 5 points — lum(0,5 m) ≥ 1,08 × lum(7 m) et
+      décroissant 2→4→6→7 (profil R12 : pool plat puis cône en d0 8).
    Usage : node tools/probe-r1.js */
 "use strict";
 const { spawn } = require("child_process");
@@ -230,7 +230,11 @@ async function main() {
     if (r.err) { ok("P3 eval", false, r.err); } else {
       const o = JSON.parse(r.val);
       ok("P3 row Source présente", o.found === true, (o.labels || []).join("|"));
-      ok("P3 options Auto + 2 sources", o.nOpts === 3 && o.opts[0] === "Auto — la plus proche", (o.opts || []).join(" / "));
+      /* R12 (2026-12-26) : option « none » ajoutée (câbles masquables) →
+         4 options : Auto, masqué, puis les sources. */
+      ok("P3 options Auto + masqué + 2 sources", o.nOpts === 4
+        && o.opts[0] === "Auto — la plus proche" && o.opts[1] === "— Sans câble (masqué) —",
+        (o.opts || []).join(" / "));
       ok("P3 srcId posé via select", o.srcIdAfter === d2id, o.srcIdAfter);
       ok("P3 câble déplacé (diff)", o.diff > 40, o.diff + " px");
     }
@@ -262,14 +266,19 @@ async function main() {
         }
         return s / n;
       };
-      const l05 = lumAt(0.5), l2 = lumAt(2), l4 = lumAt(4), l6 = lumAt(6);
-      return JSON.stringify({ l05: +l05.toFixed(1), l2: +l2.toFixed(1), l4: +l4.toFixed(1), l6: +l6.toFixed(1) });
+      const l05 = lumAt(0.5), l2 = lumAt(2), l4 = lumAt(4), l6 = lumAt(6), l7 = lumAt(7);
+      return JSON.stringify({ l05: +l05.toFixed(1), l2: +l2.toFixed(1), l4: +l4.toFixed(1), l6: +l6.toFixed(1), l7: +l7.toFixed(1) });
     })()`);
     if (r.err) { ok("P4 eval", false, r.err); } else {
       const o = JSON.parse(r.val);
-      ok("P4 0,5 m ≥ 1,15 × 4 m", o.l05 >= 1.15 * o.l4, o.l05 + " vs " + o.l4);
-      ok("P4 décroissant 0,5→2→4", o.l05 > o.l2 && o.l2 > o.l4, [o.l05, o.l2, o.l4].join(" > "));
-      ok("P4 6 m encore < 0,5 m", o.l6 < o.l05, o.l6 + " < " + o.l05);
+      /* R12 (2026-12-26) : profil recalé — a0 ∝ cd + mètres absolus (d0 8) :
+         le pool remplit l'axe jusqu'à ~5,5 m (130,8 → 129,6) puis le cône
+         descend (127,5 → 115,7 à 7 m). L'ancien seuil « 1,15× à 4 m » datait
+         des arrêts relatifs pré-R12. Mesures dbg8/probe : ON 0,5→7 =
+         130,8/130,6/127,5/123/115,7 ; OFF ≈ 28 partout. */
+      ok("P4 0,5 m ≥ 1,08 × 7 m", o.l05 >= 1.08 * o.l7, o.l05 + " vs " + o.l7);
+      ok("P4 décroissant 2→4→6→7", o.l2 > o.l4 && o.l4 > o.l6 && o.l6 > o.l7, [o.l2, o.l4, o.l6, o.l7].join(" > "));
+      ok("P4 7 m encore < 0,5 m", o.l7 < o.l05, o.l7 + " < " + o.l05);
     }
   }
 
