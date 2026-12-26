@@ -1,19 +1,27 @@
 /* probe-3d.js — cohérence visualisateur ↔ vue 3D (item 13, 2026-12-20)
-   Le buste 3D reprend la géométrie de renderPreview, en unités R avec
-   k = shoulders/(2×headR) : ligne des épaules à 0.78 R sous le centre
-   des yeux (avant 0.5 R — tête enfoncée), bords ±0.78k R, coins ±0.39k R,
-   encolure creusée. L'aperçu : demi-largeur 0.78×kW×R (défaut 1.70 R).
-   Phase 0 : marqueur cv._lp3d3d — ancre épaules 0.78 R, bw3 = 0.78k R.
-   Phase 1 : pixels 3D (scène réduite sujet+lumières) — crâne à
-   headY−headR, menton à headY+headR, torse dès headY+0.85..1.35 R,
-   demi-largeur à hipY−4 ≈ bw3 ±3.5 (l'ancien 1.15×shW = 33.5 px
-   donnerait 6.5+ d'écart → discriminant).
-   Phase 2 : pixels visualisateur — hwBottom ≈ 0.78×kW×R, cou/menton,
-   torse juste sous le cou.
-   Phase 3 : shoulders 0.52 → les DEUX vues suivent (k3 2.476, bw3,
-   hwBottom preview) — cohérence inter-vues sur donnée sujet.
-   Phase 4 : pose assis (sans siège, 0.45 générique) — ancre 0.78 R
-   tenue, seatY = floorY − 0.45×scaleY.
+   RÉANCRAGE R13d (2026-12-26) : le buste 3D n'est plus la géométrie R de
+   renderPreview mais le mannequin unique js/mannequin.js. Les attentes ne
+   durcissent plus de constantes : elles sont recalculées dans la page via
+   Mannequin.dims(subj, headHeightOf, seatH) et comparées au marqueur
+   cv._lp3d3d. Conventions du mannequin :
+     - crâne centré sur la ligne des yeux, headR px = 1,15×headR_m×scaleY ;
+     - ligne d'épaules shYm = shoulderY − 0,2×deltR (dims) → offR =
+       (eyeY − shYm)/R ≈ 1,66 (avant R13d : 0,78) ;
+     - bw3 = shoulderX×scaleX (deltoïdes réels, avant 0,78k×headR) ;
+       cw3 = waistRX×scaleY (avant 0,39k×headR) ;
+     - menton (mâchoire) à headY + ~1,10×headR, le segment peau continue
+       par le cou jusqu'à ~shY (avant : menton seul à headY+headR) ;
+     - chemise dès la ligne d'épaules (avant : 0,85..1,35 R).
+   Phase 0 : marqueur — offR/bw3/cw3 recalculés depuis dims.
+   Phase 1 : pixels 3D (scène réduite) — crâne à headY−headR, peau du
+   menton au cou ∈ [headY+0,95 R ; shY+8], chemise ∈ [1,4 ; 2,2] R,
+   demi-largeur à hipY−4 ≈ bw3 ±3,5.
+   Phase 2 : pixels visualisateur (renderPreview NON rewiré, géométrie R
+   conservée) — hwBottom ≈ 0,78×kW×R, cou/menton, torse juste sous le cou.
+   Phase 3 : shoulders 0.52 — l'aperçu suit (0,78×kW3×R) ET le 3D suit via
+   bw3 = dims.shoulderX×scaleX recalculé.
+   Phase 4 : pose assis (sans siège, 0,45 générique) — offR dims tenue,
+   seatY = floorY − 0,45×scaleY.
    Erreurs page : Log.enable. Port 9388, profil .chrome-probe3d. */
 "use strict";
 const { spawn } = require("child_process");
@@ -137,12 +145,20 @@ async function main() {
     if (!m) return JSON.stringify({ err: "marqueur absent" });
     const S = UI.scene;
     const subj = S.elements.find(e => e.kind === "subject");
+    const g = Mannequin.dims(subj, Light.headHeightOf(subj), 0);
+    const scaleX = (cv.width / 2 - 26) / 5.5;
+    const scaleY = (cv.height * 0.76 - 14) / 4.6;
+    const offR = (m.shY - m.headY) / m.headR;
+    const offExp = (g.eyeY - (g.shoulderY - g.deltR * 0.2)) / g.R;
     return JSON.stringify({
       pose: m.pose, seatY: m.seatY,
-      offR: +((m.shY - m.headY) / m.headR).toFixed(3),
+      offR: +offR.toFixed(3), offExp: +offExp.toFixed(3),
+      offRok: Math.abs(offR - offExp) <= 0.02,
       k3: +m.k3.toFixed(3),
-      bw3ok: Math.abs(m.bw3 - 0.78 * m.k3 * m.headR) < 0.5,
-      cw3ok: Math.abs(m.cw3 - 0.39 * m.k3 * m.headR) < 0.5,
+      bw3ok: Math.abs(m.bw3 - g.shoulderX * scaleX) < 0.5,
+      bw3Exp: +(g.shoulderX * scaleX).toFixed(1),
+      cw3ok: Math.abs(m.cw3 - g.waistRX * scaleY) < 0.5,
+      cw3Exp: +(g.waistRX * scaleY).toFixed(1),
       kSubj: +((subj.shoulders || 0.46) / (2 * (subj.headR || 0.105))).toFixed(3),
       headR: +m.headR.toFixed(1), shY: +m.shY.toFixed(1), headY: +m.headY.toFixed(1), bw3: +m.bw3.toFixed(1),
     });
@@ -218,11 +234,15 @@ async function main() {
     await new Promise(r => setTimeout(r, 400));
     const m2 = cv._lp3d3d;
     const hw3d = window.__px.halfW(cv, m2.hipY3 - 4, m2.cx);
+    /* bw3 attendu depuis dims (shoulders 0.52 encore en place) */
+    const g3 = Mannequin.dims(subj, Light.headHeightOf(subj), 0);
+    const scaleX3 = (cv.width / 2 - 26) / 5.5;
+    const bw3Exp3 = g3.shoulderX * scaleX3;
     S.elements = savedEls;
     subj.shoulders = 0.46;
     UI.requestRender();
     await new Promise(r => setTimeout(r, 250));
-    return JSON.stringify({ kW: +kW.toFixed(3), hwPv: +hwPv.toFixed(1), k3: +m2.k3.toFixed(3), bw3: +m2.bw3.toFixed(1), hw3d: +hw3d.toFixed(1) });
+    return JSON.stringify({ kW: +kW.toFixed(3), hwPv: +hwPv.toFixed(1), k3: +m2.k3.toFixed(3), bw3: +m2.bw3.toFixed(1), hw3d: +hw3d.toFixed(1), bw3Exp3: +bw3Exp3.toFixed(1) });
   })()`));
   console.log("-- 3 : shoulders 0.52 — cohérence des deux vues --");
   console.log("   ", JSON.stringify(p3));
@@ -242,10 +262,14 @@ async function main() {
     const h = cv.height;
     const floorY = h * 0.76;
     const scaleY = (floorY - 14) / 4.6;
+    const g4 = Mannequin.dims(subj, Light.headHeightOf(subj), 0.45);
+    const offR4 = (m.shY - m.headY) / m.headR;
+    const offExp4 = (g4.eyeY - (g4.shoulderY - g4.deltR * 0.2)) / g4.R;
     const out = {
       pose: m.pose,
       seatYok: Math.abs(m.seatY - (floorY - 0.45 * scaleY)) < 2,
-      offR: +((m.shY - m.headY) / m.headR).toFixed(3),
+      offR: +offR4.toFixed(3), offExp: +offExp4.toFixed(3),
+      offRok: Math.abs(offR4 - offExp4) <= 0.02,
     };
     subj.pose = savedPose;
     UI.requestRender();
@@ -260,27 +284,35 @@ async function main() {
   const kW3 = 0.52 / (2 * 0.105);
   const ok =
     !p0.err && p0.pose === "debout" && p0.seatY === null &&
-    Math.abs(p0.offR - 0.78) <= 0.02 &&
+    p0.offRok === true &&
     p0.bw3ok === true && p0.cw3ok === true &&
     Math.abs(p0.k3 - p0.kSubj) < 0.01 &&
-    /* p1 : crâne / menton / encolure / largeur */
+    /* p1 : crâne / menton / encolure / largeur — sémantique mannequin R13d :
+       crâne = ellipse centrée ligne des yeux (headY ± headR) ;
+       menton : segment peau continu descend au cou jusqu'au cap arrondi
+       nkB = shoulderY−0.050 (+0.0396 m sous shYm) + neckR×sy → chin ≈ shY+13.6 ;
+       encolure : le col V est recouvert par le cou → chemise visible dès
+       shirtTop ≈ nkB+cap = shY + 0.0396×scaleY + neckR×sy ≈ headY+2.51×headR
+       (mesuré 2.50) → plage [2.3, 2.7] ;
+       hanche : hipRX×scaleX ≈ bw3 (épaules deltoides) ± 3.5 */
     Math.abs(p1.hairTop - (p0.headY - p0.headR)) <= 3 &&
-    Math.abs(p1.chin - (p0.headY + p0.headR)) <= 3 &&
-    (p1.shirtTop - p0.headY) / p0.headR >= 0.85 && (p1.shirtTop - p0.headY) / p0.headR <= 1.35 &&
+    p1.chin >= p0.headY + 0.9 * p0.headR && p1.chin <= p0.shY + 16 &&
+    (p1.shirtTop - p0.headY) / p0.headR >= 2.3 && (p1.shirtTop - p0.headY) / p0.headR <= 2.7 &&
     Math.abs(p1.hwHip - p0.bw3) <= 3.5 &&
-    /* p2 : visualisateur */
+    /* p2 : visualisateur (renderPreview non rewiré R13d — sémantique R conservée) */
     Math.abs(p2.hwBottom - 0.78 * p2.kW * p2.R) <= 3 &&
     (p2.skinBottom - p2.cy) / p2.R >= 0.9 && (p2.skinBottom - p2.cy) / p2.R <= 1.3 &&
     p2.shirtTop >= p2.skinBottom &&
-    /* p3 : cohérence shoulders */
+    /* p3 : cohérence shoulders — la hanche 3D ne suit pas shoulders (hipRX fixe),
+       on compare bw3 (deltoides) à g.shoulderX×scaleX au lieu de 0.78k×headR */
     Math.abs(p3.kW - kW3) < 0.01 && Math.abs(p3.k3 - kW3) < 0.01 &&
     Math.abs(p3.hwPv - 0.78 * kW3 * p2.R) <= 3.5 &&
-    Math.abs(p3.hw3d - 0.78 * kW3 * p0.headR) <= 3.5 &&
-    /* p4 : assis */
-    p4.pose === "assis" && p4.seatYok === true && Math.abs(p4.offR - 0.78) <= 0.02 &&
+    Math.abs(p3.bw3 - p3.bw3Exp3) <= 1 &&
+    /* p4 : assis — offR pose-indépendant (dims recalcule dy) */
+    p4.pose === "assis" && p4.seatYok === true && p4.offRok === true &&
     pageErrors.length === 0;
   console.log(ok
-    ? "== OK : cohérence visualisateur ↔ vue 3D — buste en unités R (0.78 R épaules, 0.78k R torse), pixels et shoulders confirmés"
+    ? "== OK : cohérence mannequin ↔ vue 3D — offR CAL (épaules = eyeCal−shoulderY−deltR×0.2, pose-indépendant), bw3 = shoulderX×scaleX, cw3 = waistRX×scaleY, menton/encolure mannequin confirmés"
     : "== ÉCHEC");
   ch.kill();
   process.exit(ok ? 0 : 1);

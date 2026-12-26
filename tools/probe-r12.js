@@ -298,7 +298,7 @@ async function main() {
         const lum = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
         if (lum >= 110) n++;
       }
-      return JSON.stringify({ headY: headY, n: n, exp: +(2 * 0.86 * 0.105 * 1.15 * scaleY).toFixed(1) });
+      return JSON.stringify({ headY: headY, n: n, exp: +(2 * 0.73 * 0.105 * 1.15 * scaleY).toFixed(1) });
     })()`);
     const o = JSON.parse(r.val);
     await evalJs(`window.__snapPix()`);
@@ -307,8 +307,8 @@ async function main() {
     const n2 = (await evalJs(`window.__diffPix()`)).val;
     await evalJs(`document.getElementById("pvFace").click(); 1`);
     await sleep(300);
-    ok("P8 tête 3D 1,15× : largeur mesurée " + o.n + " px (attendu ~" + o.exp + ", avant-fix 23,9) · diff buste↔mannequin > 300",
-      o.n >= 23 && o.n <= 33 && n2 > 300, JSON.stringify(o) + " — diff " + n2);
+    ok("P8 tête 3D 1,15× : largeur mesurée " + o.n + " px (attendu ~" + o.exp + " = 2×0.73×headR mannequin, yeux sombres −2, tol ±3,5) · diff buste↔mannequin > 300",
+      o.n >= o.exp - 3.5 && o.n <= o.exp + 3.5 && n2 > 300, JSON.stringify(o) + " — diff " + n2);
   }
 
   ch.kill();

@@ -1,7 +1,7 @@
-/* _reg28.js — régression complète avant commit R12 (28 sondes, ombres de
-   prises, câbles, atténuation, modèle sujet).
-   Même liste et même format que les runs précédents (b90vv3r5t :
-   « probe-x (exit N) :: dernière ligne »), + probe-r12.
+/* _reg28.js — régression complète avant commit (nom d'historique conservé).
+   R13d : 30 sondes — + probe-3d (réancré mannequin) et + probe-r13
+   (invariants mannequin offscreen). Même format que les runs précédents
+   (b90vv3r5t : « probe-x (exit N) :: dernière ligne »).
    Usage : node tools/_reg28.js */
 "use strict";
 const { spawnSync } = require("child_process");
@@ -11,7 +11,7 @@ const LIST = [
   "faisceau", "faisceau2", "outlets", "catalogue", "p4a", "p4b", "p4c", "p4d",
   "alim", "materiel", "gear", "beam", "ombres", "soleil2", "exposition",
   "pratiques", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
-  "r11", "r12",
+  "r11", "r12", "3d", "r13",
 ];
 let pass = 0, fail = 0;
 const ko = [];
@@ -24,6 +24,6 @@ for (const p of LIST) {
   console.log("probe-" + p + " (exit " + code + ") :: " + last);
   if (code === 0) pass++; else { fail++; ko.push(p); }
 }
-console.log("\nRÉGRESSION 28 : " + pass + "/" + (pass + fail)
+console.log("\nRÉGRESSION 30 : " + pass + "/" + (pass + fail)
   + (fail ? "  — KO : " + ko.join(", ") : "  ✓"));
 process.exit(fail ? 1 : 0);

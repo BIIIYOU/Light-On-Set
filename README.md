@@ -2142,6 +2142,50 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       (attendu 27,6, avant-fix 23,9) + diff buste↔mannequin 8 017 px.
     sw **v68**.
 
+59. **R13d — Mannequin : modèle de base unique (plan 2D ↔ vue 3D)** —
+    signalement utilisateur : « les modèles 2D et 3D du sujet ne
+    correspondent pas, ce ne sont pas les mêmes formes en fonction de
+    l'angle de vue ». Avant R13d : **trois représentations
+    indépendantes** — le plan (`drawSubject`, ellipse crâne + torse
+    historiques), la vue 3D (buste quadratique 0,78k R, jambes rr,
+    ellipses tête/cou), l'aperçu corps entier — sans ratios communs.
+    - **Modèle de base** — `js/mannequin.js` : calibration « Tan T-Pose
+      Mannequin » (Meshy, CC0 — 138 836 faces), ratios de stature H
+      repris exactement du SDF de référence (`tools/_r13c-sdf.js`,
+      PARAM h ÷ 1,846, f ÷ 1,720) : eyeCal 0,9339 (h) / 0,9325 (f),
+      shoulderY 0,8234 / 0,8244, deltR 0,0303 / 0,0302, poitrine
+      0,0337 (f). Conventions moteur **conservées** (le mannequin
+      s'ancre sur elles) : ligne des yeux = `Light.headHeightOf`,
+      R = 1,15 × headR, crâne centré sur la ligne des yeux (rx 0,73 R,
+      ry R), épaules = envergure `el.shoulders` avec deltoïdes aux
+      bouts, projection oblique Z → 0,22.
+    - **Un squelette, trois vues** — `dims()` (squelette métrique :
+      tête, torse, bras/jambes articulés debout-assis, traits en
+      mètres) alimente `topShapes`/`drawTop` (plan : ellipse crâne
+      headRx × headRz, nez triangle saillant, oreilles bosses
+      latérales) et `draw3d` (corps 2,5D + traits **communs à tous les
+      modèles** — nez, oreilles, bouche, yeux : palette argile
+      #c6ccd7 en mannequin, teintes peau en buste). Le sujet est
+      repositionnable et **assittable** : dy fait pendre le torse sous
+      la tête, bassin ≈ assise (0,034-0,041 m au-dessus), seatY =
+      plateau.
+    - **Sondes réancrées** — `probe-3d.js` : offR CAL 1,660 debout
+      **et** assis (dy se compense), bw3 = shoulderX × scaleX (16,9),
+      cw3 = waistRX × scaleY (15,2), menton 458 = nkB + cap, encolure
+      2,50 R ∈ [2,3 ; 2,7] (col V visible sous le cap du cou).
+      `probe-r12.js` P8 : tête 2 × 0,73 R = 23,4 px attendu, mesuré
+      21 (yeux sombres), tolérance ±3,5.
+    - **Sonde neuve** — `probe-r13.js` (9409) : **9/9** — eyeY moteur
+      (1,552 debout / 1,14 assis), dims CAL homme+femme debout/assis,
+      ancres draw3d (assis 0,45 : seatY = floorY−0,45×sy, hipY =
+      max(hipY−0,06 ; assise+0,02)), largeur de tête **plan 22 px ↔
+      3D 24 px** à échelle égale, nez saillant en plan (3 px au-delà
+      du crâne), traits buste (sclères 4 px claires, bouche 10 px) et
+      mannequin (pupilles+sourcils 19 px sombres, bouche 10 px).
+      Régression portée à **30 sondes** (probe-3d et probe-r13
+      ajoutées à la liste) : 30/30.
+    sw **v69**.
+
 ---
 
 ## Structure du projet
@@ -2164,6 +2208,9 @@ js/scene.js           modèle de scène, démo, undo/redo, localStorage,
                       partage URL, migration des anciennes scènes
 js/lighting.js        moteur lumière (intensité, cônes, ombres, visages,
                       chaleur, champ de vision h×v×diag + recadrage, exposition EV)
+js/mannequin.js       modèle de base du sujet — CAL Tan T-Pose (Meshy CC0,
+                      ratios stature H), squelette dims(), plan drawTop,
+                      rendu 2,5D draw3d + traits (nez/oreilles/bouche/yeux)
 js/render.js          rendu Canvas (plan, visage réaliste paramétrable,
                       assis/portés, cadre caméra + letterbox, zebres, vue 3D,
                       anneaux 30°, icônes)
