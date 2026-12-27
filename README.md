@@ -2337,6 +2337,57 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       ajoutée à la liste) : 32/32.
     sw **v71**.
 
+62. **R16 — Les objets portés ancrés sur la main du sujet** —
+    Demande utilisateur (verbatim) : « Maintenant la liste d'objets. Soit
+    tu arrives a faire en sorte que le sujet les porte de manière réaliste
+    (par exemple le micro vole sans etre tenu dans la main du sujet), soit
+    tu supprimes la liste d'objets que le sujet peut porter ». Option
+    retenue : le port réaliste — avant R16, les glyphs des 9 objets
+    portés (micro, perche, lavalier, guitares, violon, violoncelle, sax,
+    harmonica) flottaient ancrés sur des positions 2,5D arbitraires (le
+    micro « volait » sans être tenu) ; R16 : chaque objet s'ancre sur le
+    POIGNET du maillage dans les vues qui le dessinent.
+    - **Poignets du maillage** — `js/meshmannequin.js` : handOf(pose,
+      side), rejeu MONO-SOMMET de la chaîne POSE_CHAINS depuis le
+      poignet au repos (±0,720 ; 1,471 ; −0,044) → [x,y,z] mètres
+      modèle ; validé contre le centroïde réel de l'anneau poignet
+      déformé (écart max 0,010 m aux 6 poses, tools/_r16-hand.js).
+      draw3d et drawPreview retournent handL/handR — handL = main
+      DROITE du sujet (side −1 : maille face +Z, right = f×u = −X ; les
+      noms L/R sont anatomiquement inversés mais identiques dans les
+      deux rendus). Fix P() de draw3d : le terme X des poignets (premier
+      appel jamais fait avec X ≠ 0 — headP/shP/hipP sont sur l'axe)
+      portait le mauvais signe et sans le facteur s (cx + X·scaleX →
+      cx − X·s·scaleX) ; mesuré probe-r16 : dxL = 0,72·s·scaleX exact
+      aux 6 poses (128,7 debout s 0,894 ; 112,7 assis s 0,783 ; 134,1
+      allonge s 0,932 — bug 144,0), alpha 255 aux 12 ancrages : l'ancre
+      est sur la maille rendue.
+    - **Trois vues, trois miroirs** — décision : ne PAS corriger les
+      miroirs pré-existants (vp[0] et lightsFrom partagés, ombrages R8/R14
+      validés) ; chaque vue ancre sur la main réelle. BUSTE (draw3d,
+      miroir) : la main droite du sujet tombe à droite de l'écran ;
+      PREVIEW (drawPreview, caméra vraie) : la main droite à gauche. Le
+      micro est dans la main droite du sujet partout — à droite de
+      l'écran en buste, à gauche dans le visualisateur.
+    - **Câblage par vue** — `js/render.js` : helper frameClip(depuis,
+      vers, fr) — coupe le segment au bord du cadre quand le poignet
+      projeté déboite (gros plan : mains debout à ~6 R du centre, hors
+      cadre), le glyphe pointe vers la main. Buste 3D (6 kinds) :
+      mic/pole/sax → main droite (hdR3), manche de guitare + cou
+      violon/violoncelle → main gauche (hdG3), archet → main droite ;
+      bodyMode (6 kinds) et portrait (mic/sax/violin) en preview avec
+      les mêmes ancres + frameClip ; violon du portrait repositionné
+      côté gauche du sujet (écran droite en preview) avec archet.
+      Repli 2,5D : valeurs d'origine exactes quand la maille est
+      absente (anchors sans mains). Plan (glyphes) inchangé — symboles
+      schématiques lisibles à l'échelle plan. Lav (col) et harmonica
+      (bouche) inchangés partout.
+    - **Sondes** — **probe-r16 neuve** (9417) : **24/24** — mesh rendu,
+      ancrages sur la maille (alpha > 8), dx conformes handOf·s·scaleX
+      (facteur s + miroir), ancre dans l'étendue maille, aux 6 poses ;
+      régression **33 sondes** (probe-r16 ajoutée à la liste) : 33/33.
+    sw **v72**.
+
 ---
 
 ## Structure du projet

@@ -54,6 +54,8 @@ const MeshMannequin = (() => {
     shX: 0.175,       // pivot épaule (R15 mesuré : deltoïde x 0.15-0.20)
     elbowX: 0.42,     // coude (R15 mesuré : rétrécissement section)
     wristX: 0.72,     // poignet (R15 mesuré)
+    wristY: 1.471,    // poignet y (R16 mesuré tools/_r16-wrist.js : bras horizontal)
+    wristZ: -0.044,   // poignet z (R16 mesuré : bras légèrement arrière)
     spanX: 0.950,     // demi-envergure (T-pose)
     waistRX: 0.1225,  // demi-largeur taille (profil w 0,245 pleine largeur)
     headRx: 0.089,    // demi-largeur du crâne
@@ -638,6 +640,26 @@ void main() {
   };
   function anchorsOf(pose) { return POSE_ANCHORS[pose] || POSE_ANCHORS.debout; }
 
+  /* R16 : poignet déformé d'une pose — rejeu MONO-SOMMET de la chaîne de
+     bend depuis le poignet au repos (±wristX, wristY, wristZ ; mesuré
+     tools/_r16-wrist.js : bras horizontal à y 1,471, z −0,044). Les gates
+     et blends des bends sont par sommet (wt = 1 sur tout le bras : x 0,72
+     au-delà du gate 0,205, y 1,471 au-delà de 1,46) → le point mono-sommet
+     suit exactement les sommets du maillage (écart max 0,010 m aux 6 poses,
+     tools/_r16-hand.js). side −1 / +1 (repère modèle) ; retour [x, y, z]
+     en mètres modèle (avant s/yOff). Anatomie : la maille regarde +Z
+     (orteils +Z, tools/_r14-face.js) → right = f×u = −X : side −1 = main
+     DROITE du sujet (retournée handL), side +1 = main gauche (handR) —
+     les noms L/R sont anatomiquement inversés mais identiques dans
+     draw3d et drawPreview (tous deux handOf(−1) → handL). */
+  function handOf(pose, side) {
+    const chain = POSE_CHAINS[pose] || POSE_CHAINS.debout;
+    const s = side < 0 ? -1 : 1;
+    let p = [s * M.wristX, M.wristY, M.wristZ], n = [s, 0, 0];
+    for (const fn of chain) { const r = fn(p, n); p = r.pos; n = r.nrm; }
+    return p;
+  }
+
   function scalePose(el, seatH) {
     const Hh = Light.headHeightOf(el);
     const pose = POSE_ANCHORS[el.pose] ? el.pose : "debout";
@@ -738,7 +760,8 @@ void main() {
      py = floorY − (Y·s+yOff)·scaleY + Z·s·0,22·scaleX ;
      canvas : px = (base + o)·k·dpr. Scratch = canvas entier ;
      drawImage dest = rectangle complet en unités de base.
-     Retourne les ancrages { headY, headR, shY, shW, hipY, seatY, pose }. */
+     Retourne les ancrages { headY, headR, shY, shW, hipY, seatY, pose,
+     handL, handR } — poignets R16 (objets portés ancrés sur la main). */
   function draw3d(opt) {
     if (!loaded) return null;
     const ctx = opt.ctx;
@@ -776,14 +799,23 @@ void main() {
     // dest : canvas entier en unités de base (sous translate(ox,oy)+scale(k))
     ctx.drawImage(cv, -ox / k, -oy / k, W / (dpr * k), H / (dpr * k));
     // ancrages (unités de base, comme Mannequin.draw3d)
+    /* R16 : le terme X doit reproduire la projection moteur (vp[0] < 0 :
+       pxX = cx − X·s·scaleX) — avant R16, P était appelé seulement sur
+       l'axe (headP/shP/hipP, X = 0) et le terme X (cx + X·scaleX, sans s)
+       n'avait jamais servi ; les poignets handL/handR (premiers X ≠ 0)
+       tombaient miroirs et sans le facteur s (~10 % pour s 0,894). */
     const P = (X, Y, Z) => ({
-      x: opt.cx + X * scaleX,
+      x: opt.cx - X * s * scaleX,
       y: opt.floorY - (Y * s + yOff) * scaleY + (Z || 0) * s * scaleX * 0.22,
     });
     const AP = anchorsOf(pose);
     const headP = P(0, AP.eye, AP.anchorZ);
     const shP = P(0, M.shoulderY, 0);
     const hipP = P(0, M.hipY, 0);
+    /* R16 : poignets projetés — ancrage des objets portés sur la main */
+    const hL3 = handOf(pose, -1), hR3 = handOf(pose, 1);
+    const handL = P(hL3[0], hL3[1], hL3[2]);
+    const handR = P(hR3[0], hR3[1], hR3[2]);
     return {
       headY: headP.y, headR: M.headRx * s * scaleY,
       shY: shP.y, shW: M.spanX * 0.245 * s * scaleX,
@@ -792,6 +824,7 @@ void main() {
       seatY: assis ? opt.floorY - seatH * scaleY : null,
       pose: pose,
       stature: M.H * s * scaleY,
+      handL: handL, handR: handR,   /* R16 : poignets (objets portés) */
       mesh: true,
     };
   }
@@ -806,7 +839,8 @@ void main() {
      nez Xr = Z·sin(rotY) doit valoir +Z·sin(turn) ; test numérique
      tools/_r15-mirror.js — err 0.1817 à −turn contre 0.0000 à +turn.
      Le pseudo-caméra R14 a turn 0 constant : miroir invisible en R14.)
-     Retourne { eyes: [{sx, x, y, d}], headPx, pxm } pour dbg3d/sondes. */
+     Retourne { eyes: [{sx, x, y, d}], handL, handR, headPx, pxm } pour
+     dbg3d/sondes et l'ancrage des objets portés sur la main (R16). */
   function drawPreview(opt) {
     if (!loaded) return null;
     const ctx = opt.ctx;
@@ -865,18 +899,25 @@ void main() {
     const eyeL = proj(-M.headRx * 0.72 * s, (AP.eye * s + yOff), AP.eyeZ * s);
     const eyeR = proj(M.headRx * 0.72 * s, (AP.eye * s + yOff), AP.eyeZ * s);
     const headTop = proj(0, AP.topY * s + yOff, AP.topZ * s);
+    /* R16 : poignets projetés — ancrage des objets portés sur la main
+       (même convention que les yeux : X·s, Y·s+yOff, Z·s, rotY interne) */
+    const hL = handOf(pose, -1), hR = handOf(pose, 1);
+    const handL = proj(hL[0] * s, hL[1] * s + yOff, hL[2] * s);
+    const handR = proj(hR[0] * s, hR[1] * s + yOff, hR[2] * s);
     return {
       eyes: [
         { sx: eyeL.sx, x: eyeL.sx, y: eyeL.sy, d: eyeL.zz },
         { sx: eyeR.sx, x: eyeR.sx, y: eyeR.sy, d: eyeR.zz },
       ],
       headPx: M.headRx * s * pxm, headTopY: headTop.sy, pxm,
+      handL: { sx: handL.sx, x: handL.sx, y: handL.sy, d: handL.zz },
+      handR: { sx: handR.sx, x: handR.sx, y: handR.sy, d: handR.zz },
     };
   }
 
   return {
     M, load, ready: () => loaded, error: () => loadErr,
-    lightsFrom, scalePose, boundsOf: p => bounds[p], anchorsOf,
+    lightsFrom, scalePose, boundsOf: p => bounds[p], anchorsOf, handOf,
     drawTop, draw3d, drawPreview,
     // R15 : déformations exposées pour les sondes node (tools/_r15-*.js
     // évaluent ce fichier hors navigateur et appliquent POSE_CHAINS)
