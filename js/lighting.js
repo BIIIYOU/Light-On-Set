@@ -395,9 +395,13 @@ const Light = (() => {
   /* Hauteur des yeux : debout = stature − 1,6×headR ; assis =
      assise 0,45 + buste → yeux ~1,14 m pour 1,72 m de stature
      (sommet ~1,35 m). La posture change TOUTE la géométrie
-     lumière→visage (élévation, incidence, occultation).       */
+     lumière→visage (élévation, incidence, occultation).
+     R15 : allongé sur le dos — les yeux à 0,264 m dans la maille
+     déformée (bendLying), échelle naturelle s = stature/1,8465 →
+     yeux ≈ 0,143×stature (≈ 0,25 m pour 1,72 m). Bras bas / bras
+     croisés : tête debout, même valeur que debout.            */
   function headHeightOf(subj) {
-    if (subj.pose === "assis") {
+    if (subj.pose === "assis" || subj.pose === "assisBrasBas") {
       /* Nuit 2026-12-20 : hauteur d'assise au choix (seatH du mobilier :
          tabouret 0,46 — bar 0,75 — canapé 0,42…) ou chaise générique
          0,45. Yeux = assise + buste : seatH + stature − 1,03 — la chaise
@@ -405,6 +409,7 @@ const Light = (() => {
       const sf = subj.seat ? DATA.furnById[subj.seat] : null;
       return ((sf && sf.seatH) || 0.45) + subj.height - 1.03;
     }
+    if (subj.pose === "allonge") return subj.height * (0.264 / 1.8465);
     return subj.height - subj.headR * 1.6;
   }
   function headPoint(subj) {

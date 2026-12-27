@@ -309,8 +309,8 @@ const Scene = (() => {
         /* it7 : sexe + lunettes */
         if (!e.sex || !DATA.SEXES.some(x => x.id === e.sex)) e.sex = "homme";
         if (typeof e.glasses !== "boolean") e.glasses = false;
-        /* it8 : posture (hauteur des yeux dans tout le moteur) */
-        if (e.pose !== "assis") e.pose = "debout";
+        /* it8/R15 : posture (hauteur des yeux + maille — whitelist DATA.POSES) */
+        if (!DATA.POSES.some(p => p.id === e.pose)) e.pose = "debout";
         /* nuit 2026-12-20 : assise choisie + objet porté */
         if (typeof e.seat !== "string" || (e.seat && !(DATA.furnById[e.seat] && DATA.furnById[e.seat].cat === "assise"))) e.seat = "";
         /* Multi-portés (2026-12-20) : string → tableau ; ids valides, uniques */

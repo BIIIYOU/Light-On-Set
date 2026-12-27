@@ -2891,8 +2891,8 @@ const UI = (() => {
           + (d.seatH ? " · assise à " + f2(d.seatH) + " m" : "");
       } else if (el.kind === "subject") {
         r.nom = el.name || "Sujet";
-        r.det = (el.pose === "assis" ? "assis" : el.pose === "debout" ? "debout" : "")
-          + (el.seat ? " · " + esc((DATA.furnById[el.seat] || {}).name || el.seat) : ""); /* (#18) ternaire mort : branches identiques */
+        r.det = ((DATA.POSES.find(p => p.id === el.pose) || {}).name || "")
+          + (el.seat ? " · " + esc((DATA.furnById[el.seat] || {}).name || el.seat) : "");
       } else if (el.kind === "gear") {
         r.nom = (DATA.gearById[el.defId] || {}).name || el.defId;
       }
@@ -2971,7 +2971,9 @@ const UI = (() => {
     if (subj) {
       html += '<div class="ds-step"><b>★ Sujet</b> — placer à <b>X ' + f2(subj.x) + " m · Y "
         + f2(subj.y) + " m</b>, orientation " + rotDeg(subj) + "°"
-        + (subj.pose === "assis" ? ", position assise" : "") + ".</div>";
+        + (subj.pose && subj.pose !== "debout"
+          ? ", " + ((DATA.POSES.find(p => p.id === subj.pose) || {}).name || subj.pose).toLowerCase()
+          : "") + ".</div>";
     }
     if (!lights.length) html += '<div class="hint">Aucune lumière sur le plateau.</div>';
     const sorted = ficheRows().slice()
@@ -3290,12 +3292,13 @@ const UI = (() => {
       sec("Sujet");
       row("Taille", rng(el.height, 1.3, 2.15, 0.01, v => { el.height = v; }, v => v.toFixed(2) + " m"));
       row("Épaules", rng(el.shoulders, 0.3, 0.62, 0.01, v => { el.shoulders = v; }, v => (v * 100).toFixed(0) + " cm"));
-      /* Posture (it8) : la hauteur des yeux nourrit le moteur lumière
-         (élévation des contributions), le cadrage de l'aperçu et le buste 3D. */
-      row("Posture", sel([["debout", "Debout"], ["assis", "Assis"]], el.pose || "debout", v => { el.pose = v; }));
+      /* Posture (it8/R15) : la hauteur des yeux nourrit le moteur lumière
+         (élévation des contributions), le cadrage de l'aperçu et le buste 3D ;
+         R15 : six postures (DATA.POSES) déformant la maille Meshy. */
+      row("Posture", sel(DATA.POSES.map(p => [p.id, p.name]), el.pose || "debout", v => { el.pose = v; }));
       /* Nuit 2026-12-20 : assise au choix (la hauteur d'assise alimente
          la hauteur des yeux du moteur) + objet porté par le sujet. */
-      if ((el.pose || "debout") === "assis") {
+      if (el.pose === "assis" || el.pose === "assisBrasBas") {
         const seats = DATA.FURNITURE.filter(x => x.cat === "assise");
         row("Assise", sel([["", "Chaise générique (0,45 m)"]].concat(
           seats.map(x => [x.id, x.name + " (" + String(x.seatH).replace(".", ",") + " m)"])

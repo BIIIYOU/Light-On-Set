@@ -1,4 +1,6 @@
 /* _reg28.js — régression complète avant commit (nom d'historique conservé).
+   R15 : 32 sondes — + probe-r15 (postures maille : bounds/anchors par pose,
+   drawTop/draw3d offscreen, écart overlay/mesh calage camH′, miroir rotY).
    R14 : 31 sondes — + probe-r14 (maille Meshy : chargement, ancrages 3D/assis,
    drawTop plan, visualisateur) ; probe-3d réancré maille (M + scalePose).
    R13d : 30 sondes — + probe-3d (réancré mannequin) et + probe-r13
@@ -13,7 +15,7 @@ const LIST = [
   "faisceau", "faisceau2", "outlets", "catalogue", "p4a", "p4b", "p4c", "p4d",
   "alim", "materiel", "gear", "beam", "ombres", "soleil2", "exposition",
   "pratiques", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
-  "r11", "r12", "3d", "r13", "r14",
+  "r11", "r12", "3d", "r13", "r14", "r15",
 ];
 let pass = 0, fail = 0;
 const ko = [];
@@ -26,6 +28,6 @@ for (const p of LIST) {
   console.log("probe-" + p + " (exit " + code + ") :: " + last);
   if (code === 0) pass++; else { fail++; ko.push(p); }
 }
-console.log("\nRÉGRESSION 31 : " + pass + "/" + (pass + fail)
+console.log("\nRÉGRESSION 32 : " + pass + "/" + (pass + fail)
   + (fail ? "  — KO : " + ko.join(", ") : "  ✓"));
 process.exit(fail ? 1 : 0);

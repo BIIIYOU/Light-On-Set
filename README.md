@@ -2260,6 +2260,83 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       Régression **31 sondes** (probe-r14 ajoutée à la liste) : 31/31.
     sw **v70**.
 
+61. **R15 — Postures du sujet et visage ancré sur la maille** —
+    Demande utilisateur (verbatim) : « Le visage que tu as rajouté sur
+    le buste ne suit pas l'inclinaison du corps comme il faudrait.
+    Choisis un type de visage qui s'adapte mieux a la forme du visage
+    du buste et fais en sorte qu'il reste au bon endroit quand on
+    tourne le buste. Maintenant, je veux que tu crées des postures
+    différentes pour le buste : assis, debout, allongé, bras long du
+    cors etc ... C'est un modèle 3D, tu devrais avoir tout ce qu'il
+    faut pour ca ». R14 : une seule posture (debout/assis dérivée de
+    la hauteur d'yeux) et des traits 2,5D ancrés sur un cy théorique.
+    R15 : six postures de maille et le visage recâblé sur les yeux du
+    maillage — il suit la rotation du buste et reste en place.
+    - **Postures** — `js/meshmannequin.js` : POSE_CHAINS (debout,
+      brasBas, brasCroises, assis, assisBrasBas, allonge) et
+      POSE_ANCHORS par pose (eye/base/seg/anchorY/anchorZ/eyeZ/topY/
+      topZ/topScreen/span) ; déformations sur les positions décodées
+      (Float32Array pas 3), normales tournées pareil, blend smoothstep
+      sm : bendSeated (cuisse/tibia), bendArms 85°, bendArmsCrossed,
+      bendLying (rigide, corps à plat, traduction Z +1,605) ; scalePose
+      généralisé — s = max(0,2 ; (Hh−baseW)/A.seg), baseW = assis ?
+      (seatH||0,45)+0,02 : A.base, yOff = baseW−A.base·s, de sorte que
+      les yeux du maillage retombent toujours sur Hh (mesuré 1,568 /
+      1,156 / 0,248 m debout/assis/allongé). lighting.js : headHeightOf
+      étendue (assisBrasBas = assis ; allonge = height·0,264/1,8465).
+      data.js : DATA.POSES, source unique des six postures {id,name} +
+      défaut "debout" ; scene.js : sanitize whitelist ; ui.js : menu
+      Posture, Assise/seatH affiché pour assis et assisBrasBas,
+      libellés dans la fiche sujet et la description. render.js : les
+      six gates siège passent "assis" → "assis"||"assisBrasBas" (plan
+      1129/1147, bodyMode 2505, portrait 2731, vue 3D 4758/5008).
+    - **Portrait par pose** — R réancré sur la pose : headHPx =
+      AP.span·s·pxm (au lieu de headTop−chinY) et topEyes via
+      AP.topScreen — allonge, la tête est à flanc : le haut de l'écran
+      est le visage topScreen 0,276, pas le crâne 0,146 (span vertical
+      0,226).
+    - **Visage ancré** — fy = cy − shiftP + R·0,10 en mode maille
+      (fy = cy en 2,5D) : eyeY = fy − 0,10 R tombe exactement sur la
+      ligne des yeux du maillage (cy − shiftP). Sourcils, yeux, nez,
+      philtrum, bouche, moustache, lunettes, orbites et reflets
+      réancrés sur fy ; la silhouette headPath, les oreilles et les
+      cheveux restent ancrés sur cy (cadre tête = cadre maille : la
+      couronne mesh tombe à cy − R). Bouche à fy + 0,72 R (anciennement
+      cy + 0,56 R) : proportions du visage mesh — yeux 1,736, menton
+      1,575, la bouche mesh ≈ 0,69 de la distance yeux→menton, l'ancienne
+      ancre la mettait 0,66 R sous les yeux (visage inférieur ~10 % trop
+      court) ; barbe recalée fy + 0,545..0,63 R. C'est le type de
+      visage adapté au crâne lisse du mannequin : mêmes traits, mais
+      d'aplomb sur ses mesures.
+    - **Miroir rotY** — drawPreview tournait rotY = −turn : le visage
+      regardait à l'envers quand on tourne le buste. Fix rotY = +turn
+      (meshmannequin 844) ; prouvé in-app par la sonde P4 : delta
+      meanX entre turn ±1,1 = +57,24 px.
+    - **Fix camH′** — décalage traits ↔ maille mesuré (probe-r15 P3) :
+      les yeux du maillage projettent à meY = C′ − shiftP −
+      (Hh−camH)·fCss/zz (C′ = centre du cadre) ; le clamp de cy
+      (plancher debout, plafond assis/allonge) et la parallaxe Z
+      (yeux à Zr devant l'axe optique) ne sont pas compensés par
+      shiftP : écart 12,4 px debout (clamp 7,9 + parallaxe 4,2),
+      14,9 assis, 305 allonge — un sujet allongé projetait sa tête HORS
+      du scratch (scratch-y 463 pour un cadre de 185 : la caméra de
+      niveau à 1,35 m ne voit même pas le corps au sol), clipée avant
+      le composite — décaler le cadre ne ramène pas du contenu clipé.
+      Fix : recadrer le frustum — camH′ = Hh − (C′−cy)·zz′/fCss passé à
+      drawPreview en camH (zz′ = max(0,3 ; d−Zr), Zr = eyeZ·s·cos
+      turn). Écart dbgY−meY ramené à 0,00 aux six poses, tête allongée
+      à 181,8 dans le cadre (avant 469,9 hors), clamp intact ; debout
+      camH′ ≈ camH (recadrage minime). bodyMode déjà auto-calé
+      (cyB = meshB.eyes[0].y).
+    - **Sondes** — **probe-r15 neuve** (9416) : **25/25** — P0
+      bounds/anchors aux six poses (brasBas x ±0,268, brasCroises z1
+      0,245, assis z1 0,524, allonge z −0,242..1,605), P1 drawTop
+      (bboxes), P2 draw3d (headY = headYexp ±1 px, eyeWorld = Hh
+      ±0,01), P3 renderPreview in-app (écart dbgY−meY ≤ 1,5 px),
+      P4 miroir (delta > 0) ; régression **32 sondes** (probe-r15
+      ajoutée à la liste) : 32/32.
+    sw **v71**.
+
 ---
 
 ## Structure du projet

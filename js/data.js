@@ -1005,6 +1005,16 @@ const DATA = (() => {
     { id:"homme", name:"Homme" },
     { id:"femme", name:"Femme" },
   ];
+  /* R15 : postures du sujet — id = clé meshmannequin POSE_CHAINS/POSE_ANCHORS
+     (déformations + ancrages) ; name = libellé UI. L'ordre suit le menu. */
+  const POSES = [
+    { id:"debout",       name:"Debout" },
+    { id:"brasBas",      name:"Bras le long du corps" },
+    { id:"brasCroises",  name:"Bras croisés" },
+    { id:"assis",        name:"Assis" },
+    { id:"assisBrasBas", name:"Assis, bras le long du corps" },
+    { id:"allonge",      name:"Allongé sur le dos" },
+  ];
 
   /* ─────────── Mobilier ───────────
      assise : seatH = hauteur d'assise (m) — nourrit la hauteur des yeux
@@ -1167,7 +1177,7 @@ const DATA = (() => {
           skin: SKINS[0], shirt: SHIRTS[0], rot: Math.PI,
           sex: d.sex || "homme", glasses: !!d.glasses,
           hair: d.hair || "court", hairColor: d.hairColor || "#2c2620", beard: d.beard || "none",
-          pose: "debout",   /* it8 : debout | assis (hauteur des yeux) */
+          pose: "debout",   /* it8/R15 : posture (DATA.POSES — hauteur des yeux + maille) */
           seat: "",         /* nuit 2026-12-20 : assise choisie (furniture) */
           carried: [],      /* nuit 2026-12-20 : objets portés ; multi-portés 2026-12-20 */
           arms: "bas",      /* 2026-12-20 : pose des bras */
@@ -1610,7 +1620,7 @@ const DATA = (() => {
   return {
     LIGHTS, MODIFIERS, GELS, CAMERAS, LENSES, ASPECTS, SHUTTERS, APERTURES, ISOS, ND,
     SUBJECTS, FURNITURE, GEAR, CARRIED, ARMS, PALETTE,
-    SKINS, SHIRTS, HAIRS, HAIR_COLORS, BEARDS, SEXES, KIND_FR, KIND_LABEL, SURFACE_FR,
+    SKINS, SHIRTS, HAIRS, HAIR_COLORS, BEARDS, SEXES, POSES, KIND_FR, KIND_LABEL, SURFACE_FR,
     GEAR_SHAPE, STAND_IDS, STAND_BAG_IDS, FURN_SHAPE, ASPECT_V, lensGroups, camGroups, lightBrandGroups,
     PICT_PROFILES, BRAND_PROFILE, profileGroups, pictProfileById,
     lightById, modById, gelById, camById, subById, furnById, gearById, lensById, carriedById,

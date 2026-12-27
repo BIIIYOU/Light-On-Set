@@ -51,6 +51,9 @@ const MeshMannequin = (() => {
     waistY: 1.15,
     hipY: 0.88,       // hanche (pivot de la pose assise)
     kneeY: 0.52,      // genou (pivot de la pose assise)
+    shX: 0.175,       // pivot épaule (R15 mesuré : deltoïde x 0.15-0.20)
+    elbowX: 0.42,     // coude (R15 mesuré : rétrécissement section)
+    wristX: 0.72,     // poignet (R15 mesuré)
     spanX: 0.950,     // demi-envergure (T-pose)
     waistRX: 0.1225,  // demi-largeur taille (profil w 0,245 pleine largeur)
     headRx: 0.089,    // demi-largeur du crâne
@@ -157,6 +160,146 @@ const MeshMannequin = (() => {
       }
       P[v] = pos[v]; P[v + 1] = Y; P[v + 2] = Z;
       N[v] = nrm[v]; N[v + 1] = ny; N[v + 2] = nz;
+    }
+    return { pos: P, nrm: N };
+  }
+
+  /* ═══════════════ R15 — POSES (déformations sur positions décodées) ═══════════════
+     Repères mesurés (tools/_r15-regions.js → _r15-regions-out.txt) :
+       bras — deltoïde x 0.15-0.20 (y 1.30-1.55), coude ≈ 0.42, poignet
+       ≈ 0.72, pointes doigts ±0.95 ; ligne d'épaule y 1.40-1.54 ; bras
+       centré z ≈ −0.04. Tête — yeux 1.736, menton 1.575, sommet 1.847,
+       avant crâne z +0.110 (yeux), front z max 0.114. Corps allongé :
+       dos z −0.166, poitrine z +0.163, tête z ±0.116, pieds z −0.111..0.164. */
+  const sm = t => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+
+  /* rotation plane autour du pivot (px, py), angle th (rad) */
+  function rotZP(x, y, px, py, th) {
+    const c = Math.cos(th), s = Math.sin(th);
+    const dx = x - px, dy = y - py;
+    return [px + dx * c - dy * s, py + dx * s + dy * c];
+  }
+
+  /* Rodrigues : rotation autour de l'axe UNITAIRE (ax,ay,az) passant par
+     (px,py,pz), angle th (rad) — v' = v·c + (a×v)·s + a(a·v)(1−c) */
+  function rotAxisP(x, y, z, ax, ay, az, px, py, pz, th) {
+    const c = Math.cos(th), s = Math.sin(th);
+    const dx = x - px, dy = y - py, dz = z - pz;
+    const dot = dx * ax + dy * ay + dz * az;
+    const cx = ay * dz - az * dy, cy = az * dx - ax * dz, cz = ax * dy - ay * dx;
+    return [
+      px + dx * c + cx * s + ax * dot * (1 - c),
+      py + dy * c + cy * s + ay * dot * (1 - c),
+      pz + dz * c + cz * s + az * dot * (1 - c),
+    ];
+  }
+
+  /* ═══════════════ BRAS LE LONG DU CORPS (brasBas) ═══════════════
+     Chaque bras tourné autour du pivot d'épaule (±shX, shoulderY), axe Z :
+     −85°·wt (droit) / +85°·wt (gauche) — le bras pend le long du corps.
+     Double gate : |x| 0.135→0.205 (aisselle→deltoïde) ET y 1.34→1.46
+     (le flanc du torse sous le bras reste fixe — sans le gate y, les
+     sommets du grand dorsal à |x| 0.15, y 1.35 tournaient de 3-4 cm
+     et creusaient le torse). */
+  function bendArms(pos, nrm, thDeg) {
+    const P = pos.slice(), N = nrm.slice();
+    const th = (thDeg == null ? 85 : thDeg) * Math.PI / 180;
+    const shX = M.shX, shY = M.shoulderY;
+    for (let v = 0; v < pos.length; v += 3) {
+      const x = pos[v], y = pos[v + 1];
+      const ax = Math.abs(x);
+      if (ax < 0.135 || y < 1.34) continue;
+      const wt = sm((ax - 0.135) / 0.07) * sm((y - 1.34) / 0.12);
+      if (wt <= 0) continue;
+      const s = x > 0 ? 1 : -1;
+      const thv = -s * th * wt;
+      const r = rotZP(x, y, s * shX, shY, thv);
+      P[v] = r[0]; P[v + 1] = r[1]; P[v + 2] = pos[v + 2];
+      const c = Math.cos(thv), sn = Math.sin(thv);
+      const nx = nrm[v], ny = nrm[v + 1];
+      N[v] = nx * c - ny * sn; N[v + 1] = nx * sn + ny * c; N[v + 2] = nrm[v + 2];
+    }
+    return { pos: P, nrm: N };
+  }
+
+  /* ═══════════════ BRAS CROISÉS (brasCroises) ═══════════════
+     Deux étapes par bras :
+       1. humerus : rotZ −s·70° autour du pivot d'épaule (bras pend,
+          légèrement écarté) — elbow2 = épaule + rotZ(−s·70°)·(s·0.245, 0.005).
+       2. avant-bras : rotation de Rodrigues autour du pivot elbow2, axe
+          calculé d1×d2 avec d1 = direction avant-bras après étape 1
+          (cos70°, −sin70°, 0) et d2 = direction cible traverse poitrine
+          (−0.858, 0.101, 0.505) → angle 112,9° ; axe droit
+          (−0.5145, −0.1872, −0.8368), gauche mirrored en x... en y,z.
+     Sélection : étape 1 sur |x| > 0.135 (gate y comme bendArms) ; étape 2
+     sur |x| > 0.38 (avant-bras + main ; les sommets |x| > 0.38 ont déjà
+     wt1 = 1, pas de mélange d'étapes). Mains en croisure : jointes devant
+     le sternum (x ≈ 0, y ≈ 1.27, z ≈ 0.11-0.14). */
+  function bendArmsCrossed(pos, nrm) {
+    const P = pos.slice(), N = nrm.slice();
+    const shX = M.shX, shY = M.shoulderY;
+    const th1 = 70 * Math.PI / 180;
+    const th2 = 112.9 * Math.PI / 180;
+    for (let v = 0; v < pos.length; v += 3) {
+      const x0 = pos[v], y0 = pos[v + 1], z0 = pos[v + 2];
+      const ax = Math.abs(x0);
+      if (ax < 0.135 || y0 < 1.34) continue;
+      const s = x0 > 0 ? 1 : -1;
+      // étape 1 — humerus
+      const wt1 = sm((ax - 0.135) / 0.07) * sm((y0 - 1.34) / 0.12);
+      const thv = -s * th1 * wt1;
+      let r = rotZP(x0, y0, s * shX, shY, thv);
+      let x = r[0], y = r[1], z = z0;
+      let nx = nrm[v], ny = nrm[v + 1], nz = nrm[v + 2];
+      { const c = Math.cos(thv), sn = Math.sin(thv);
+        const tx = nx * c - ny * sn; ny = nx * sn + ny * c; nx = tx; }
+      // étape 2 — avant-bras autour du coude repositionné
+      const wt2 = sm((ax - 0.38) / 0.08);
+      if (wt2 > 0) {
+        // pivot coude après étape 1 pleine
+        const e = rotZP(s * (M.elbowX), 1.475, s * shX, shY, -s * th1);
+        // axe (d1×d2 normalisé) : droit (−0.5145, −0.1872, −0.8368),
+        // gauche (−0.5145, +0.1872, +0.8368)
+        const axv = -0.5145, ayv = -s * 0.1872, azv = -s * 0.8368;
+        const r2 = rotAxisP(x, y, z, axv, ayv, azv, e[0], e[1], -0.04, th2 * wt2);
+        x = r2[0]; y = r2[1]; z = r2[2];
+        const c2 = Math.cos(th2 * wt2), s2 = Math.sin(th2 * wt2);
+        const dot = nx * axv + ny * ayv + nz * azv;
+        // Rodrigues sur la normale (pivot nul) : n' = n·c + (a×n)·s + a(a·n)(1−c)
+        const nx2 = axv * dot, ny2 = ayv * dot, nz2 = azv * dot;
+        const crx = ayv * nz - azv * ny, cry = azv * nx - axv * nz, crz = axv * ny - ayv * nx;
+        nx = nx * c2 + crx * s2 + nx2 * (1 - c2);
+        ny = ny * c2 + cry * s2 + ny2 * (1 - c2);
+        nz = nz * c2 + crz * s2 + nz2 * (1 - c2);
+      }
+      P[v] = x; P[v + 1] = y; P[v + 2] = z;
+      N[v] = nx; N[v + 1] = ny; N[v + 2] = nz;
+    }
+    return { pos: P, nrm: N };
+  }
+
+  /* ═══════════════ ALLONGÉ SUR LE DOS (allonge) ═══════════════
+     rotX −90° RIGIDE autour de l'axe X au sol : la tête part vers −Z,
+     le visage vers +Y (decubitus dorsal), les pieds vers +Z. Puis :
+       - translation y += 0.166 (le dos, antigoche z −0.166, touche y = 0) ;
+       - translation z += 1.605 (la tête, z −1.847, revient à −0.242 :
+         0.242 m devant le bord du plateau — l'envers de la pose assise,
+         la tête dépasse du plateau comme les pieds en debout).
+     Pas de blend : rotation entière (corps rigide — un blend y aurait
+     laissé les pieds verticaux décollés des jambes, mesuré z1 1.426
+     au lieu de 1.605 dans tools/_r15-poses.js).
+     rotX(−90°) : y' = z, z' = −y ; normales tournées comme les positions. */
+  function bendLying(pos, nrm) {
+    const P = pos.slice(), N = nrm.slice();
+    const c = 0, s = -1;   // cos(−π/2), sin(−π/2)
+    for (let v = 0; v < pos.length; v += 3) {
+      const y = pos[v + 1], z = pos[v + 2];
+      P[v] = pos[v];
+      P[v + 1] = y * c - z * s + 0.166;   // = z + 0.166
+      P[v + 2] = y * s + z * c + 1.605;   // = −y + 1.605
+      N[v] = nrm[v];
+      N[v + 1] = nrm[v + 1] * c - nrm[v + 2] * s;
+      N[v + 2] = nrm[v + 1] * s + nrm[v + 2] * c;
     }
     return { pos: P, nrm: N };
   }
@@ -342,8 +485,6 @@ void main() {
         return b;
       };
       bounds.debout = calcBounds(pos);
-      const bent = bendSeated(pos, nrm);
-      bounds.assis = calcBounds(bent.pos);
 
       // texture baseColor (WEBP embarqué) — byteOffset/byteLength sont sur
       // le bufferView référencé par l'image, pas sur l'image elle-même
@@ -363,7 +504,14 @@ void main() {
       idxN = indices.length;
 
       uploadPose("debout", pos, nrm);
-      uploadPose("assis", bent.pos, bent.nrm);
+      // R15 : les autres poses — chaîne de déformations (POSE_CHAINS)
+      for (const name of Object.keys(POSE_CHAINS)) {
+        if (name === "debout") continue;
+        let c = { pos: pos, nrm: nrm };
+        for (const fn of POSE_CHAINS[name]) c = fn(c.pos, c.nrm);
+        bounds[name] = calcBounds(c.pos);
+        uploadPose(name, c.pos, c.nrm);
+      }
 
       texCol = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0);
@@ -449,22 +597,57 @@ void main() {
     gl.uniform1f(loc.uGain, gain == null ? 1 : gain);
   }
 
-  /* ═══════════════ ÉCHELLE + POSE ═══════════════
-     s est résolu pour que la ligne des yeux du maillage tombe sur
-     Light.headHeightOf(el) :
-       debout : pieds à 0, yeux à eyeY·s = Hh        → s = Hh/eyeY
-       assis  : hanche à seatH+0,02, yeux à Hh       → s = (Hh−seatH−0,02)/(eyeY−hipY)
-     (debout, yOff = 0 ; assis, yOff descend toute la maille de
-      hipY·s — d'où la résolution sur le segment hanche→yeux.)      */
+  /* ═══════════════ ÉCHELLE + POSE (R15 — généralisé) ═══════════════
+     POSE_CHAINS : déformations appliquées au décodage (load), par pose,
+     dans l'ordre. bendSeated ne touche que y < hanche+0.06 (jambes) et
+     bendArms que |x| > 0.135, y > 1.34 (bras) — régions disjointes,
+     chaînes composables (assisBrasBas).
+     POSE_ANCHORS (mètres maillage DÉFORMÉ, traduction incluse) :
+       eye    — ligne des yeux (y)
+       base   — point posé au support : 0 (sol), hipY (hanche assise),
+                0 (dos au sol — la traduction de bendLying est dedans)
+       anchorZ — z du repère tête (drawTop plan : avant = +Z maillage)
+     s est résolu pour que la ligne des yeux tombe sur Light.headHeightOf :
+       base_world = 0 (sol) ou seatH+0,02 (assise) ;
+       seg·s = Hh − base_world  ;  yOff = base_world − base·s.
+     anchorY/anchorZ (repère déformé) : drawTop (y→profondeur plan,
+     z→latéral) et draw3d (P(X,Y,Z) : ancrage tête). */
+  const POSE_CHAINS = {
+    debout: [],
+    brasBas: [(p, n) => bendArms(p, n, 85)],
+    brasCroises: [(p, n) => bendArmsCrossed(p, n)],
+    assis: [(p, n) => bendSeated(p, n)],
+    assisBrasBas: [(p, n) => bendSeated(p, n), (p, n) => bendArms(p, n, 85)],
+    allonge: [(p, n) => bendLying(p, n)],
+  };
+  /* topScreen : point le plus HAUT de la tête à l'écran (Y déformé) —
+     debout/assis : sommet du crâne ; allonge : le visage (le crâne est
+     à flanc, son sommet Y 0.146 passes SOUS la ligne des yeux 0.264).
+     span : hauteur de tête verticale (mesh déformé) pour le rayon R. */
+  const POSE_ANCHORS = {
+    debout:       { eye: M.eyeY, base: 0, seg: M.eyeY,          anchorY: M.eyeY, anchorZ: 0,     eyeZ: M.headRz * 0.86, topY: M.headTop, topZ: 0, topScreen: M.headTop, span: M.headTop - M.chinY },
+    brasBas:      { eye: M.eyeY, base: 0, seg: M.eyeY,          anchorY: M.eyeY, anchorZ: 0,     eyeZ: M.headRz * 0.86, topY: M.headTop, topZ: 0, topScreen: M.headTop, span: M.headTop - M.chinY },
+    brasCroises:  { eye: M.eyeY, base: 0, seg: M.eyeY,          anchorY: M.eyeY, anchorZ: 0,     eyeZ: M.headRz * 0.86, topY: M.headTop, topZ: 0, topScreen: M.headTop, span: M.headTop - M.chinY },
+    assis:        { eye: M.eyeY, base: M.hipY, seg: M.eyeY - M.hipY, anchorY: M.hipY, anchorZ: 0, eyeZ: M.headRz * 0.86, topY: M.headTop, topZ: 0, topScreen: M.headTop, span: M.headTop - M.chinY },
+    assisBrasBas: { eye: M.eyeY, base: M.hipY, seg: M.eyeY - M.hipY, anchorY: M.hipY, anchorZ: 0, eyeZ: M.headRz * 0.86, topY: M.headTop, topZ: 0, topScreen: M.headTop, span: M.headTop - M.chinY },
+    // allonge : yeux mesh à z +0.098 → rotX −90° + trad : Y = 0.098+0.166
+    // = 0.264, dos au sol y = 0 ; tête à z −0.242 (anchorZ) ; sommet du
+    // crâne (mesh y 1.8465, z −0.02) → Y 0.146, Z −0.242 ; yeux à Z −0.131 ;
+    // visage (plus haut à l'écran) Y ≈ 0.276 ; nuque Y 0.05 → span 0.226
+    allonge:      { eye: 0.264, base: 0, seg: 0.264,             anchorY: 0.264, anchorZ: -0.242, eyeZ: -0.131, topY: 0.146, topZ: -0.242, topScreen: 0.276, span: 0.226 },
+  };
+  function anchorsOf(pose) { return POSE_ANCHORS[pose] || POSE_ANCHORS.debout; }
+
   function scalePose(el, seatH) {
     const Hh = Light.headHeightOf(el);
-    const assis = el.pose === "assis";
-    const sh = assis ? (seatH || 0.45) : 0;
-    const s = assis
-      ? Math.max(0.2, (Hh - sh - 0.02) / (M.eyeY - M.hipY))
-      : Math.max(0.2, Hh / M.eyeY);
-    const yOff = assis ? (sh + 0.02) - M.hipY * s : 0;
-    return { s, yOff, assis, pose: assis ? "assis" : "debout" };
+    const pose = POSE_ANCHORS[el.pose] ? el.pose : "debout";
+    const A = POSE_ANCHORS[pose];
+    const seated = pose === "assis" || pose === "assisBrasBas";
+    const sh = seated ? (seatH || 0.45) : 0;
+    const baseW = seated ? sh + 0.02 : A.base;
+    const s = Math.max(0.2, (Hh - baseW) / A.seg);
+    const yOff = baseW - A.base * s;
+    return { s, yOff, assis: seated, pose };
   }
 
   /* ═══════════════ MATRICES ═══════════════ */
@@ -597,7 +780,8 @@ void main() {
       x: opt.cx + X * scaleX,
       y: opt.floorY - (Y * s + yOff) * scaleY + (Z || 0) * s * scaleX * 0.22,
     });
-    const headP = P(0, M.eyeY, 0);
+    const AP = anchorsOf(pose);
+    const headP = P(0, AP.eye, AP.anchorZ);
     const shP = P(0, M.shoulderY, 0);
     const hipP = P(0, M.hipY, 0);
     return {
@@ -606,7 +790,7 @@ void main() {
       waistRX: M.waistRX * s * scaleY,
       hipY: hipP.y,
       seatY: assis ? opt.floorY - seatH * scaleY : null,
-      pose: assis ? "assis" : "debout",
+      pose: pose,
       stature: M.H * s * scaleY,
       mesh: true,
     };
@@ -617,7 +801,11 @@ void main() {
              scene, subj, info, dpr, amb, ambC, gain, pose, seatH, W, H }
      Caméra de niveau à (0, camH, dSubj) dans le repère sujet, regard −Z,
      fov vertical fovV ; le point (0, headH, 0) (yeux) tombe à cy.
-     rotY = −turn (le maillage tourne avec l'azimuth caméra).
+     rotY = +turn (R15 : c'était −turn — MIROIR : le nez partait du côté
+     opposé au visage overlay et à l'azimuth caméra. Vérité canvas y-down :
+     nez Xr = Z·sin(rotY) doit valoir +Z·sin(turn) ; test numérique
+     tools/_r15-mirror.js — err 0.1817 à −turn contre 0.0000 à +turn.
+     Le pseudo-caméra R14 a turn 0 constant : miroir invisible en R14.)
      Retourne { eyes: [{sx, x, y, d}], headPx, pxm } pour dbg3d/sondes. */
   function drawPreview(opt) {
     if (!loaded) return null;
@@ -653,7 +841,7 @@ void main() {
     vp[11] = -1;                           // Z → clip.w
     vp[14] = A * d - Bc;
     vp[15] = d;
-    const rotY = -(opt.turn || 0);
+    const rotY = (opt.turn || 0);          /* R15 : +turn (miroir corrigé, voir en-tête) */
     const model = modelMat(s, 0, yOff, 0, rotY);
     const nrm3 = nrmMat(rotY);
     const lights = opt._lights || lightsFrom(opt.scene, el, opt.info);
@@ -673,9 +861,10 @@ void main() {
       const zz = d - Zr;
       return { sx: fr.x + fr.w / 2 + Xr * fCss / zz, sy: fr.y + fr.h / 2 - (Y - camH) * fCss / zz, zz };
     };
-    const eyeL = proj(-M.headRx * 0.72 * s, (M.eyeY * s + yOff), M.headRz * 0.86 * s);
-    const eyeR = proj(M.headRx * 0.72 * s, (M.eyeY * s + yOff), M.headRz * 0.86 * s);
-    const headTop = proj(0, M.headTop * s + yOff, 0);
+    const AP = anchorsOf(pose);
+    const eyeL = proj(-M.headRx * 0.72 * s, (AP.eye * s + yOff), AP.eyeZ * s);
+    const eyeR = proj(M.headRx * 0.72 * s, (AP.eye * s + yOff), AP.eyeZ * s);
+    const headTop = proj(0, AP.topY * s + yOff, AP.topZ * s);
     return {
       eyes: [
         { sx: eyeL.sx, x: eyeL.sx, y: eyeL.sy, d: eyeL.zz },
@@ -687,7 +876,11 @@ void main() {
 
   return {
     M, load, ready: () => loaded, error: () => loadErr,
-    lightsFrom, scalePose, boundsOf: p => bounds[p],
+    lightsFrom, scalePose, boundsOf: p => bounds[p], anchorsOf,
     drawTop, draw3d, drawPreview,
+    // R15 : déformations exposées pour les sondes node (tools/_r15-*.js
+    // évaluent ce fichier hors navigateur et appliquent POSE_CHAINS)
+    sm, rotZP, rotAxisP, bendSeated, bendArms, bendArmsCrossed, bendLying,
+    POSE_CHAINS, POSE_ANCHORS,
   };
 })();

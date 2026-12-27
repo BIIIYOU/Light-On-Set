@@ -5,7 +5,7 @@
    ═══════════════════════════════════════════════════════════ */
 "use strict";
 
-const CACHE = "lightonset-v70";
+const CACHE = "lightonset-v71";
 const SHELL = [
   "./",
   "./index.html",

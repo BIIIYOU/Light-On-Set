@@ -1126,7 +1126,7 @@ const Render = (() => {
     /* Assise (nuit 2026-12-20) : emprise du siège sous le buste —
        rectangle (chaise, fauteuil, canapé) ou cercle (tabouret).
        Dessinée avant : le buste recouvre l'avant de l'emprise. */
-    if (el.pose === "assis") {
+    if (el.pose === "assis" || el.pose === "assisBrasBas") {
       const sf = el.seat ? DATA.furnById[el.seat] : null;
       const sw = (sf ? sf.w : 0.46) * S, sd = (sf ? sf.d : 0.52) * S;
       ctx.fillStyle = "rgba(96,78,58,0.30)";
@@ -1144,7 +1144,7 @@ const Render = (() => {
        latérale × profondeur cage, tête = ellipse crâne (0,73·R latéral ×
        headD profondeur, 1 cm avant), oreilles, nez saillant. Avant : ellipse
        épaules 0,5×0,31·shoulders (axes inversés) + tête ronde 1,25×headR. */
-    const seatHp = el.pose === "assis"
+    const seatHp = (el.pose === "assis" || el.pose === "assisBrasBas")
       ? ((el.seat && DATA.furnById[el.seat] && DATA.furnById[el.seat].seatH) || 0.45) : 0;
     /* R14 (2026-12-27) : LE VRAI MODÈLE 3D Meshy au plan — maille GLB
        rendue en top orthographique (js/meshmannequin.js), lumières de la
@@ -2502,7 +2502,7 @@ const Render = (() => {
          la stature pleine mais assise + buste (headHeightOf) + calotte ;
          sB = pixels par mètre — largeurs du corps en mètres. */
       const heightB = subj.height || 1.72;
-      const seatFB = subj.pose === "assis"
+      const seatFB = (subj.pose === "assis" || subj.pose === "assisBrasBas")
         ? ((subj.seat && DATA.furnById[subj.seat] && DATA.furnById[subj.seat].seatH) || 0.45) : 0;
       const spanB = seatFB ? seatFB + heightB - 1.03 + (subj.headR || 0.105) * 1.6 : heightB;
       /* Le sujet occupe sa hauteur réelle dans le champ de la caméra */
@@ -2725,25 +2725,52 @@ const Render = (() => {
     let meshP = null, shiftP = 0;
     if (MeshMannequin.ready() && cam) {
       const fovP = Light.fovOf(cam);
-      const camHP = cam.camHeight || 1.5;
       const fCssP = fr.h / (2 * Math.tan(fovP.v / 2));
       const pxmP = fCssP / dSubj;
-      const seatFP = subj.pose === "assis"
+      const seatFP = (subj.pose === "assis" || subj.pose === "assisBrasBas")
         ? ((subj.seat && DATA.furnById[subj.seat] && DATA.furnById[subj.seat].seatH) || 0.45) : 0;
       const spP = MeshMannequin.scalePose(subj, seatFP);
       const MM = MeshMannequin.M;
-      const headHPx = (MM.headTop - MM.chinY) * spP.s * pxmP;
+      const AP = MeshMannequin.anchorsOf(spP.pose);
+      /* R15 : hauteur de tête et distance yeux→haut de tête PAR POSE —
+         allonge, la tête est à flanc (span 0.226 vertical, le haut de
+         l'écran est le visage topScreen 0.276, pas le crâne 0.146) */
+      const headHPx = AP.span * spP.s * pxmP;
       R = clamp(headHPx / 1.975, fr.h * 0.05, fr.h * 0.34);
-      const topEyes = (MM.headTop * spP.s + spP.yOff - Light.headHeightOf(subj)) * pxmP;
+      const topEyes = (AP.topScreen * spP.s + spP.yOff - Light.headHeightOf(subj)) * pxmP;
       shiftP = Math.max(0, Math.min(R * 0.6, R - topEyes));
+      /* R15 (calage maille) : hauteur de caméra du RENDU MAILLE recalée —
+         camH′ = Hh − (C′−cy)·zz/fCss (C′ = centre du cadre, zz = d−Zr) —
+         pour que la ligne des yeux du maillage tombe à cy − shiftP,
+         l'ancre des traits fy, posture et hauteur de trépied quelles
+         soient. Sans elle les yeux mesh projettent à C′ − shiftP −
+         (Hh−camH)·fCss/zz : le clamp de cy (2290) et la parallaxe Z (yeux
+         à Zr devant l'axe optique) ne sont pas compensés. Mesuré probe-r15
+         P3 : écart 12,4 px debout (clamp 7,9 + parallaxe 4,2), 14,9 assis,
+         305 allonge — un sujet allongé projetait sa tête HORS du scratch
+         (scratch-y 463 pour un cadre de 185 : la caméra de niveau à 1,35 m
+         ne voit même pas le corps au sol). camH′ recadre le frustum sur la
+         tête : meY = cy − shiftP aux six poses et le corps reste dans le
+         champ (debout camH′ ≈ camH — le recadrage est minime). */
+      const HhP = Light.headHeightOf(subj);
+      const ZrM = AP.eyeZ * spP.s * Math.cos(turn);
+      const zzM = Math.max(0.3, dSubj - ZrM);
+      const camHP2 = HhP - (fr.y + fr.h / 2 - cy) * zzM / fCssP;
       meshP = MeshMannequin.drawPreview({
         ctx, fr: { x: fr.x, y: fr.y - shiftP, w: fr.w, h: fr.h },
-        cx, cy, dSubj, fovV: fovP.v, camH: camHP, turn,
+        cx, cy, dSubj, fovV: fovP.v, camH: camHP2, turn,
         el: subj, scene, info, dpr: window.devicePixelRatio || 1,
         amb, gain, seatH: seatFP, blur: faceBlur,
       });
       meshOut = meshP;
     }
+    /* R15 (calage visage) : fy = LIGNE DES YEUX à l'écran. Mode maille :
+       camH′ cale le rendu sur cy − shiftP (cf. ci-dessus) ; fy réancdre
+       les traits (sourcils, yeux, nez, bouche, moustache, lunettes) sur
+       cette ligne. 2.5D : fy = cy (inchangé). La silhouette headPath, les
+       cheveux, les oreilles restent ancrées sur cy (cadre tête = cadre
+       maille : la couronne mesh tombe à cy − R). */
+    const fy = meshP ? cy - shiftP + R * 0.10 : cy;
     /* Hors-focus (it8) : le sujet est à dSubj, le plan net à focusD —
        tout le buste se floute comme à la caméra (filtre canvas par
        opération de dessin, remis à « none » en fin de visage). */
@@ -3042,13 +3069,14 @@ const Render = (() => {
       ctx.lineWidth = R * (fem ? 0.027 : 0.040);
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(bx2 - bw, cy - R * 0.235);
-      ctx.quadraticCurveTo(bx2, cy - R * 0.30, bx2 + bw, cy - R * 0.235);
+      ctx.moveTo(bx2 - bw, fy - R * 0.235);
+      ctx.quadraticCurveTo(bx2, fy - R * 0.30, bx2 + bw, fy - R * 0.235);
       ctx.stroke();
     }
 
-    /* Yeux en amande : sclère, iris, pupille, paupière */
-    const eyeY = cy - R * 0.10;
+    /* Yeux en amande : sclère, iris, pupille, paupière — R15 : ancrés sur
+       fy (ligne des yeux mesh en mode maille, cy − R·0,10 en 2.5D) */
+    const eyeY = fy - R * 0.10;
     for (const sx of [-1, 1]) {
       const dE = dep(sx * 0.30, 0.64);
       if (dE < 0.04) continue;                       /* œil caché (profil lointain) */
@@ -3106,12 +3134,12 @@ const Render = (() => {
     /* Highlight du bout du nez (côté key) */
     if (info.key && info.key.pct > 2 && nFade > 0.02) {
       const hxN = hx(0, 0.85) - Math.sin(lAng(info.key.relAngle)) * R * 0.02;
-      const g = ctx.createRadialGradient(hxN, cy + R * 0.28, 0, hxN, cy + R * 0.28, R * 0.07);
+      const g = ctx.createRadialGradient(hxN, fy + R * 0.28, 0, hxN, fy + R * 0.28, R * 0.07);
       g.addColorStop(0, "rgba(255,250,240," + ((0.25 * clamp(info.key.pct / 60, 0, 1) + 0.08) * nFade) + ")");
       g.addColorStop(1, "rgba(255,250,240,0)");
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(hxN, cy + R * 0.28, R * 0.07, 0, Math.PI * 2);
+      ctx.arc(hxN, fy + R * 0.28, R * 0.07, 0, Math.PI * 2);
       ctx.fill();
     }
     /* Narines */
@@ -3119,7 +3147,7 @@ const Render = (() => {
     for (const sx of [-1, 1]) {
       if (dep(sx * 0.048, 0.78) < 0.05) continue;
       ctx.beginPath();
-      ctx.ellipse(hx(sx * 0.048, 0.78), cy + R * 0.325, R * 0.022, R * 0.013, sx * 0.4, 0, Math.PI * 2);
+      ctx.ellipse(hx(sx * 0.048, 0.78), fy + R * 0.325, R * 0.022, R * 0.013, sx * 0.4, 0, Math.PI * 2);
       ctx.fill();
     }
     /* Ailes du nez */
@@ -3129,7 +3157,7 @@ const Render = (() => {
       const dW = dep(sx * 0.075, 0.74);
       if (dW < 0.08) continue;
       ctx.beginPath();
-      ctx.arc(hx(sx * 0.075, 0.74), cy + R * 0.30, R * 0.045 * clamp(dW / 0.74, 0.4, 1), sx > 0 ? -0.6 : Math.PI - 1.4, sx > 0 ? 1.4 : Math.PI + 0.6);
+      ctx.arc(hx(sx * 0.075, 0.74), fy + R * 0.30, R * 0.045 * clamp(dW / 0.74, 0.4, 1), sx > 0 ? -0.6 : Math.PI - 1.4, sx > 0 ? 1.4 : Math.PI + 0.6);
       ctx.stroke();
     }
     /* Philtrum */
@@ -3138,8 +3166,8 @@ const Render = (() => {
       ctx.strokeStyle = "rgba(30,20,16," + (0.18 * clamp(dP / 0.2, 0, 1)) + ")";
       ctx.lineWidth = R * 0.02;
       ctx.beginPath();
-      ctx.moveTo(hx(0, 0.62), cy + R * 0.36);
-      ctx.lineTo(hx(0, 0.62), cy + R * 0.47);
+      ctx.moveTo(hx(0, 0.62), fy + R * 0.36);
+      ctx.lineTo(hx(0, 0.62), fy + R * 0.47);
       ctx.stroke();
     }
 
@@ -3153,8 +3181,8 @@ const Render = (() => {
         ctx.strokeStyle = frCol;
         ctx.lineWidth = R * 0.022;
         ctx.beginPath();
-        ctx.moveTo(hx(-0.145, 0.70), cy - R * 0.145);
-        ctx.quadraticCurveTo(hx(0, 0.72), cy - R * 0.180, hx(0.145, 0.70), cy - R * 0.145);
+        ctx.moveTo(hx(-0.145, 0.70), fy - R * 0.145);
+        ctx.quadraticCurveTo(hx(0, 0.72), fy - R * 0.180, hx(0.145, 0.70), fy - R * 0.145);
         ctx.stroke();
       }
       for (const sx of [-1, 1]) {
@@ -3166,7 +3194,7 @@ const Render = (() => {
           const sqG = clamp(dG / 0.66, 0.35, 1);
           const rw = R * 0.175 * sqG, rh = R * 0.150;
           ctx.beginPath();
-          ctx.ellipse(gxs, cy - R * 0.10, rw, rh, 0, 0, Math.PI * 2);
+          ctx.ellipse(gxs, fy - R * 0.10, rw, rh, 0, 0, Math.PI * 2);
           ctx.fillStyle = "rgba(190,214,230," + (0.07 + 0.05 * amb) + ")";
           ctx.fill();
           ctx.strokeStyle = frCol;
@@ -3175,8 +3203,8 @@ const Render = (() => {
           ctx.strokeStyle = "rgba(220,235,245," + (0.16 * sqG + 0.06) + ")";   /* reflet */
           ctx.lineWidth = R * 0.014;
           ctx.beginPath();
-          ctx.moveTo(gxs - rw * 0.45, cy - R * 0.10 + rh * 0.40);
-          ctx.lineTo(gxs + rw * 0.15, cy - R * 0.10 - rh * 0.55);
+          ctx.moveTo(gxs - rw * 0.45, fy - R * 0.10 + rh * 0.40);
+          ctx.lineTo(gxs + rw * 0.15, fy - R * 0.10 - rh * 0.55);
           ctx.stroke();
         }
         if (dEa > 0.02) {                                  /* branche vers l'oreille */
@@ -3184,8 +3212,8 @@ const Render = (() => {
           ctx.strokeStyle = frCol;
           ctx.lineWidth = R * 0.020;
           ctx.beginPath();
-          ctx.moveTo(lensEdge, cy - R * 0.135);
-          ctx.quadraticCurveTo((lensEdge + earX) / 2, cy - R * 0.115, earX, cy - R * 0.015);
+          ctx.moveTo(lensEdge, fy - R * 0.135);
+          ctx.quadraticCurveTo((lensEdge + earX) / 2, fy - R * 0.115, earX, fy - R * 0.015);
           ctx.stroke();
         }
       }
@@ -3195,7 +3223,11 @@ const Render = (() => {
        mFade : fondu quand la bouche passe derrière le terminateur. */
     const dM = dep(0, 0.69);
     const mFade = clamp((dM + 0.12) / 0.24, 0, 1);
-    const mY = cy + R * 0.56;
+    /* R15 : bouche à fy + 0,72 R (0,82 R sous la ligne d'yeux = proportion
+       du visage mesh — yeux 1.736, menton 1.575 : la bouche mesh ≈ 0,69 de
+       la distance yeux→menton ; l'ancienne ancre cy + 0,56 R la mettait
+       0,66 R sous les yeux, visage inférieur trop court de ~10 %). */
+    const mY = fy + R * 0.72;
     const MX = o => cx + (o * ct + 0.69 * st) * R;   /* coins ±0.185, centre 0 */
     const sn = parseInt(subj.skin.slice(1), 16);
     const mixR = Math.round((((sn >> 16) & 255) * 0.75 + 150 * 0.25) * lum);
@@ -3255,11 +3287,11 @@ const Render = (() => {
         ctx.globalAlpha = mtF;
         ctx.fillStyle = beardCol;
         ctx.beginPath();
-        ctx.moveTo(MXB(-0.19), cy + R * 0.415);
-        ctx.quadraticCurveTo(MXB(-0.09), cy + R * 0.375, MXB(0), cy + R * 0.40);
-        ctx.quadraticCurveTo(MXB(0.09), cy + R * 0.375, MXB(0.19), cy + R * 0.415);
-        ctx.quadraticCurveTo(MXB(0.10), cy + R * 0.50, MXB(0), cy + R * 0.485);
-        ctx.quadraticCurveTo(MXB(-0.10), cy + R * 0.50, MXB(-0.19), cy + R * 0.415);
+        ctx.moveTo(MXB(-0.19), fy + R * 0.545);
+        ctx.quadraticCurveTo(MXB(-0.09), fy + R * 0.505, MXB(0), fy + R * 0.53);
+        ctx.quadraticCurveTo(MXB(0.09), fy + R * 0.505, MXB(0.19), fy + R * 0.545);
+        ctx.quadraticCurveTo(MXB(0.10), fy + R * 0.615, MXB(0), fy + R * 0.63);
+        ctx.quadraticCurveTo(MXB(-0.10), fy + R * 0.615, MXB(-0.19), fy + R * 0.545);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -3272,11 +3304,11 @@ const Render = (() => {
         ctx.save();
         ctx.globalAlpha = mtF;
         ctx.beginPath();
-        ctx.moveTo(MXB(-0.19), cy + R * 0.415);
-        ctx.quadraticCurveTo(MXB(-0.09), cy + R * 0.375, MXB(0), cy + R * 0.40);
-        ctx.quadraticCurveTo(MXB(0.09), cy + R * 0.375, MXB(0.19), cy + R * 0.415);
-        ctx.quadraticCurveTo(MXB(0.10), cy + R * 0.50, MXB(0), cy + R * 0.485);
-        ctx.quadraticCurveTo(MXB(-0.10), cy + R * 0.50, MXB(-0.19), cy + R * 0.415);
+        ctx.moveTo(MXB(-0.19), fy + R * 0.545);
+        ctx.quadraticCurveTo(MXB(-0.09), fy + R * 0.505, MXB(0), fy + R * 0.53);
+        ctx.quadraticCurveTo(MXB(0.09), fy + R * 0.505, MXB(0.19), fy + R * 0.545);
+        ctx.quadraticCurveTo(MXB(0.10), fy + R * 0.615, MXB(0), fy + R * 0.63);
+        ctx.quadraticCurveTo(MXB(-0.10), fy + R * 0.615, MXB(-0.19), fy + R * 0.545);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
@@ -3305,12 +3337,12 @@ const Render = (() => {
           if (dO < 0.04) continue;
           const ox = hx(sx * 0.30, 0.64);
           const sqO = clamp(dO / 0.64, 0.35, 1);
-          const g = ctx.createRadialGradient(ox, cy - R * 0.145, 0, ox, cy - R * 0.145, R * 0.19);
+          const g = ctx.createRadialGradient(ox, fy - R * 0.145, 0, ox, fy - R * 0.145, R * 0.19);
           g.addColorStop(0, "rgba(12,9,13," + browA + ")");
           g.addColorStop(1, "rgba(12,9,13,0)");
           ctx.fillStyle = g;
           ctx.beginPath();
-          ctx.ellipse(ox, cy - R * 0.145, R * 0.185 * sqO, R * 0.10, 0, 0, Math.PI * 2);
+          ctx.ellipse(ox, fy - R * 0.145, R * 0.185 * sqO, R * 0.10, 0, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -3331,7 +3363,7 @@ const Render = (() => {
       /* Angle de la lumière dans le repère du viewer (la tête tourne de −turn) :
          son côté gauche (relAngle < 0) apparaît à DROITE de face → px = cx − sin(relAngle − turn) */
       const px = cx - Math.sin(lAng(c.relAngle)) * R * 0.72;
-      const py = cy - Math.sin(clamp(c.elev, -60, 80) * D2R) * R * 0.55 - R * 0.08;
+      const py = fy - Math.sin(clamp(c.elev, -60, 80) * D2R) * R * 0.55 - R * 0.08;
       /* Ciel (hémisphère) et rebonds murs (patches 2,5 m) n'ont pas
          d'élément : douceur propre — 1,9 le ciel (maximum), 1,5 les murs. */
       const soft = c.el ? (c.el.kind === "gear" ? 1.5 : Light.resolve(c.el).size * 0.9 + 0.55)
@@ -3343,7 +3375,7 @@ const Render = (() => {
       g.addColorStop(0.6, Light.cssRGB(c.color, a * 0.4));
       g.addColorStop(1, Light.cssRGB(c.color, 0));
       ctx.fillStyle = g;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+      ctx.fillRect(cx - R, fy - R, R * 2, R * 2);
     }
     ctx.restore();
 
@@ -3359,11 +3391,11 @@ const Render = (() => {
       const sSoft = info.shSoft || 0;
       const shA = clamp(0.62 - fillRatio * 0.4, 0.15, 0.62) * (1 - 0.42 * sSoft);
       const g = ctx.createLinearGradient(
-        cx + side * R * 0.9, cy, cx - side * R * (0.25 + 0.45 * sSoft), cy);
+        cx + side * R * 0.9, fy, cx - side * R * (0.25 + 0.45 * sSoft), fy);
       g.addColorStop(0, "rgba(8,8,14," + shA + ")");
       g.addColorStop(1, "rgba(8,8,14,0)");
       ctx.fillStyle = g;
-      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+      ctx.fillRect(cx - R, fy - R, R * 2, R * 2);
     }
 
     /* — Ombre du nez : ancrée sur le bout du nez (hx suit l'orbite de la
@@ -3377,7 +3409,7 @@ const Render = (() => {
       const ny = Math.sin(e) * R * 0.10;
       ctx.fillStyle = "rgba(10,8,12," + ((0.16 + 0.26 * Math.sin(e)) * nFade * (1 - 0.45 * kSoft)) + ")";
       ctx.beginPath();
-      ctx.ellipse(hx(0, 0.78) + nx, cy + R * 0.20 + ny,
+      ctx.ellipse(hx(0, 0.78) + nx, fy + R * 0.20 + ny,
                   R * (0.08 + 0.055 * kSoft), R * (0.18 + 0.10 * kSoft), 0, 0, Math.PI * 2);
       ctx.fill();
     }
@@ -4725,7 +4757,7 @@ const Render = (() => {
         const shW2 = (s2.shoulders || 0.46) / 2 * scaleX;
         const hc2 = s2.hairColor || "#2c2620";
         const st2 = s2.hair || "court";
-        const assis2 = s2.pose === "assis";
+        const assis2 = s2.pose === "assis" || s2.pose === "assisBrasBas";
         const seatF2 = assis2 && s2.seat ? DATA.furnById[s2.seat] : null;
         const seatH2 = assis2 ? ((seatF2 && seatF2.seatH) || 0.45) : 0;
         const seatY2 = p.py - seatH2 * scaleY;
@@ -4975,7 +5007,7 @@ const Render = (() => {
       const el = it.el, p = it.p;
       if (it.isSubj) {
         /* — Buste du sujet (référence) — */
-        const assis3 = subj.pose === "assis";
+        const assis3 = subj.pose === "assis" || subj.pose === "assisBrasBas";
         const headH3 = Light.headHeightOf(subj);
         const hc3 = subj.hairColor || "#2c2620";
         const st3 = subj.hair || "court";
