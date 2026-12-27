@@ -1,7 +1,8 @@
 /* probe-r12.js — R12 (2026-12-26) : ombres de prises hors floorShadows (F1),
    câble cliquable + masquable (F4/F5), atténuation en mètres absolus (F2),
    pool elliptique mort au bord (F3), a0 ∝ cd, row Modèle 3D/2D + mannequin,
-   tête 3D 1,15×headR mesurée au pixel.
+   tête 3D au repère mesurée au pixel (maille R14 : boîte à l'ancre eyeY ;
+   repli 2,5D : largeur 2×0,73×headR CAL).
    P1 prises hors ombres   P2 clic câble → lumière   P3 row Source options
    P4 none masque le câble (circuits gardent eff)    P5 profil axe décroît
    P6 pool mort au bord (elliptique)                 P7 row Modèle 3D/2D
@@ -281,7 +282,12 @@ async function main() {
       JSON.stringify(o0) + " → " + r1.val);
   }
 
-  /* ══ P8 : tête 3D 1,15×headR mesurée au pixel + diff buste↔mannequin ══ */
+  /* ══ P8 : tête 3D au pixel + diff buste↔mannequin ══
+     R14 : la tête est la MAILLE Meshy — boîte au repère tête (ancre eyeY,
+     échelle fixée par les yeux) : la face mesh doit remplir le repère.
+     Repli 2,5D (GLB absent) : largeur 2×0,73×headR CAL sur la ligne des
+     yeux. Diff buste↔mannequin : > 300 en 2,5D (palettes distinctes),
+     < 150 en maille (même GLB, mêmes overlays dans les deux modèles). */
   {
     await evalJs(`document.getElementById("pv3d").click(); 1`);
     await sleep(700);
@@ -292,13 +298,32 @@ async function main() {
       const scaleY = (floorY - 14) / 4.6;
       const headY = Math.round(floorY - Light.headHeightOf(window.__sub) * scaleY);
       const cx = Math.round(cv.width / 2);
-      const d = ctx.getImageData(cx - 45, headY, 90, 1).data;
-      let n = 0;
-      for (let i = 0; i < 90; i++) {
+      const m3 = cv._lp3d3d;
+      const mesh3 = !!(m3 && m3.mesh3);
+      /* boîte au repère tête (maille) : ±0,5·headR mesh */
+      const MM = MeshMannequin.M;
+      const sp = MeshMannequin.scalePose(window.__sub, 0);
+      const hR = MM.headRx * sp.s * scaleY;
+      const hw = Math.max(4, Math.round(hR * 0.5));
+      const bw = hw * 2 + 1;
+      const d = ctx.getImageData(cx - hw, headY - hw, bw, bw).data;
+      let n = 0, sum = 0;
+      const np = bw * bw;
+      for (let i = 0; i < np; i++) {
         const lum = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+        sum += lum;
         if (lum >= 110) n++;
       }
-      return JSON.stringify({ headY: headY, n: n, exp: +(2 * 0.73 * 0.105 * 1.15 * scaleY).toFixed(1) });
+      /* ancienne ligne 90 px (repli 2,5D) */
+      const d9 = ctx.getImageData(cx - 45, headY, 90, 1).data;
+      let n9 = 0;
+      for (let i = 0; i < 90; i++) {
+        const lum = (d9[i * 4] + d9[i * 4 + 1] + d9[i * 4 + 2]) / 3;
+        if (lum >= 110) n9++;
+      }
+      return JSON.stringify({ headY: headY, cx: cx, mesh3: mesh3, hw: hw, np: np,
+        n: n, mean: +(sum / np).toFixed(1), n9: n9,
+        exp9: +(2 * 0.73 * 0.105 * 1.15 * scaleY).toFixed(1), hR: +hR.toFixed(2) });
     })()`);
     const o = JSON.parse(r.val);
     await evalJs(`window.__snapPix()`);
@@ -307,8 +332,15 @@ async function main() {
     const n2 = (await evalJs(`window.__diffPix()`)).val;
     await evalJs(`document.getElementById("pvFace").click(); 1`);
     await sleep(300);
-    ok("P8 tête 3D 1,15× : largeur mesurée " + o.n + " px (attendu ~" + o.exp + " = 2×0.73×headR mannequin, yeux sombres −2, tol ±3,5) · diff buste↔mannequin > 300",
-      o.n >= o.exp - 3.5 && o.n <= o.exp + 3.5 && n2 > 300, JSON.stringify(o) + " — diff " + n2);
+    const headOk = o.mesh3
+      ? (o.n >= o.np * 0.4 && o.mean >= 85)
+      : (o.n9 >= o.exp9 - 3.5 && o.n9 <= o.exp9 + 3.5);
+    const diffOk = o.mesh3 ? n2 < 150 : n2 > 300;
+    ok("P8 tête 3D au repère " + (o.mesh3 ? "MAILLE" : "2,5D") + " : boîte ±" + o.hw + " px → " +
+       o.n + "/" + o.np + " lum≥110 · mean " + o.mean +
+       (o.mesh3 ? "" : " · ligne " + o.n9 + " px (attendu ~" + o.exp9 + " ±3,5)") +
+       " · diff buste↔mannequin " + n2 + (o.mesh3 ? " < 150 (maille identique)" : " > 300 (palettes)"),
+      headOk && diffOk, JSON.stringify(o) + " — diff " + n2);
   }
 
   ch.kill();

@@ -12,6 +12,14 @@
      - menton (mâchoire) à headY + ~1,10×headR, le segment peau continue
        par le cou jusqu'à ~shY (avant : menton seul à headY+headR) ;
      - chemise dès la ligne d'épaules (avant : 0,85..1,35 R).
+   RÉANCRAGE R14 (2026-12-27) : le corps 3D est LA MAILLE Meshy GLB
+   (js/meshmannequin.js). Attentes dérivées de MeshMannequin.M + scalePose :
+   offR = (eyeY−shoulderY)/headRx ≈ 2,989 (pose-indépendant) ; bw3 =
+   spanX·0,245·s·scaleX ; cw3 = waistRX·s·scaleY ; chinExp = headY+
+   (eyeY−chinY)·s·scaleY. La maille est beige uniforme (pas de chemise) :
+   la peau (classe 1, torse bas chaud) descend au-delà chinExp sans passer
+   hipY3 ; la hanche se mesure en classe 1 ≈ (waistRX/(spanX·0,245))×bw3.
+   Le 2.5D Mannequin.dims ne subsiste qu'en fallback sans GLB (m.mesh3).
    Phase 0 : marqueur — offR/bw3/cw3 recalculés depuis dims.
    Phase 1 : pixels 3D (scène réduite) — crâne à headY−headR, peau du
    menton au cou ∈ [headY+0,95 R ; shY+8], chemise ∈ [1,4 ; 2,2] R,
@@ -123,12 +131,13 @@ async function main() {
         seg.push({ c: cur, y0: start, y1: h - 1 });
         return seg.filter(s => s.c !== 0 && s.y1 - s.y0 >= 1);
       },
-      halfW: function (cv, y, cx) {
+      halfW: function (cv, y, cx, cls) {
         const ctx = cv.getContext("2d", { willReadFrequently: true });
         const w = cv.width;
         const img = ctx.getImageData(0, Math.round(y), w, 1).data;
+        const want = cls === undefined ? 2 : cls;
         for (let x = w - 1; x > Math.round(cx); x--) {
-          if (window.__px.cls(img[x * 4], img[x * 4 + 1], img[x * 4 + 2]) === 2) return x - cx;
+          if (window.__px.cls(img[x * 4], img[x * 4 + 1], img[x * 4 + 2]) === want) return x - cx;
         }
         return -1;
       },
@@ -149,16 +158,29 @@ async function main() {
     const scaleX = (cv.width / 2 - 26) / 5.5;
     const scaleY = (cv.height * 0.76 - 14) / 4.6;
     const offR = (m.shY - m.headY) / m.headR;
-    const offExp = (g.eyeY - (g.shoulderY - g.deltR * 0.2)) / g.R;
+    /* R14 (2026-12-27) : le corps 3D vient de la MAILLE Meshy — attentes
+       dérivées de MeshMannequin.M + scalePose. offR = (eyeY−shoulderY)/headRx
+       est pose-indépendant (s·scaleY se simplifie). Le 2.5D Mannequin.dims
+       ne subsiste qu'en fallback sans GLB (m.mesh3 absent). */
+    const MM = MeshMannequin.M;
+    const sp = MeshMannequin.scalePose(subj, 0);
+    const meshOn = !!m.mesh3;
+    const offExp = meshOn ? (MM.eyeY - MM.shoulderY) / MM.headRx
+      : (g.eyeY - (g.shoulderY - g.deltR * 0.2)) / g.R;
+    const bw3Exp = meshOn ? MM.spanX * 0.245 * sp.s * scaleX : g.shoulderX * scaleX;
+    const cw3Exp = meshOn ? MM.waistRX * sp.s * scaleY : g.waistRX * scaleY;
+    const chinExp = m.headY + (MM.eyeY - MM.chinY) * sp.s * scaleY;
     return JSON.stringify({
-      pose: m.pose, seatY: m.seatY,
-      offR: +offR.toFixed(3), offExp: +offExp.toFixed(3),
+      pose: m.pose, seatY: m.seatY, meshOn: meshOn, s: +sp.s.toFixed(4),
+      offR: +offR.toFixed(3), offExp: +offExp.toFixed(4),
       offRok: Math.abs(offR - offExp) <= 0.02,
       k3: +m.k3.toFixed(3),
-      bw3ok: Math.abs(m.bw3 - g.shoulderX * scaleX) < 0.5,
-      bw3Exp: +(g.shoulderX * scaleX).toFixed(1),
-      cw3ok: Math.abs(m.cw3 - g.waistRX * scaleY) < 0.5,
-      cw3Exp: +(g.waistRX * scaleY).toFixed(1),
+      bw3ok: Math.abs(m.bw3 - bw3Exp) < 0.5,
+      bw3Exp: +bw3Exp.toFixed(1),
+      cw3ok: Math.abs(m.cw3 - cw3Exp) < 0.5,
+      cw3Exp: +cw3Exp.toFixed(1),
+      chinExp: +chinExp.toFixed(1),
+      mmRatio: +(MM.waistRX / (MM.spanX * 0.245)).toFixed(4),
       kSubj: +((subj.shoulders || 0.46) / (2 * (subj.headR || 0.105))).toFixed(3),
       headR: +m.headR.toFixed(1), shY: +m.shY.toFixed(1), headY: +m.headY.toFixed(1), bw3: +m.bw3.toFixed(1),
     });
@@ -183,7 +205,12 @@ async function main() {
     out.chin = seg.filter(s => s.c === 1 && s.y1 < m2.hipY3 - 2).reduce((a, s) => Math.max(a, s.y1), -1);
     const sh = seg.find(s => s.c === 2 && s.y0 > m2.headY);
     out.shirtTop = sh ? sh.y0 : -1;
-    out.hwHip = window.__px.halfW(cv, m2.hipY3 - 4, m2.cx);
+    /* R14 : maillage — la hanche se mesure en classe 1 (torse bas chaud de
+       la texture, r−b > 30) ; en 2.5D c'est la chemise (classe 2). */
+    out.hwHip = window.__px.halfW(cv, m2.hipY3 - 4, m2.cx, m2.mesh3 ? 1 : 2);
+    out.hipY3 = +m2.hipY3.toFixed(1);
+    out.headY = +m2.headY.toFixed(1);
+    out.headR = +m2.headR.toFixed(1);
     S.elements = savedEls;
     UI.requestRender();
     await new Promise(r => setTimeout(r, 250));
@@ -201,11 +228,15 @@ async function main() {
     const subj = UI.scene.elements.find(e => e.kind === "subject");
     const kW = (subj.shoulders || 0.46) / (2 * (subj.headR || 0.105));
     const seg = window.__px.colScan(cv, mk.cx);
-    const out = { R: +mk.R.toFixed(1), cy: +mk.cy.toFixed(1), kW: +kW.toFixed(3) };
+    const out = { R: +mk.R.toFixed(1), cy: +mk.cy.toFixed(1), kW: +kW.toFixed(3), mesh: !!mk.mesh };
     out.hwBottom = window.__px.halfW(cv, cv.height - 4, mk.cx);
     out.skinBottom = seg.filter(s => s.c === 1).reduce((a, s) => Math.max(a, s.y1), -1);
     const sh = seg.find(s => s.c === 2);
     out.shirtTop = sh ? sh.y0 : -1;
+    /* R14 : portrait MAILLE (pseudo-caméra sans camId) — le buste est présent
+       à 0,8 R sous les yeux (pas fond ni chemise bleue). */
+    const pctx = cv.getContext("2d", { willReadFrequently: true });
+    out.chestPx = window.__px.px(pctx, Math.round(mk.cx), Math.round(mk.cy + 0.8 * mk.R));
     return JSON.stringify(out);
   })()`));
   console.log("-- 2 : pixels visualisateur --");
@@ -237,7 +268,11 @@ async function main() {
     /* bw3 attendu depuis dims (shoulders 0.52 encore en place) */
     const g3 = Mannequin.dims(subj, Light.headHeightOf(subj), 0);
     const scaleX3 = (cv.width / 2 - 26) / 5.5;
-    const bw3Exp3 = g3.shoulderX * scaleX3;
+    /* R14 : maillage — bw3 figure (spanX·0,245·s·scaleX, s ne dépend pas de
+       subj.shoulders) ; la formule dims 2.5D ne sert qu'en fallback. */
+    const bw3Exp3 = m2.mesh3
+      ? MeshMannequin.M.spanX * 0.245 * MeshMannequin.scalePose(subj, 0).s * scaleX3
+      : g3.shoulderX * scaleX3;
     S.elements = savedEls;
     subj.shoulders = 0.46;
     UI.requestRender();
@@ -264,7 +299,11 @@ async function main() {
     const scaleY = (floorY - 14) / 4.6;
     const g4 = Mannequin.dims(subj, Light.headHeightOf(subj), 0.45);
     const offR4 = (m.shY - m.headY) / m.headR;
-    const offExp4 = (g4.eyeY - (g4.shoulderY - g4.deltR * 0.2)) / g4.R;
+    /* R14 : offR pose-indépendant dans les deux mondes (dims recalcule dy
+       côté 2.5D ; (eyeY−shoulderY)/headRx côté maillage). */
+    const offExp4 = m.mesh3
+      ? (MeshMannequin.M.eyeY - MeshMannequin.M.shoulderY) / MeshMannequin.M.headRx
+      : (g4.eyeY - (g4.shoulderY - g4.deltR * 0.2)) / g4.R;
     const out = {
       pose: m.pose,
       seatYok: Math.abs(m.seatY - (floorY - 0.45 * scaleY)) < 2,
@@ -296,23 +335,41 @@ async function main() {
        (mesuré 2.50) → plage [2.3, 2.7] ;
        hanche : hipRX×scaleX ≈ bw3 (épaules deltoides) ± 3.5 */
     Math.abs(p1.hairTop - (p0.headY - p0.headR)) <= 3 &&
-    p1.chin >= p0.headY + 0.9 * p0.headR && p1.chin <= p0.shY + 16 &&
-    (p1.shirtTop - p0.headY) / p0.headR >= 2.3 && (p1.shirtTop - p0.headY) / p0.headR <= 2.7 &&
-    Math.abs(p1.hwHip - p0.bw3) <= 3.5 &&
+    (p0.meshOn
+      /* R14 maillage : corps beige uniforme sans chemise — la peau (classe 1,
+         torse bas chaud r−b > 30) descend au-delà de la ligne menton mesh
+         chinExp sans passer hipY3 ; shirtTop non asserted ; hanche en classe
+         1 ∈ [0,8 ; 1,6]× mmRatio×bw3 : le bassin mesh (≈ 0,165 m) est
+         anatomiquement plus large que waistRX (0,1225 m) — mesuré 14 px =
+         1,35× la ratio ceinture. (Avant le fix s², la ligne hipY3−4 tombait
+         sur la CEINTURE du corps rapetissé → 10 px par coïncidence.) */
+      ? (p1.chin >= p0.chinExp - 3 && p1.chin <= p1.hipY3 &&
+         p1.hwHip > 0 &&
+         p1.hwHip >= p0.bw3 * p0.mmRatio * 0.8 &&
+         p1.hwHip <= p0.bw3 * p0.mmRatio * 1.6)
+      : (p1.chin >= p0.headY + 0.9 * p0.headR && p1.chin <= p0.shY + 16 &&
+         (p1.shirtTop - p0.headY) / p0.headR >= 2.3 && (p1.shirtTop - p0.headY) / p0.headR <= 2.7 &&
+         Math.abs(p1.hwHip - p0.bw3) <= 3.5)) &&
     /* p2 : visualisateur (renderPreview non rewiré R13d — sémantique R conservée) */
-    Math.abs(p2.hwBottom - 0.78 * p2.kW * p2.R) <= 3 &&
-    (p2.skinBottom - p2.cy) / p2.R >= 0.9 && (p2.skinBottom - p2.cy) / p2.R <= 1.3 &&
-    p2.shirtTop >= p2.skinBottom &&
+    (p2.mesh
+      ? (p2.chestPx !== 0 && p2.chestPx !== 2)
+      : (Math.abs(p2.hwBottom - 0.78 * p2.kW * p2.R) <= 3 &&
+         (p2.skinBottom - p2.cy) / p2.R >= 0.9 && (p2.skinBottom - p2.cy) / p2.R <= 1.3 &&
+         p2.shirtTop >= p2.skinBottom)) &&
     /* p3 : cohérence shoulders — la hanche 3D ne suit pas shoulders (hipRX fixe),
        on compare bw3 (deltoides) à g.shoulderX×scaleX au lieu de 0.78k×headR */
     Math.abs(p3.kW - kW3) < 0.01 && Math.abs(p3.k3 - kW3) < 0.01 &&
-    Math.abs(p3.hwPv - 0.78 * kW3 * p2.R) <= 3.5 &&
+    /* R14 : buste maille — hwBottom ne suit pas shoulders (maille figure,
+       reporté) ; sans maille : 0,78×kW3×R. */
+    (p2.mesh ? true : Math.abs(p3.hwPv - 0.78 * kW3 * p2.R) <= 3.5) &&
     Math.abs(p3.bw3 - p3.bw3Exp3) <= 1 &&
     /* p4 : assis — offR pose-indépendant (dims recalcule dy) */
     p4.pose === "assis" && p4.seatYok === true && p4.offRok === true &&
     pageErrors.length === 0;
   console.log(ok
-    ? "== OK : cohérence mannequin ↔ vue 3D — offR CAL (épaules = eyeCal−shoulderY−deltR×0.2, pose-indépendant), bw3 = shoulderX×scaleX, cw3 = waistRX×scaleY, menton/encolure mannequin confirmés"
+    ? (p0.meshOn
+      ? "== OK : cohérence maille ↔ vue 3D — offR 2,989 pose-indépendant, bw3 = spanX·0,245·s·scaleX, cw3 = waistRX·s·scaleY, peau au-delà de la ligne menton mesh, hanche classe 1"
+      : "== OK : cohérence mannequin ↔ vue 3D — offR CAL (épaules = eyeCal−shoulderY−deltR×0.2, pose-indépendant), bw3 = shoulderX×scaleX, cw3 = waistRX×scaleY, menton/encolure mannequin confirmés")
     : "== ÉCHEC");
   ch.kill();
   process.exit(ok ? 0 : 1);

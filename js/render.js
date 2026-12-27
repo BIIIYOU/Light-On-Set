@@ -1146,12 +1146,27 @@ const Render = (() => {
        épaules 0,5×0,31·shoulders (axes inversés) + tête ronde 1,25×headR. */
     const seatHp = el.pose === "assis"
       ? ((el.seat && DATA.furnById[el.seat] && DATA.furnById[el.seat].seatH) || 0.45) : 0;
-    const mgP = Mannequin.dims(el, Light.headHeightOf(el), seatHp);
-    const hr = Mannequin.drawTop(ctx, {
-      S, g: mgP,
-      mannequin: el.model === "mannequin",
-      shirt: el.shirt, skin: el.skin,
-    });
+    /* R14 (2026-12-27) : LE VRAI MODÈLE 3D Meshy au plan — maille GLB
+       rendue en top orthographique (js/meshmannequin.js), lumières de la
+       scène via lightsFrom. Rotation encrée par le translate+rotate ci-dessus
+       (+x local = avant = nez). Fallback : formes 2.5D R13d si GLB absent. */
+    let hr = -1;
+    if (MeshMannequin.ready()) {
+      hr = MeshMannequin.drawTop({
+        ctx, cx, cy, rot: el.rot, S, el,
+        scene: view.scene, info: null,
+        dpr: window.devicePixelRatio || 1,
+        amb: 0.5, seatH: seatHp,
+      });
+    }
+    if (hr < 0) {
+      const mgP = Mannequin.dims(el, Light.headHeightOf(el), seatHp);
+      hr = Mannequin.drawTop(ctx, {
+        S, g: mgP,
+        mannequin: el.model === "mannequin",
+        shirt: el.shirt, skin: el.skin,
+      });
+    }
     /* Objet porté (nuit 2026-12-20) — glyphe lisible à l'échelle plan.
        +x local = avant (nez) ; hr = rayon tête px. */
     for (const car of carriedOf(el)) {
@@ -2234,6 +2249,20 @@ const Render = (() => {
       return;
     }
 
+    /* R14 (2026-12-27) : PSEUDO-CAMÉRA sans liaison — le visualisateur d'un
+       sujet sans camId rendait le buste 2.5D (portée maille : ready() && cam).
+       Caméra synthétique au cadrage classique : 85 mm à 1,5 m (R mesh ≈
+       0,285·h), caméra de niveau aux yeux du sujet (tête centrée), en face
+       (turn 0). Avant R14 ce cas retombait sur le buste 2.5D. */
+    if (!cam && MeshMannequin.ready()) {
+      const rotS = subj.rot || 0;
+      cam = {
+        x: subj.x + 1.5 * Math.cos(rotS), y: subj.y + 1.5 * Math.sin(rotS),
+        rot: rotS + Math.PI, aspect: "16/9", lens: 85, focus: -1, nd: 0,
+        camHeight: Light.headHeightOf(subj), profile: "709",
+      };
+    }
+
     /* Caméra liée : cadre d'image au ratio + cadrage focale × distance */
     let fr = null, bodyMode = false, camInfo = "", visHm = 0, dof = null, focusD = 0, dSubj = 0, faceBlur = 0;
     let cx = w / 2, cy = h * 0.54;
@@ -2462,6 +2491,10 @@ const Render = (() => {
       for (const b2 of bbBack) drawBB(b2);
     }
 
+    /* R14 (2026-12-27) : sortie drawPreview (ancrages maille : eyes,
+       headPx, headTopY, pxm) — portée corps entier + portrait pour _lp3d. */
+    let meshOut = null;
+
     /* ── Corps entier (plan large : sujet petit dans le cadre) ── */
     if (bodyMode) {
       const feetY = fr.y + fr.h * 0.95;
@@ -2476,11 +2509,35 @@ const Render = (() => {
       const bodyH = fr.h * clamp(spanB / (visHm || 1), 0.06, 0.92);
       const topY = feetY - bodyH;
       const sB = bodyH / spanB;
-      const headR2 = Math.max(2.2, (subj.headR || 0.105) * 1.15 * sB); /* R12 : même tête 1,15× que le portrait et la 3D */
-      const cyB = topY + headR2 * 1.12;
+      let headR2 = Math.max(2.2, (subj.headR || 0.105) * 1.15 * sB); /* R12 : même tête 1,15× que le portrait et la 3D — R14 : réancré sur headPx mesh */
+      let cyB = topY + headR2 * 1.12;
       const shW2 = 0.20 * sB;
       const hipY = seatFB ? feetY - seatFB * sB : topY + bodyH * 0.52;
       const skinB = 0.44 + 0.56 * amb, shirtB = 0.40 + 0.60 * amb; /* R12 : planchers lisibles sans lumière */
+      /* R14 (2026-12-27) : le corps vient de la VRAIE MAILLE Meshy —
+         perspective caméra (fCssB = focale de la frame = sB : même échelle
+         px/m que le 2.5D) ; anchorY pose les pieds à feetY, camH annule
+         (caméra de niveau). Cheveux + portés conservés par-dessus.
+         Fallback : corps 2.5D R12. */
+      let meshB = null;
+      if (MeshMannequin.ready() && cam) {
+        const fovB = Light.fovOf(cam);
+        const camHB = cam.camHeight || 1.5;
+        const fCssB = fr.h / (2 * Math.tan(fovB.v / 2));
+        const anchorY = feetY - camHB * fCssB / dSubj;
+        meshB = MeshMannequin.drawPreview({
+          ctx, fr: { x: fr.x, y: anchorY - fr.h / 2, w: fr.w, h: fr.h },
+          cx, cy: anchorY, dSubj, fovV: fovB.v, camH: camHB, turn,
+          el: subj, scene, info, dpr: window.devicePixelRatio || 1,
+          amb, gain, seatH: seatFB, blur: faceBlur,
+        });
+        if (meshB && meshB.eyes && meshB.eyes.length) {
+          cyB = meshB.eyes[0].y;
+          headR2 = Math.max(2.2, meshB.headPx);
+        }
+        meshOut = meshB;
+      }
+      if (!meshB) {
       /* Torse */
       ctx.fillStyle = shade(subj.shirt, shirtB);
       rr(ctx, cx - shW2, cyB + headR2 * 0.9, shW2 * 2, hipY - (cyB + headR2 * 0.9) + 3, 5);
@@ -2513,19 +2570,32 @@ const Render = (() => {
       drawArms(ctx, cx, cyB + headR2 * 0.9, shW2,
         (hipY - cyB - headR2 * 0.9) + (feetY - hipY) * 0.30,
         subj.arms || "bas", subj.skin, subj.shirt, skinB, shirtB);
+      } /* fin R14 : corps 2.5D (torse/jambes/bras) si maille absente */
       /* Tête + cheveux (couleur et longueur du sujet) */
       const hcB = subj.hairColor || "#2c2620";
       const stB = subj.hair || "court";
       if (stB !== "court" && stB !== "ras" && stB !== "pixie") {
         const lenB = stB === "long" ? bodyH * 0.30 : stB === "mi-long" ? bodyH * 0.20 : bodyH * 0.13;
+        ctx.save();
+        if (meshB) {
+          /* R14 : masse arrière seulement dehors la tête du maillage
+             (sinon elle peindrait le visage) — clip even-odd. */
+          ctx.beginPath();
+          ctx.rect(0, 0, w, h);
+          ctx.ellipse(cx, cyB + headR2 * 0.28, headR2 * 1.05, headR2 * 1.55, 0, 0, Math.PI * 2);
+          ctx.clip("evenodd");
+        }
         ctx.fillStyle = shade(hcB, 0.30 + 0.46 * amb);
         rr(ctx, cx - headR2 * 1.2, cyB - headR2 * 0.5, headR2 * 2.4, headR2 * 1.2 + lenB, headR2 * 0.6);
         ctx.fill();
+        ctx.restore();
       }
-      ctx.fillStyle = shade(subj.skin, skinB);
-      ctx.beginPath();
-      ctx.ellipse(cx, cyB, headR2 * 0.88, headR2, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (!meshB) {
+        ctx.fillStyle = shade(subj.skin, skinB);
+        ctx.beginPath();
+        ctx.ellipse(cx, cyB, headR2 * 0.88, headR2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.fillStyle = shade(hcB, 0.4 + 0.6 * amb);
       ctx.beginPath();
       ctx.ellipse(cx, cyB - headR2 * 0.3, headR2 * 0.94, headR2 * 0.78, 0, Math.PI, Math.PI * 2);
@@ -2645,6 +2715,35 @@ const Render = (() => {
         ctx.restore();
       }
     } else {
+    /* R14 (2026-12-27) : portrait — la tête et le buste viennent de la
+       VRAIE MAILLE Meshy. La maille est projetée à l'échelle physique
+       (pieds à 0, yeux à headHeightOf) ; R est réancré sur la hauteur de
+       tête du maillage (hauteur 2.5D = 1,975 R) et fr est remonté de
+       (R − sommet-au-dessus-des-yeux) pour que le contour 2.5D (headPath,
+       clip, cheveux, traits, lumières) épouse la tête du maillage.
+       Buste/cou 2.5D et dégradé de peau : fallback si maille absente. */
+    let meshP = null, shiftP = 0;
+    if (MeshMannequin.ready() && cam) {
+      const fovP = Light.fovOf(cam);
+      const camHP = cam.camHeight || 1.5;
+      const fCssP = fr.h / (2 * Math.tan(fovP.v / 2));
+      const pxmP = fCssP / dSubj;
+      const seatFP = subj.pose === "assis"
+        ? ((subj.seat && DATA.furnById[subj.seat] && DATA.furnById[subj.seat].seatH) || 0.45) : 0;
+      const spP = MeshMannequin.scalePose(subj, seatFP);
+      const MM = MeshMannequin.M;
+      const headHPx = (MM.headTop - MM.chinY) * spP.s * pxmP;
+      R = clamp(headHPx / 1.975, fr.h * 0.05, fr.h * 0.34);
+      const topEyes = (MM.headTop * spP.s + spP.yOff - Light.headHeightOf(subj)) * pxmP;
+      shiftP = Math.max(0, Math.min(R * 0.6, R - topEyes));
+      meshP = MeshMannequin.drawPreview({
+        ctx, fr: { x: fr.x, y: fr.y - shiftP, w: fr.w, h: fr.h },
+        cx, cy, dSubj, fovV: fovP.v, camH: camHP, turn,
+        el: subj, scene, info, dpr: window.devicePixelRatio || 1,
+        amb, gain, seatH: seatFP, blur: faceBlur,
+      });
+      meshOut = meshP;
+    }
     /* Hors-focus (it8) : le sujet est à dSubj, le plan net à focusD —
        tout le buste se floute comme à la caméra (filtre canvas par
        opération de dessin, remis à « none » en fin de visage). */
@@ -2659,6 +2758,7 @@ const Render = (() => {
     const shW = R * 1.56 * kW;
     const shirtLum = 0.38 + 0.62 * amb;       /* R12 : plancher 0,38 */
     const hsB = Math.hypot(1.7 * ct, 0.85 * st) / 1.7;
+    if (!meshP) {
     ctx.save();
     ctx.translate(cx, cy); ctx.scale(hsB, 1); ctx.translate(-cx, -cy);
     ctx.beginPath();
@@ -2684,6 +2784,7 @@ const Render = (() => {
     ctx.beginPath();
     ctx.ellipse(cx, cy + R * 0.88, R * 0.30, R * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
+    } /* fin R14 : buste + cou 2.5D si maille absente */
 
     /* Oreilles (derrière la tête — l'oreille lointaine sera couverte par le crâne ;
        l'oreille proche est redessinée après le fill de la peau) */
@@ -2739,6 +2840,15 @@ const Render = (() => {
     const style = subj.hair || "court";
     if (style !== "court" && style !== "ras" && style !== "pixie") {
       ctx.save();
+      if (meshP) {
+        /* R14 : la masse arrière ne peint que DEHORS la silhouette du
+           crâne — sans le fill peau 2.5D qui masquait l'intérieur, elle
+           recouvrirait le visage du maillage (clip even-odd). */
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        headPath();
+        ctx.clip("evenodd");
+      }
       ctx.translate(cx, cy); ctx.scale(hs, 1); ctx.translate(-cx, -cy);
       ctx.fillStyle = shade(hc, 0.30 + 0.48 * amb);
       if (style === "afro") {
@@ -2791,15 +2901,20 @@ const Render = (() => {
       ctx.restore();
     }
 
-    /* Peau : dégradé vertical (front plus clair, menton plus sombre) */
+    /* Peau : dégradé vertical (front plus clair, menton plus sombre) —
+       R14 : avec la maille, la peau vient du maillage (texture + ombres
+       FS) ; le dégradé 2.5D ne reste qu'en fallback. Le clip de silhouette
+       (headPath) est conservé dans les deux cas. */
     ctx.save();
-    headPath();
-    const skinGrad = ctx.createLinearGradient(0, cy - R, 0, cy + R);
-    skinGrad.addColorStop(0, shade(subj.skin, Math.min(lum * 1.08, 1.3)));
-    skinGrad.addColorStop(0.55, shade(subj.skin, lum));
-    skinGrad.addColorStop(1, shade(subj.skin, lum * 0.88));
-    ctx.fillStyle = skinGrad;
-    ctx.fill();
+    if (!meshP) {
+      headPath();
+      const skinGrad = ctx.createLinearGradient(0, cy - R, 0, cy + R);
+      skinGrad.addColorStop(0, shade(subj.skin, Math.min(lum * 1.08, 1.3)));
+      skinGrad.addColorStop(0.55, shade(subj.skin, lum));
+      skinGrad.addColorStop(1, shade(subj.skin, lum * 0.88));
+      ctx.fillStyle = skinGrad;
+      ctx.fill();
+    }
     /* Oreille proche : redessinée par-dessus le crâne (avant le clip,
        elle déborde librement de la silhouette) */
     for (const sx of [-1, 1]) {
@@ -3511,8 +3626,13 @@ const Render = (() => {
     }
     ctx.restore();
 
-    /* Repères de la rotation 3D (lecture par les sondes/tests) */
-    cv._lp3d = { cx: cx, cy: cy, R: R, turn: turn, ct: ct, st: st, hs: hs, dbg: dbg3d };
+    /* Repères de la rotation 3D (lecture par les sondes/tests) — R14 :
+       ancrages maille (meshOut) pour probe-r14. */
+    cv._lp3d = { cx: cx, cy: cy, R: R, turn: turn, ct: ct, st: st, hs: hs, dbg: dbg3d,
+      mesh: !!meshOut, eyes: meshOut ? meshOut.eyes : null,
+      headPx: meshOut ? meshOut.headPx : null,
+      headTopY: meshOut ? meshOut.headTopY : null,
+      pxm: meshOut ? meshOut.pxm : null };
   }
 
   /* ─────────── Vue 3D de face (élévation, pan/zoom) ─────────── */
@@ -3597,7 +3717,7 @@ const Render = (() => {
        ratio que le portrait de l'aperçu (headFrac = headR×2,3/visH → R =
        1,15×headR, Ø 0,24 m) ; avant : headR brut (Ø 0,21 m) et le plan à
        1,55× (Ø 0,33 m) — trois têtes pour un sujet. */
-    const headR = (subj.headR || 0.105) * 1.15 * scaleY;
+    let headR = (subj.headR || 0.105) * 1.15 * scaleY;   /* R14 : réancré sur la tête mesh */
     const shW = (subj.shoulders || 0.46) / 2 * scaleX;
     /* Ancre tête : hauteur VRAIE des yeux (headHeightOf) — posture
        (assis/debout), buste et faisceaux 3D alignés sur la même
@@ -4600,7 +4720,7 @@ const Render = (() => {
         /* R12 : mêmes planchers ambiants et même tête 1,15× que le buste de
            référence (cohérence 3 vues) ; option mannequin 2,5D (model). */
         const headH2 = Light.headHeightOf(s2);
-        const headR2 = (s2.headR || 0.105) * 1.15 * scaleY;
+        let headR2 = (s2.headR || 0.105) * 1.15 * scaleY;   /* R14 : réancré sur la tête mesh */
         const man2 = s2.model === "mannequin";
         const shW2 = (s2.shoulders || 0.46) / 2 * scaleX;
         const hc2 = s2.hairColor || "#2c2620";
@@ -4632,27 +4752,45 @@ const Render = (() => {
            de référence — mêmes ratios, mêmes traits, même posture. Cheveux :
            masse arrière avant, retombée poitrine après (long/mi-long). */
         const headY2 = p.py - headH2 * scaleY;
-        const mg2 = Mannequin.dims(s2, headH2, seatH2);
-        if (!man2 && st2 !== "court" && st2 !== "ras" && st2 !== "pixie") {
-          const len2 = st2 === "long" ? headR2 * 2.6 : st2 === "mi-long" ? headR2 * 1.7 : headR2 * 1.2;
-          ctx.fillStyle = shade(hc2, 0.30 + 0.48 * amb);
-          rr(ctx, bx - headR2 * 1.15, headY2 - headR2 * 0.4, headR2 * 2.3,
-            headR2 * 1.1 + len2 * 0.35, headR2 * 0.55);
-          ctx.fill();
+        /* R14 : vraie maille Meshy pour le second sujet ; fallback 2.5D */
+        let anch2 = null;
+        if (MeshMannequin.ready()) {
+          anch2 = MeshMannequin.draw3d({
+            ctx, cx: bx, floorY: p.py, scaleX, scaleY,
+            ox: v3.ox || 0, oy: v3.oy || 0, k,
+            el: s2, scene, info,
+            dpr: window.devicePixelRatio || 1,
+            W: cv.width, H: cv.height,
+            amb, seatH: seatH2,
+          });
         }
-        const anch2 = Mannequin.draw3d(ctx, {
-          cx: bx, floorY: p.py, scaleX, scaleY, g: mg2, amb, shadeFn: shade,
-          man3: man2, skin: s2.skin, shirt: s2.shirt,
-        });
-        if (!man2 && (st2 === "long" || st2 === "mi-long")) {
+        const mesh2 = !!(anch2 && anch2.mesh);
+        const hideHair2 = man2 && !mesh2;
+        if (mesh2) headR2 = anch2.headR;
+        let mg2 = null;
+        if (!anch2) {
+          mg2 = Mannequin.dims(s2, headH2, seatH2);
+          if (!hideHair2 && st2 !== "court" && st2 !== "ras" && st2 !== "pixie") {
+            const len2 = st2 === "long" ? headR2 * 2.6 : st2 === "mi-long" ? headR2 * 1.7 : headR2 * 1.2;
+            ctx.fillStyle = shade(hc2, 0.30 + 0.48 * amb);
+            rr(ctx, bx - headR2 * 1.15, headY2 - headR2 * 0.4, headR2 * 2.3,
+              headR2 * 1.1 + len2 * 0.35, headR2 * 0.55);
+            ctx.fill();
+          }
+          anch2 = Mannequin.draw3d(ctx, {
+            cx: bx, floorY: p.py, scaleX, scaleY, g: mg2, amb, shadeFn: shade,
+            man3: man2, skin: s2.skin, shirt: s2.shirt,
+          });
+        }
+        if (!hideHair2 && (st2 === "long" || st2 === "mi-long")) {
           const len2 = st2 === "long" ? headR2 * 2.6 : headR2 * 1.7;
           ctx.fillStyle = shade(hc2, 0.30 + 0.48 * amb);
           rr(ctx, bx - headR2 * 0.95, anch2.shY - headR2 * 0.15, headR2 * 1.9,
             len2 * 0.75, headR2 * 0.4);
           ctx.fill();
         }
-        /* Calotte + pattes (court/ras/pixie) — mannequin : tête lisse (R12) */
-        if (!man2) {
+        /* Calotte + pattes (court/ras/pixie) — mannequin 2.5D : tête lisse */
+        if (!hideHair2) {
         ctx.fillStyle = shade(hc2, 0.4 + 0.6 * amb);
         ctx.beginPath();
         ctx.ellipse(bx, headY2 - headR2 * 0.32, headR2 * 0.92, headR2 * 0.75, 0, Math.PI, Math.PI * 2);
@@ -4935,39 +5073,60 @@ const Render = (() => {
             ctx.lineWidth = 1; ctx.stroke();
           }
         }
-        /* R13d (2026-12-26) : le corps vient du MODÈLE DE BASE UNIQUE
-           (js/mannequin.js, calibration mannequin Meshy) — mêmes ratios que
-           le plan et entre eux. Cheveux : masse arrière avant (derrière le
-           corps), retombée poitrine après (long/mi-long). Avant R12 : buste
-           quadratique 0,78k R + jambes rr + drawArms + cou/tête ellipses. */
-        const mg3 = Mannequin.dims(subj, headH3, seatH3);
-        if (!man3 && st3 !== "court" && st3 !== "ras" && st3 !== "pixie") {
-          const len3 = st3 === "long" ? headR * 2.6 : st3 === "mi-long" ? headR * 1.7 : headR * 1.2;
-          ctx.fillStyle = shade(hc3, 0.30 + 0.48 * amb);
-          rr(ctx, cx - headR * 1.15, headY - headR * 0.4, headR * 2.3, headR * 1.1 + len3 * 0.35, headR * 0.55);
-          ctx.fill();
+        /* R14 (2026-12-27) : le corps vient de la VRAIE MAILLE Meshy
+           (js/meshmannequin.js — GLB gltfpack, textures WEBP, lumières de
+           la scène via lightsFrom). Fallback si GLB absent : modèle 2.5D
+           R13d (js/mannequin.js). Cheveux : masse arrière avant (derrière
+           le corps), retombée poitrine après (long/mi-long) — conservés
+           par-dessus la maille (texture neutre sans cheveux). */
+        let anch3 = null;
+        if (MeshMannequin.ready()) {
+          anch3 = MeshMannequin.draw3d({
+            ctx, cx, floorY, scaleX, scaleY,
+            ox: v3.ox || 0, oy: v3.oy || 0, k,
+            el: subj, scene, info,
+            dpr: window.devicePixelRatio || 1,
+            W: cv.width, H: cv.height,
+            amb, seatH: seatH3,
+          });
         }
-        const anch3 = Mannequin.draw3d(ctx, {
-          cx, floorY, scaleX, scaleY, g: mg3, amb, shadeFn: shade,
-          man3, skin: subj.skin, shirt: subj.shirt,
-        });
-        if (!man3 && (st3 === "long" || st3 === "mi-long")) {
+        const mesh3 = !!(anch3 && anch3.mesh);
+        /* Overlays tête : cachés seulement en mode mannequin 2.5D pur */
+        const hideHair3 = man3 && !mesh3;
+        let mg3 = null;
+        if (!anch3) {
+          mg3 = Mannequin.dims(subj, headH3, seatH3);
+          if (!hideHair3 && st3 !== "court" && st3 !== "ras" && st3 !== "pixie") {
+            const len3 = st3 === "long" ? headR * 2.6 : st3 === "mi-long" ? headR * 1.7 : headR * 1.2;
+            ctx.fillStyle = shade(hc3, 0.30 + 0.48 * amb);
+            rr(ctx, cx - headR * 1.15, headY - headR * 0.4, headR * 2.3, headR * 1.1 + len3 * 0.35, headR * 0.55);
+            ctx.fill();
+          }
+          anch3 = Mannequin.draw3d(ctx, {
+            cx, floorY, scaleX, scaleY, g: mg3, amb, shadeFn: shade,
+            man3, skin: subj.skin, shirt: subj.shirt,
+          });
+        }
+        /* Ancrages overlays sur la tête RÉELLE de la maille */
+        if (mesh3) headR = anch3.headR;
+        if (!hideHair3 && (st3 === "long" || st3 === "mi-long")) {
           const len3 = st3 === "long" ? headR * 2.6 : headR * 1.7;
           ctx.fillStyle = shade(hc3, 0.30 + 0.48 * amb);
           rr(ctx, cx - headR * 0.95, anch3.shY - headR * 0.15, headR * 1.9, len3 * 0.75, headR * 0.4);
           ctx.fill();
         }
         const shY = anch3.shY;
-        /* Repères du buste pour les sondes (m3d — item 13), ancrés R13d */
+        /* Repères du buste pour les sondes (m3d — item 13), ancrés R14 */
         const k3 = (subj.shoulders || 0.46) / (2 * (subj.headR || 0.105));
         m3d = { cx: cx, headY: headY, shY: shY, headR: headR, shW: shW, k3: k3,
-          bw3: anch3.shW, cw3: mg3.waistRX * scaleY, hipY3: anch3.hipY,
+          bw3: anch3.shW, cw3: mesh3 ? anch3.waistRX : mg3.waistRX * scaleY,
+          hipY3: anch3.hipY, mesh3: mesh3,
           seatY: assis3 ? seatY : null, pose: subj.pose || "debout" };
         /* Calotte (couleur du sujet) — demi-haute seulement : l'ancien
            « raffut court/ras/pixie » (arc 0,15→π−0,15) remplissait la
            MOITIÉ BASSE du visage en couleur cheveux. Remplacé par une
            ligne de cheveux haute + pattes. */
-        if (!man3) {
+        if (!hideHair3) {
         ctx.fillStyle = shade(hc3, 0.4 + 0.6 * amb);
         ctx.beginPath();
         ctx.ellipse(cx, headY - headR * 0.32, headR * 0.92, headR * 0.75, 0, Math.PI, Math.PI * 2);
@@ -4987,7 +5146,7 @@ const Render = (() => {
            (le gaussien Blushtools a fait chuter le contre de ~50° hors
            axe : tot 111,6 → 94,3) ; le liseré clair ancre le crâne et
            le rend lisible au pixel — cohérence visualisateur ↔ vue 3D. */
-        ctx.fillStyle = shade(man3 ? "#dfe4ec" : hc3, man3 ? 0.95 + 0.35 * amb : 1.05 + 0.35 * amb);
+        ctx.fillStyle = shade(hideHair3 ? "#dfe4ec" : hc3, hideHair3 ? 0.95 + 0.35 * amb : 1.05 + 0.35 * amb);
         ctx.beginPath();
         ctx.ellipse(cx - headR * 0.16, headY - headR * 0.62, headR * 0.40, headR * 0.24, -0.35, 0, Math.PI * 2);
         ctx.fill();
@@ -5017,7 +5176,7 @@ const Render = (() => {
         }
         /* Barbe (teinte cheveux) : menton + moustache — ancrée sur le
            menton R13d (eyeY − 0,077H ≈ 1,09 R sous headY). Mannequin : non */
-        if (!man3 && subj.beard && subj.beard !== "none") {
+        if (!hideHair3 && subj.beard && subj.beard !== "none") {
           const bA3 = subj.beard === "stubble" ? 0.22 : subj.beard === "courte" ? 0.45 : 0.80;
           ctx.fillStyle = "rgba(" + ((hnv >> 16) & 255) + "," + ((hnv >> 8) & 255) + "," + (hnv & 255) + "," + bA3 + ")";
           ctx.beginPath();
@@ -5033,7 +5192,7 @@ const Render = (() => {
            (consigne R13d : « rajoute nez, oreilles, bouche, yeux »).
            Avant R12 : traits rgba par-dessus la tête, effacés si mannequin. */
         /* Lunettes du buste */
-        if (subj.glasses && !man3) {
+        if (subj.glasses && !hideHair3) {
           ctx.strokeStyle = "rgba(38,30,24,0.9)";
           ctx.lineWidth = Math.max(1, headR * 0.09);
           ctx.beginPath();

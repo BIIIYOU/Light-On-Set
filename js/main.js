@@ -7,6 +7,16 @@
   function boot() {
     UI.start();
 
+    /* R14 (2026-12-27) : le sujet est une VRAIE MAILLE 3D (GLB Meshy,
+       js/meshmannequin.js) — chargement asynchrone ; les vues tombent en
+       fallback 2.5D (js/mannequin.js) tant que le GLB n'est pas prêt,
+       puis un redessin unique suffit à tout passer en maille. */
+    if (typeof MeshMannequin !== "undefined") {   // const de script classic : PAS sur window
+      MeshMannequin.load("js/mesh/mannequin.glb")
+        .then(ok => { if (ok) UI.requestRender(); })
+        .catch(() => {});
+    }
+
     /* Redimensionnement → re-rendu */
     const ro = new ResizeObserver(() => UI.requestRender());
     ro.observe(document.getElementById("stage"));

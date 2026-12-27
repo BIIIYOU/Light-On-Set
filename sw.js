@@ -5,7 +5,7 @@
    ═══════════════════════════════════════════════════════════ */
 "use strict";
 
-const CACHE = "lightonset-v69";
+const CACHE = "lightonset-v70";
 const SHELL = [
   "./",
   "./index.html",
@@ -15,6 +15,8 @@ const SHELL = [
   "./js/sync.js",
   "./js/lighting.js",
   "./js/mannequin.js",
+  "./js/meshmannequin.js",
+  "./js/mesh/mannequin.glb",
   "./js/render.js",
   "./js/ui.js",
   "./js/main.js",

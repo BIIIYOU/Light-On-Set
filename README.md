@@ -2186,6 +2186,80 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       ajoutées à la liste) : 30/30.
     sw **v69**.
 
+60. **R14 — Le vrai mannequin Meshy : la maille 3D dans les trois vues** —
+    Demande utilisateur (verbatim) : « On reprend tout. Remplace tous
+    les modèles "sujets" 2D, 3D et visualisateur par ça : [Meshy Tan
+    T-Pose]. Ce modèle est déjà en 3D, tu n'as rien d'autre à faire que
+    l'intégrer dans l'application. APPLIQUE TOI ». Jusqu'à R13d :
+    trois représentations canvas indépendantes calibrées sur les ratios
+    du SDF de référence. R14 : c'est la **vraie maille GLB** qui rend
+    partout — les modèles canvas R13d restent en repli si le GLB n'est
+    pas chargé.
+    - **Extraction** — « Tan T-Pose Mannequin » (Meshy, CC0) : GLB
+      gltfpack 0,25 (KHR_mesh_quantization, EXT_texture_webp,
+      KHR_texture_transform), 83 359 sommets, 138 836 triangles,
+      4 textures WEBP 2048². `js/mesh/mannequin.glb` (3,8 Mo)
+      déchiffré du conteneur Meshy (.meshy, magic « MESHY.AI ») hors
+      navigateur par `tools/_r14-decrypt.js` : rejeu du loader-worker
+      (mesh_loader.wasm) + signature FNV « Meshy_Crypto_Key »
+      reproduite. Déquantification des positions au chargement
+      (ushort × nœud scale/translation), pieds à Y=0.
+    - **Module** — `js/meshmannequin.js` : parse GLB → buffers Float32,
+      métriques M mesurées sur le décodage (H 1,8465, eyeY 1,736,
+      chinY 1,575, shoulderY 1,47, hipY 0,88, spanX 0,950, headRx
+      0,089, headRz 0,114, waistRX 0,1225), scalePose debout/assis
+      (debout s = Hh/eyeY ; assis s = (Hh−seatH−0,02)/(eyeY−hipY),
+      Hh = Light.headHeightOf avec la pose courante), pose assise
+      précalculée (cuisse rotX −90° autour de la hanche, tibia +90°,
+      blend lissé), renderer WebGL à éclairage fragment reprenant
+      Light.intensityAt (cône gaussien + carré inverse Φ·cone/(Ω·d²),
+      ≤ 24 lumières triées par contribution) + **plancher d'ambiance**
+      uAmb = 0,75+0,25·amb (le sujet reste lisible dans les scènes
+      sombres, calibre 2,5D lum 0,44+0,56·amb) + Reinhard, et les
+      trois projections : drawTop (plan, retour hr), draw3d (oblique
+      0,22, ancres headY/headR/shY/shW/waistRX/hipY + stature),
+      drawPreview (perspective w = d−Z, retour eyes/headPx/headTopY/
+      pxm). Échelle fixée par les YEUX : la ligne des yeux du maillage
+      tombe sur l'ancre headY de l'app (stature dérivant de ~4 %).
+    - **Trois vues** — render.js : le plan rend drawTop (retour hr) ;
+      la vue 3D (2 sujets) réancore headR sur la maille (m3d += mesh3,
+      cw3 = waistRX·s·scaleY, hideHair3 quand pas de maille) ; le
+      visualisateur rend la maille en corps entier et en portrait
+      (R réancré sur la tête mesh, cadre remonté de shiftP pour que le
+      sommet tombe à cy−R exactement, clippage even-odd des cheveux,
+      buste/cou/peau 2,5D conservés sous !mesh). Cheveux, yeux,
+      lunettes, barbes et objets portés : overlays maintenus par-dessus
+      la maille (le mannequin a une tête lisse sans traits).
+    - **vp monde post-model** — le shader compose `clip = uVP·(uModel·pos)`
+      et uModel porte déjà s (w = s·X, s·Y+yOff, s·Z) : les vp de
+      drawTop/draw3d doivent mapper le MONDE post-model. s restait dans
+      les coefficients vp — **s² appliqué deux fois** (corps 10,5 %
+      petit, tête ~21 px sous l'ancre : sommet mesh mesuré à 428 au lieu
+      de 406 ; plan 10,5 % sous le hr ancré). Corrigé ; drawPreview
+      était déjà cohérent (vp sans s, ancrages proj en coordonnées
+      passées × s).
+    - **Pseudo-caméra** — un sujet sans camId retombait sur le buste
+      2,5D (le gate maille de renderPreview exigeait une caméra) :
+      caméra synthétique 85 mm à 1,5 m en face du sujet, de niveau à
+      ses yeux (R ≈ 0,285·h = cadrage classique, turn 0).
+    - **Sondes** — probe-3d réancré maille (offR = (eyeY−shoulderY)/
+      headRx = 2,989 pose-indépendant, bw3 = spanX·0,245·s·scaleX,
+      peau mesurée sous le menton mesh, ceinture ≈ 0,5263×bw3 en
+      classe 1) → OK ; **probe-r14 neuve** (9412) : **5/5** —
+      chargement + scalePose (s 0,894 debout / 0,7827 assis, yOff
+      0/−0,2188), ancres 3D debout (headY 418,67, headR 10,56, shY
+      450,24, shW 19,71, cw3 14,54, hipY3 520,27, stature 219,17 px),
+      assis (seatY 564,98, ancre yeux tenue), plan drawTop (hr 9,95,
+      2 249 px), visualisateur pseudo-caméra (yeux cy−shiftP 97,34,
+      headTopY 46,62 = cy−R, headPx 40,85, face au repère yeux
+      1 205/1 369 px mean 113 vs fond 32) ; probe-r12 P8 réancré
+      maille (boîte au repère eyeY en vue 3D, buste ↔ mannequin
+      convergents < 150 en maille) → 8/8 ; probe-r9 P1 (assertions
+      pixel génériques, inchangé depuis R9) repasse grâce au fix s²
+      → 6/6.
+      Régression **31 sondes** (probe-r14 ajoutée à la liste) : 31/31.
+    sw **v70**.
+
 ---
 
 ## Structure du projet
@@ -2211,9 +2285,18 @@ js/lighting.js        moteur lumière (intensité, cônes, ombres, visages,
 js/mannequin.js       modèle de base du sujet — CAL Tan T-Pose (Meshy CC0,
                       ratios stature H), squelette dims(), plan drawTop,
                       rendu 2,5D draw3d + traits (nez/oreilles/bouche/yeux)
+                      (repli R14 si le GLB n'est pas chargé)
+js/meshmannequin.js   R14 — LE VRAI mannequin Meshy : GLB décodé
+                      (déquantification), métriques M, scalePose
+                      debout/assis, renderer WebGL (éclairage Light.
+                      intensityAt, plancher d'ambiance, Reinhard),
+                      drawTop/draw3d/drawPreview + ancres
+js/mesh/mannequin.glb « Tan T-Pose Mannequin » (Meshy, CC0) — gltfpack,
+                      83 359 sommets, 4 textures WEBP 2048² (3,8 Mo)
 js/render.js          rendu Canvas (plan, visage réaliste paramétrable,
                       assis/portés, cadre caméra + letterbox, zebres, vue 3D,
-                      anneaux 30°, icônes)
+                      anneaux 30°, icônes) + maille Meshy dans les trois
+                      vues (plan/3D/visualisateur, pseudo-caméra 85 mm)
 js/ui.js              interactions, inspecteur, palettes par marque, modales,
                       sélecteur de ratio, raccourcis
 js/main.js            amorçage
