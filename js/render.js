@@ -1995,13 +1995,17 @@ const Render = (() => {
     ctx.restore();
   }
 
-  /* ── Câbles tracés (R19, redo Blushtools) ──
-     Polylignes de scene.cables dessinées sous les éléments, comme les
-     routes de Blushtools : or « cable » (#d9b36a) pour les rallonges et
-     stingers, jade « feed » (#45c4b0) pour les feeders, point de fiche à
-     l'origine. Câble sélectionné (ui.selCable) : poignées à chaque point
-     du tracé + longueur le long du tracé au milieu. Tracé en cours
-     (ui.cabDraw) : pointillés ambre + longueur courante. */
+  /* ── Câbles tracés (R19, redo Blushtools R21 — fonction Zh du bundle) ──
+     Polylignes de scene.cables sous les éléments, système DEUX PASSES :
+     halo large pointillé long [14,52] alpha 0,16 (0,30 sélectionné), puis
+     cœur fin [6,5] alpha 0,40 (0,95) — offsets ANIMÉS (t·0,014 px/ms,
+     module du motif : 11 et 66 px) → le « courant » circule de la fiche
+     (p[0], point de fiche arrondi) vers la charge. Or « cable » (#d9b36a)
+     rallonges/stingers, jade « feed » (#45c4b0) feeders ×1,7 de largeur
+     (bates blush). Sélectionné : poignées à chaque point (Edit Cable Path)
+     + longueur au milieu du PLUS LONG segment (Blush yp). Tracé en cours
+     (ui.cabDraw) : pointillés ambre + longueur courante + anneau aimant
+     (cd.mag = point du mur où s'accroche le dernier point tracé). */
   function drawPowerPaths(ctx, scene, view, ui) {
     if (scene.settings && scene.settings.power === false) return;
     const cables = scene.cables || [];
@@ -2011,22 +2015,43 @@ const Render = (() => {
     ctx.save();
     ctx.lineJoin = "round"; ctx.lineCap = "round";
     const lenOf = p => { let d = 0; for (let i = 1; i < p.length; i++) d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return d; };
+    /* milieu du plus long segment (Blush yp) — ancre du label de longueur */
+    const midOf = p => {
+      let t = -1, n = 1;
+      for (let i = 1; i < p.length; i++) {
+        const s = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+        if (s > t) { t = s; n = i; }
+      }
+      return [(p[n - 1][0] + p[n][0]) / 2, (p[n - 1][1] + p[n][1]) / 2];
+    };
+    /* offsets animés — cadence Blush (cf·0,014 % motif) */
+    const tNow = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const offI = (tNow * 0.014) % 11, offL = (tNow * 0.014) % 66;
     for (const c of cables) {
       const p = c.pts || [];
       if (p.length < 2) continue;
       const isSel = c.id === selCab;
       if (c.hide === true && !isSel) continue;
       const feed = c.kind === "feed";
-      ctx.strokeStyle = feed ? "rgba(69,196,176,0.8)" : "rgba(217,179,106,0.85)";
-      ctx.lineWidth = (feed ? 2.6 : 1.8) + (isSel ? 0.8 : 0);
-      ctx.beginPath();
-      ctx.moveTo(X(view, p[0][0]), Y(view, p[0][1]));
-      for (let i = 1; i < p.length; i++) ctx.lineTo(X(view, p[i][0]), Y(view, p[i][1]));
-      ctx.stroke();
+      const m = feed ? 1.7 : 1;
+      const col = feed ? "69,196,176" : "217,179,106";
+      const trace = (style, w, dash, off) => {
+        ctx.strokeStyle = style; ctx.lineWidth = w;
+        ctx.setLineDash(dash); ctx.lineDashOffset = off;
+        ctx.beginPath();
+        ctx.moveTo(X(view, p[0][0]), Y(view, p[0][1]));
+        for (let i = 1; i < p.length; i++) ctx.lineTo(X(view, p[i][0]), Y(view, p[i][1]));
+        ctx.stroke();
+      };
+      /* passe 1 — halo : espacements longs, quasi transparent */
+      trace("rgba(" + col + "," + (isSel ? 0.30 : 0.16) + ")", (isSel ? 4.5 : 3.4) * m, [14, 52], -offL);
+      /* passe 2 — cœur : la gaine du câble */
+      trace("rgba(" + col + "," + (isSel ? 0.95 : 0.40) + ")", (isSel ? 1.6 : 1.05) * m, [6, 5], -offI);
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
       /* point de fiche à l'origine */
       ctx.fillStyle = feed ? "#45c4b0" : "#d9b36a";
       ctx.beginPath();
-      ctx.arc(X(view, p[0][0]), Y(view, p[0][1]), feed ? 3.6 : 2.8, 0, Math.PI * 2);
+      ctx.arc(X(view, p[0][0]), Y(view, p[0][1]), (feed ? 3.6 : 2.8) * (isSel ? 1.15 : 1), 0, Math.PI * 2);
       ctx.fill();
       if (isSel) {
         /* poignées d'édition (Blushtools « Edit Cable Path ») */
@@ -2036,9 +2061,9 @@ const Render = (() => {
           ctx.fillStyle = "#0e1013"; ctx.fill();
           ctx.strokeStyle = feed ? "#45c4b0" : "#d9b36a"; ctx.lineWidth = 1.6; ctx.stroke();
         }
-        /* longueur le long du tracé, au milieu */
+        /* longueur le long du tracé, au milieu du plus long segment */
         const d = lenOf(p);
-        const mid = p[p.length >> 1];
+        const mid = midOf(p);
         const mx = X(view, mid[0]), my = Y(view, mid[1]);
         ctx.font = "600 11px ui-monospace, SFMono-Regular, monospace";
         const txt = d.toFixed(1).replace(".", ",") + " m";
@@ -2063,6 +2088,12 @@ const Render = (() => {
       ctx.beginPath();
       ctx.arc(X(view, cd.pts[0][0]), Y(view, cd.pts[0][1]), 3.4, 0, Math.PI * 2);
       ctx.fillStyle = "#f0a83c"; ctx.fill();
+      /* anneau aimant (R21) : le dernier point s'est collé au mur */
+      if (cd.mag) {
+        ctx.beginPath();
+        ctx.arc(X(view, cd.mag[0]), Y(view, cd.mag[1]), 5.2, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(240,168,60,0.95)"; ctx.lineWidth = 1.4; ctx.stroke();
+      }
       const mid = cd.pts[cd.pts.length - 1];
       const mx = X(view, mid[0]), my = Y(view, mid[1]);
       ctx.font = "600 11px ui-monospace, SFMono-Regular, monospace";

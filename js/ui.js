@@ -130,6 +130,8 @@ const UI = (() => {
   }
   /* R19 : sucre de sondes — coords écran (CSS px du canvas) d'un point monde */
   window.__w2s = function (x, y) { return w2s(x, y); };
+  /* R21 : sucre de sondes — lecture du tracé câble en cours (anneau aimant mag) */
+  window.__cabDrawGet = function () { return cabDraw; };
 
   /* ══════════ Rendu ══════════ */
   let raf = 0;
@@ -156,7 +158,23 @@ const UI = (() => {
     }
     renderPreviewPanel(subjP, infoP);
     updateStatus();
+    kickCableAnim();
   }
+
+  /* R21 : anim « courant » des câbles — les tirets circulent en continu
+     (cadence Blush cf·0,014 px/ms). Boucle dédiée ~30 i/s tant que des
+     câbles sont visibles en plan ; elle s'éteint seule quand plus aucun. */
+  let cabAnim = 0, cabAnimT = 0;
+  function cableAnim(ts) {
+    cabAnim = 0;
+    const on = (S.cables || []).length > 0
+      && !(S.settings && S.settings.power === false)
+      && !mode3d && !modeRadar;
+    if (!on) return;
+    if (ts - cabAnimT >= 33) { cabAnimT = ts; requestRender(); }
+    cabAnim = requestAnimationFrame(cableAnim);
+  }
+  function kickCableAnim() { if (!cabAnim) cabAnim = requestAnimationFrame(cableAnim); }
 
   /* ── Mètre lux (2026-12-24) : calcul + carte de lecture ── */
   function meterCompute() {
@@ -825,18 +843,24 @@ const UI = (() => {
       const capN = compCap(drag.cx, drag.cy, px, py);
       if (capN !== Math.round(S.sunCalc.cap)) { S.sunCalc.cap = capN; requestRender(); }
     } else if (drag.mode === "cabdraw") {
-      /* R19 : tracé à la main — un point tous les 0,12 m de tracé */
+      /* R19 : tracé à la main — un point tous les 0,12 m de tracé ;
+         R21 : point aimanté au mur le plus proche (Maj = aimant coupé) */
       const p = s2w(px, py);
       const last = cabDraw.pts[cabDraw.pts.length - 1];
       if (Math.hypot(p.x - last[0], p.y - last[1]) >= 0.12) {
-        cabDraw.pts.push([+p.x.toFixed(2), +p.y.toFixed(2)]);
+        const sn = wallSnap(p.x, p.y, ev.shiftKey);
+        cabDraw.pts.push(sn ? [sn.x, sn.y] : [+p.x.toFixed(2), +p.y.toFixed(2)]);
+        if (sn) cabDraw.mag = [sn.wx, sn.wy];
         requestRender();
       }
     } else if (drag.mode === "cabpt") {
-      /* R19 : poignée d'un point du tracé (Edit Cable Path) */
+      /* R19 : poignée d'un point du tracé (Edit Cable Path) ;
+         R21 : le point glisse sur le mur le plus proche (Blush runPt→bp,
+         Maj = aimant coupé) */
       const p = s2w(px, py);
       if (!drag.pushed) { History.push(S); drag.pushed = true; }
-      drag.cab.pts[drag.i] = [+p.x.toFixed(2), +p.y.toFixed(2)];
+      const sn = wallSnap(p.x, p.y, ev.shiftKey);
+      drag.cab.pts[drag.i] = sn ? [sn.x, sn.y] : [+p.x.toFixed(2), +p.y.toFixed(2)];
       requestRender();
     } else if (drag.mode === "cabmove") {
       /* R19 : tout le tracé se translate */
@@ -904,6 +928,46 @@ const UI = (() => {
     }
     return best;
   }
+  /* R21 (2026-12-28) : aimant à mur — port du bp/ba blush. Projette le
+     point sur le mur le plus proche (polygone room.pts ou rectangle) à
+     ≤ max(0,2 m ; 16 px écran) et renvoie la FACE intérieure : normale
+     vers le côté du point, décalage 4 px écran (demi-bande de mur 2,5 px
+     + jeu), comme ba (épaisseur/2 + 1,5). {x,y} = point aimanté,
+     {wx,wy} = pied sur le nu du mur (anneau d'aimant). noSnap = Maj. */
+  function wallSnap(x, y, noSnap) {
+    if (noSnap) return null;
+    const rm = S.room || {};
+    const poly = (Array.isArray(rm.pts) && rm.pts.length >= 3)
+      ? rm.pts
+      : [[0, 0], [rm.w || 0, 0], [rm.w || 0, rm.h || 0], [0, rm.h || 0]];
+    const thr = Math.max(0.2, 16 / (view.scale || 60));
+    let best = null, bd = thr;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const ex = b[0] - a[0], ey = b[1] - a[1];
+      const L2 = ex * ex + ey * ey;
+      if (L2 < 1e-9) continue;
+      let t = ((x - a[0]) * ex + (y - a[1]) * ey) / L2;
+      if (t < -0.02 || t > 1.02) continue;
+      t = Math.max(0, Math.min(1, t));
+      const qx = a[0] + ex * t, qy = a[1] + ey * t;
+      const d = Math.hypot(x - qx, y - qy);
+      if (d >= bd) continue;
+      let nx = ey, ny = -ex;
+      const nl = Math.hypot(nx, ny) || 1;
+      nx /= nl; ny /= nl;
+      if ((x - qx) * nx + (y - qy) * ny < 0) { nx = -nx; ny = -ny; }
+      bd = d;
+      best = { qx: qx, qy: qy, nx: nx, ny: ny };
+    }
+    if (!best) return null;
+    const gap = 4 / (view.scale || 60);
+    return {
+      x: +(best.qx + best.nx * gap).toFixed(2),
+      y: +(best.qy + best.ny * gap).toFixed(2),
+      wx: +best.qx.toFixed(2), wy: +best.qy.toFixed(2),
+    };
+  }
   function toggleCableMode(force) {
     cableOn = force !== undefined ? force : !cableOn;
     const bcB = $("btnCable");
@@ -912,7 +976,7 @@ const UI = (() => {
       selCable = ""; selId = null; cabDraw = null;
       buildInspector();
       els.plan.style.cursor = "crosshair";
-      toast("🔌 Câble : glissez sur le plan pour tracer — Échap ou 🔌 pour quitter");
+      toast("🔌 Câble : glissez pour tracer — les points s'aimantent aux murs (Maj = hors aimant) — Échap ou 🔌 pour quitter");
     } else {
       cabDraw = null;
       els.plan.style.cursor = "";
@@ -927,6 +991,12 @@ const UI = (() => {
     let d = 0;
     for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
     if (d < 0.3) { requestRender(); return; }   /* trop court : annulé */
+    /* R21 : extrémités ancrées sur la face du mur (Blush ba) — la fiche
+       se pose contre le mur quand elle est tracée près de celui-ci */
+    const w0 = wallSnap(pts[0][0], pts[0][1]);
+    if (w0) pts[0] = [w0.x, w0.y];
+    const w1 = wallSnap(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    if (w1) pts[pts.length - 1] = [w1.x, w1.y];
     const e0 = snapElAt(pts[0][0], pts[0][1]);
     const e1 = snapElAt(pts[pts.length - 1][0], pts[pts.length - 1][1]);
     History.push(S);

@@ -3090,3 +3090,50 @@ vérifie la migration (capteur, monture LPL, visage, champs RVB) sans exception.
       par sujet), trajectoires courbes par waypoints, simulation 3D des
       mouvements (jib, dolly, travelling), avec au sol les mêmes
       repères que pour les lumières.
+67. **R21 — Câbles au système Blushtools : deux passes animées, aimantés
+      au mur, sonde probe-r21** — Retour utilisateur (verbatim) : « Les
+    rallonges : utilise le système de blush tools qui est bien meilleur :
+    on voit que les cables sont élctrique visuellement, les cables sont
+    "aimantés" au mur : utilise le système de blush tools, améliore tout
+    ca. Fais la liste de propositions "5 Video", tu as toute la nuit pour
+    ca. Si tu as du temps libre, n'hésite pas à retravailler le visuel de
+    l'application dans sa globalité, fais moi des propositions
+    différentes. N'hésite pas a trouevr des moyens d'améliorer
+    l'interface utilisateur pour qu'elle soit plus claire, plus limpide. »
+    Bundle blush démonté (`Zh` dessin câble, `bp`/`ba`/`As` aimant mur,
+    mode pointeur `runPt`) :
+    - **Deux passes « courant »** — `drawPowerPaths` réécrit comme `Zh` :
+      halo large pointillé long `[14,52]` alpha 0,16 (0,30 sélectionné)
+      puis cœur fin `[6,5]` alpha 0,40 (0,95), **offsets animés**
+      `t·0,014 px/ms` (modules 11 et 66 px) → les tirets circulent de la
+      fiche vers la charge ; feeders jade ×1,7 de largeur (bates), point
+      de fiche arrondi, label de longueur au milieu du PLUS LONG segment
+      (`yp`). Boucle d'animation `cableAnim` ~30 i/s (`kickCableAnim` en
+      fin de tick, s'éteinte sans câble visible).
+    - **Aimant au mur** — `wallSnap` (port de `bp`/`ba`) : projection du
+      point sur le polygone `room` (pts ou rectangle), seuil max(0,2 m ;
+      16 px écran), face intérieure à 4 px écran (demi-bande 2,5 px +
+      jeu), normale vers le côté du point. Câblé sur : tracé `cabdraw`
+      (chaque point s'accroche + anneau aimant `cd.mag`), poignée `cabpt`
+      (le point glisse sur le mur — `runPt` blush) et extrémités de
+      `finishCabDraw` (fiche ancrée sur la face — `ba`). Maj = aimant
+      coupé. Sucre de sondes `__cabDrawGet`.
+    - **Sonde** — `tools/probe-r21.js` (port 9435) : 10 checks — scène
+      posée (room 10×8), alternances **77/503 px**, contraste cœur/fond
+      **24→82**, ambre r>g>b (82/72,3/53,7), jade g−r 46, anim **343/503
+      px en 220 ms**, snap cabpt [4,5 ; 0,05] = face (gap 0,053), cabdraw
+      tout sur la face 9,95 + extrémité ancrée, anneau mag vu, 0
+      exception ; `_reg28.js` → **38 sondes**.
+    - **Propositions R21** — `PROPOSITIONS.md` à la racine : **V1-V26
+      vidéo** (marques au sol, trajectoires waypoints + barre de lecture +
+      export, rails dolly Doorway 4,25 m/GFM-Primo 3,31 m avec sens de
+      course et `dollyHome`, sliders 3-12 m Mark 1/2, Jimmy Jib
+      12-30/Technocrane 15-50, mounts handheld→dolly, truss + accroche
+      `onTruss`, vue caméra 3D, objectifs, shot list) ; **A1-A4 directions
+      visuelles** (plateau nuit, papier technique, verre & néon, maquette
+      d'atelier — maquettes `tools/_theme-nuit/jour/jour-papier/
+      verre-neon.png` ; constat mesuré : les 7 thèmes DOM ne changent pas
+      le canvas du plan — sol `18 19 22` identique nuit/jour — le levier
+      est « faire suivre le canvas au thème ») + underlay photo ;
+      **I1-I14 interface** (barre de mode contextuelle, en-tête inspecteur
+      collant, favoris/recherche palette, Ctrl+K, statut enrichi…).

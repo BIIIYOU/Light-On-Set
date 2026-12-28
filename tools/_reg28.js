@@ -1,4 +1,8 @@
 /* _reg28.js — régression complète avant commit (nom d'historique conservé).
+   R21 : 38 sondes — + probe-r21 (câbles Blushtools : cœur pointillé
+   [6,5] + halo [14,52], teintes ambre/jade aux sommets, offsets animés
+   « courant » ~30 i/s, aimant cabpt/cabdraw sur la face du mur, extrémité
+   ancrée, anneau mag, 0 exception).
    R20 : 37 sondes — + probe-r20 (correctifs R20 + faisceaux Blushtools :
    palette Sujets 1, prise sans ligne sujet, chaîne élec feed/assign,
    inspecteur ⚡ Alimentation, câble tracé à la main, bouche peinte,
@@ -30,6 +34,7 @@ const LIST = [
   "alim", "materiel", "gear", "beam", "ombres", "soleil2", "exposition",
   "pratiques", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
   "r11", "r12", "3d", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20",
+  "r21",
 ];
 let pass = 0, fail = 0;
 const ko = [];

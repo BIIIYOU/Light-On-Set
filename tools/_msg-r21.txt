@@ -1,0 +1,42 @@
+R21 : câbles au système Blushtools — deux passes animées, aimantés au
+mur, sonde probe-r21, propositions vidéo/visuel/interface
+
+Câbles (A) — redo Zh du bundle blush (tools/_blush-app.js) : drawPowerPaths
+réécrit en DEUX passes — halo [14,52] alpha 0,16 (0,30 sélectionné) + cœur
+[6,5] alpha 0,40 (0,95 sélectionné), offsets animés t·0,014 px/ms (modules
+11 et 66) : les tirets circulent de la fiche vers la charge ; feeders jade
+×1,7 de largeur (bates), point de fiche arrondi, label de longueur au
+milieu du PLUS LONG segment (yp blush). Boucle d'animation cableAnim ~30
+i/s (kickCableAnim en fin de tick, s'éteint sans câble visible).
+
+Aimant mur (B) — wallSnap : port de bp/ba — projection du point sur le
+polygone room (pts ou rectangle), seuil max(0,2 m ; 16 px écran), face
+intérieure à 4 px écran (demi-bande 2,5 + jeu), normale vers le côté du
+point. Câblé sur : tracé cabdraw (chaque point s'accroche + anneau aimant
+cd.mag), poignée cabpt (le point glisse sur le mur — runPt blush) et les
+extrémités de finishCabDraw (fiche ancrée — ba). Maj = aimant coupé.
+Sucre de sondes __cabDrawGet.
+
+Sondes (C) — probe-r21 neuve (port 9435) : 10 checks — scène posée,
+alternances 77/503 px, contraste 24→82, ambre r>g>b (82/72,3/53,7), jade
+g−r 46, anim 343/503 px en 220 ms, snap cabpt [4,5 ; 0,05] = face
+(gap 0,053), cabdraw tout sur la face 9,95 + extrémité ancrée, anneau mag
+vu, 0 exception ; _reg28 → 38 sondes ; probe-r19 réancré après le redraw
+(pixels or/jade purs devenus caducs avec les passes alpha → détection de
+teinte : max r−b 40, jade g−r 63, 22/22) ; reg complète : 38/38.
+
+Propositions (D) — PROPOSITIONS.md à la racine : V1-V26 vidéo (marques au
+sol, trajectoires waypoints + barre de lecture + export, rails dolly
+Doorway 4,25 m/GFM-Primo 3,31 m avec sens de course et dollyHome, sliders
+3-12 m Mark 1/2, Jimmy Jib 12-30/Technocrane 15-50, mounts
+handheld→dolly, truss + accroche onTruss, vue caméra 3D, objectifs, shot
+list) ; A1-A4 directions visuelles (plateau nuit, papier technique, verre
+& néon, maquette d'atelier ; maquettes tools/_theme-{nuit,jour,jour-papier,
+verre-neon}.png — constat mesuré : les 7 thèmes DOM ne changent pas le
+canvas du plan, sol 18 19 22 identique nuit/jour ; le levier est « faire
+suivre le canvas au thème », prototypes A2/A3 par remap fillStyle/
+strokeStyle) + underlay photo ; I1-I14 interface (barre de
+mode contextuelle, en-tête inspecteur collant, favoris/recherche palette,
+Ctrl+K, statut enrichi).
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>

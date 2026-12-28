@@ -5,7 +5,7 @@
       circuits agrégés) et DATA.cordPlan (rallonges 25/10, feeders, mou) ;
    2. UI câble : btnCable → accent ; drag synthétique pointerdown/move/up
       → câble né (pts ≥ 2, ≥ 0,3 m) + inspecteur « Câble » ;
-   3. pixels : or #d9b36a sur le câble cord, jade #45c4b0 sur le feed ;
+   3. pixels : teinte or/jade des 2 passes R21 sur cord et feed (max r−b / g−r) ;
    4. clic sur le coude → sélection + inspecteur (longueur, rallonge,
       source → cible) ;
    5. re-clic + drag → poignée du point (Edit Cable Path) ;
@@ -178,15 +178,22 @@ async function main() {
     const rct = plan.getBoundingClientRect();
     const dpr = plan.width / rct.width;
     const g = plan.getContext("2d");
-    const near = (wx, wy, col, tol) => {
+    /* R21 réancrage : câbles peints en deux passes semi-transparentes (halo α 0,16
+       + cœur α 0,40, cf drawPowerPaths render.js) → plus de pixel à couleur pure ;
+       détection de teinte : max dans la boîte 11×11. Mélanges attendus sur sol :
+       or cœur ≈ (120,102,69) → r−b ≈ 50, halo seul ≈ 10 ; jade cœur ≈ (46,111,104)
+       → g−r ≈ 65, halo seul ≈ 23. Seuil 28. */
+    const best = (wx, wy, pred) => {
       const s = window.__w2s(wx, wy);
       const px = Math.round(s.x * dpr), py = Math.round(s.y * dpr);
       const x0 = Math.max(0, px - 5), y0 = Math.max(0, py - 5);
       const d = g.getImageData(x0, y0, Math.min(11, plan.width - x0), Math.min(11, plan.height - y0)).data;
+      let v = -999;
       for (let i = 0; i < d.length; i += 4) {
-        if (Math.abs(d[i] - col[0]) <= tol && Math.abs(d[i + 1] - col[1]) <= tol && Math.abs(d[i + 2] - col[2]) <= tol) return true;
+        const t = pred(d[i], d[i + 1], d[i + 2]);
+        if (t > v) v = t;
       }
-      return false;
+      return v;
     };
     const cab1 = S.cables.find(c => c.id === "${IDS.cab1}");
     const cab2 = S.cables.find(c => c.id === "${IDS.cab2}");
@@ -194,19 +201,19 @@ async function main() {
     const midSeg = pts => [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2];
     const m1 = midSeg(cab1.pts);
     const m2 = midSeg(cab2.pts);
-    const gold = near(m1[0], m1[1], [217, 179, 106], 48);
-    const jade = near(m2[0], m2[1], [69, 196, 176], 48);
+    const goldV = best(m1[0], m1[1], (r, gg, b) => (r >= gg && gg >= b ? r - b : -999));
+    const jadeV = best(m2[0], m2[1], (r, gg, b) => (gg > r ? gg - r : -999));
     /* sortie du mode câble pour les phases suivantes (sinon chaque clic relance cabDraw) */
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await new Promise(r => setTimeout(r, 150));
     const accOff = !document.getElementById("btnCable").classList.contains("accent");
-    return JSON.stringify({ gold: gold, jade: jade, m1: m1, m2: m2, dpr: dpr, accOff: accOff });
+    return JSON.stringify({ goldV: goldV, jadeV: jadeV, m1: m1, m2: m2, dpr: dpr, accOff: accOff });
   })()`);
   console.log("Phase 3 (pixels):", p3);
   let s3 = {};
   try { s3 = JSON.parse(p3); } catch (e) {}
-  ok("or #d9b36a sur le câble cord", s3.gold === true, JSON.stringify(s3.m1) + " dpr " + s3.dpr);
-  ok("jade #45c4b0 sur le feed", s3.jade === true, JSON.stringify(s3.m2));
+  ok("or #d9b36a 2 passes sur le câble cord (max r−b ≥ 28)", s3.goldV >= 28, "r−b " + s3.goldV + " @ " + JSON.stringify(s3.m1) + " dpr " + s3.dpr);
+  ok("jade #45c4b0 2 passes sur le feed (max g−r ≥ 28)", s3.jadeV >= 28, "g−r " + s3.jadeV + " @ " + JSON.stringify(s3.m2));
   ok("Escape → mode câble quitté (fin phase 3)", s3.accOff === true);
 
   /* ── Phase 4 : clic coude → sélection + inspecteur ── */
