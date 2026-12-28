@@ -739,23 +739,31 @@ void main() {
     const tS = (T.find(x => x.id === topId) || T[0] || {}).sleeve || "courte";
     const bS = (B.find(x => x.id === botId) || B[0] || {}).sleeve || "longue";
     garKey = key;
-    /* Manche : couverture 1 → 0 en fade entre f0 et f1 (|x| mètres maillage) */
-    const f0 = tS === "courte" ? 0.27 : 0.66, f1 = tS === "courte" ? 0.34 : 0.74;
+    /* Manche : couverture 1 → 0 en fade entre f0 et f1 (|x| mètres
+       maillage) — R18 : fade resserré (4 cm au lieu de 7-8 ; le dégradé
+       large peignait le haut du bras en bande boueuse semi-transparente)
+       et manche courte descendue à mi-biceps */
+    const f0 = tS === "courte" ? 0.38 : 0.71, f1 = tS === "courte" ? 0.42 : 0.745;
     const knee = bS === "courte";   /* short : s'arrête au genou */
     const P = restPos, G = garArr;
     for (let i = 0, v = 0; i < P.length; i += 3, v += 2) {
       const x = P[i], y = P[i + 1];
       const ax = x < 0 ? -x : x;
-      /* Haut : bande torse (hanches 0,84 → cou 1,58) ; sur le bras
-         (|x| au-delà de 0,135) la bande cède la place à la manche */
-      const yBand = sm((y - 0.84) / 0.12) * (1 - sm((y - 1.50) / 0.08));
+      /* Haut : bande torse ourlet 0,85→0,885 (pleine à la hanche 0,88)
+         → col 1,545→1,59 (cou 1,59) — R18 : l'ancien col (1,50→1,58)
+         mangeait le haut des épaules (1,47-1,55) à 32-68 % et la
+         poitrine haute ; sur le bras (|x| au-delà de 0,135) la bande
+         cède la place à la manche */
+      const yBand = sm((y - 0.85) / 0.035) * (1 - sm((y - 1.545) / 0.045));
       const gArm = sm((ax - 0.135) / 0.07);
       const slv = 1 - sm((ax - f0) / (f1 - f0));
       G[v] = yBand * (1 - gArm * (1 - slv));
-      /* Bas : pieds dénudés sous 0,09 → taille 0,82-0,96 ;
-         short : nu sous l'ourlet (fade genou 0,46 → 0,58, croissant :
-         0 à 0,46, 1 au-delà de 0,58 — les cuisses restent couvertes) */
-      let bot = (1 - sm((y - 0.82) / 0.14)) * sm((y - 0.09) / 0.07);
+      /* Bas : pieds nus sous 0,09 ; ceinture pleine sous 0,86, notre à
+         0,90 — R18 : le bas monte là où le haut est déjà pleine (plus de
+         creux semi-transparent 0,84-0,96 ; les deux masks se chevauchent
+         seulement là où le haut est quasi pleine, le bas dominant à la
+         ceinture) ; short : fade ourlet croissant 0,46→0,58 (tibias nus) */
+      let bot = (1 - sm((y - 0.86) / 0.04)) * sm((y - 0.09) / 0.07);
       if (knee) bot *= sm((y - 0.46) / 0.12);
       G[v + 1] = bot;
     }

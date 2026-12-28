@@ -1,4 +1,7 @@
 /* _reg28.js — régression complète avant commit (nom d'historique conservé).
+   R18 : 35 sondes — + probe-r18 (sections repliables, 6 presets sujets +
+   dédup des noms, row « Intégration » visage 3 modes, sync Gist mockée :
+   création, poussée de toutes les scènes, tirée LWW, tombstone).
    R16 : 33 sondes — + probe-r16 (objets portés ancrés sur la main : poignets
    handL/handR de draw3d sur la maille rendue aux 6 poses, dx conformes
    handOf·s·scaleX, alpha ancre > 8, étendue maille).
@@ -18,7 +21,7 @@ const LIST = [
   "faisceau", "faisceau2", "outlets", "catalogue", "p4a", "p4b", "p4c", "p4d",
   "alim", "materiel", "gear", "beam", "ombres", "soleil2", "exposition",
   "pratiques", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
-  "r11", "r12", "3d", "r13", "r14", "r15", "r16", "r17",
+  "r11", "r12", "3d", "r13", "r14", "r15", "r16", "r17", "r18",
 ];
 let pass = 0, fail = 0;
 const ko = [];
@@ -31,6 +34,6 @@ for (const p of LIST) {
   console.log("probe-" + p + " (exit " + code + ") :: " + last);
   if (code === 0) pass++; else { fail++; ko.push(p); }
 }
-console.log("\nRÉGRESSION 34 : " + pass + "/" + (pass + fail)
+console.log("\nRÉGRESSION " + LIST.length + " : " + pass + "/" + (pass + fail)
   + (fail ? "  — KO : " + ko.join(", ") : "  ✓"));
 process.exit(fail ? 1 : 0);

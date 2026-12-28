@@ -365,6 +365,17 @@ const UI = (() => {
   function addElement(kind, defId, wx, wy) {
     History.push(S);
     const el = DATA.makeElement(kind, defId, wx, wy);
+    /* R18 (2026-12-28) : nom unique pour les sujets — le même preset tiré
+       deux fois ne doit pas produire deux « Sujet (2) » ; on suffixe
+       (3), (4)… (les autres kinds gardent le nom du modèle) */
+    if (kind === "subject") {
+      const base = el.name.replace(/ \(\d+\)$/, "");
+      if (S.elements.some(e => e.name === el.name)) {
+        let n = 2;
+        while (S.elements.some(e => e.name === base + " (" + n + ")")) n++;
+        el.name = base + " (" + n + ")";
+      }
+    }
     if (kind === "light") el.rot = Math.atan2(wy - (currentSubject() || { y: wy }).y, wx - (currentSubject() || { x: wx }).x) + Math.PI;
     if (kind === "camera") {
       /* Auto-aim : la caméra vise le sujet au dépôt. (#2) une caméra
@@ -1056,6 +1067,7 @@ const UI = (() => {
       currentScene: () => S,
       currentId: () => S.id,
       sceneById: id => store.scenes[id],
+      scenes: () => store.scenes,   /* R18 : le Gist fait voyager TOUTES les scènes */
       applyRemote: applyRemoteScene,
     });
     Sync.start();
@@ -1205,9 +1217,15 @@ const UI = (() => {
       else if (qp.get("radar") === "1") setPvMode("radar");
       /* ?syncdb= & syncsecret= : config envoyée par l'autre appareil via le
          bouton « 📱 Envoyer au téléphone » de la modale ☁ (sync simplifiée,
-         2026-12-22) — posée, activée, puis l'URL est nettoyée. */
+         2026-12-22) — posée, activée, puis l'URL est nettoyée.
+         R18 : provider Gist — ?syncprovider=gist&synctoken=&syncgist=. */
       const pdb = qp.get("syncdb"), psc = qp.get("syncsecret");
-      if (pdb && psc) {
+      const ptok = qp.get("synctoken"), pgist = qp.get("syncgist");
+      if (qp.get("syncprovider") === "gist" && ptok) {
+        Sync.setConfig({ provider: "gist", token: ptok, gistId: pgist || "", on: true });
+        history.replaceState(null, "", location.pathname);
+        toast("☁ Sync Gist configurée depuis le lien");
+      } else if (pdb && psc) {
         Sync.setConfig({ db: pdb, secret: psc, on: true });
         history.replaceState(null, "", location.pathname);
         toast("☁ Sync configurée depuis le lien");
@@ -1729,45 +1747,107 @@ const UI = (() => {
     const st = Sync.state();
     const hhmmss = ms => (ms ? new Date(ms).toLocaleTimeString("fr-FR") : "—");
     body.innerHTML =
-      + '<p class="hint">Synchronise la scène courante entre PC et téléphone — REST pur sur un projet <b>Firebase</b> (Realtime Database), sans SDK. Le plus simple : <b>🎲 Générer</b> un secret, cochez <b>Activer</b>, puis <b>📱 Envoyer au téléphone</b> — ouvrez le lien sur le téléphone, la synchro se configure toute seule. (URL de la base : cuite dans l’appli une fois le projet Firebase créé ; sinon collez-la ici, une seule fois.)</p>'
-      + '<div class="insp-row"><label>URL de la base</label><input type="text" id="syncDb" placeholder="https://mon-projet-default-rtdb.firebaseio.com" value="' + esc(st.db) + '"></div>'
-      + '<div class="insp-row"><label>Secret de sync</label><input type="text" id="syncSecret" placeholder="ex. ma-cle-de-sync" value="' + esc(st.secret) + '"></div>'
+      '<p class="hint">Synchronise <b>toutes vos scènes</b> entre PC et téléphone. <b>GitHub Gist</b> (recommandé) : un token de jeton personnel (scope « gist ») collé une seule fois — l’appli crée un gist secret et s’en sert comme support. <b>Firebase</b> (ancienne voie) : URL de la base + secret. Puis cochez <b>Activer</b> et <b>📱 Envoyer au téléphone</b> — le lien configure l’autre appareil tout seul. La synchro part dès qu’une scène est <b>sauvegardée</b> et revient toutes les 15 s.</p>'
+      + '<div class="insp-row"><label>Mode</label><select id="syncProvider">'
+      + '<option value="gist">GitHub Gist — recommandé (zéro config)</option>'
+      + '<option value="firebase">Firebase (URL + secret)</option></select></div>'
+      + '<div id="syncGistBox">'
+      + '<div class="insp-row"><label>Token GitHub</label><input type="password" id="syncToken" autocomplete="off" placeholder="ghp_… ou github_pat_… (scope « gist »)"></div>'
+      + '<div class="insp-row"><label>Gist</label><input type="text" id="syncGistId" readonly placeholder="— (créé à la première connexion)"></div>'
+      + '</div>'
+      + '<div id="syncFbBox">'
+      + '<div class="insp-row"><label>URL de la base</label><input type="text" id="syncDb" placeholder="https://mon-projet-default-rtdb.firebaseio.com"></div>'
+      + '<div class="insp-row"><label>Secret de sync</label><input type="text" id="syncSecret" placeholder="ex. ma-cle-de-sync"></div>'
+      + '</div>'
       + '<div class="insp-row"><label>Envoyer au téléphone</label><input type="text" id="syncLink" readonly placeholder="Lien de configuration à ouvrir sur le téléphone"></div>'
-      + '<div class="insp-row"><label>Activer</label><input type="checkbox" id="syncOn"' + (st.on ? " checked" : "") + '></div>'
+      + '<div class="insp-row"><label>Activer</label><input type="checkbox" id="syncOn"></div>'
       + '<div id="syncState" class="insp-info"></div>'
       + '<div class="modal-actions" style="margin-top:12px">'
+      + '<button id="syncCreate" class="mbtn">☁ Créer / connecter</button>'
+      + '<button id="syncNew" class="mbtn">✚ Nouveau gist</button>'
       + '<button id="syncGen" class="mbtn">🎲 Générer</button>'
       + '<button id="syncSend" class="mbtn">📱 Envoyer au téléphone</button>'
       + '<button id="btnSyncPush" class="mbtn">⬆ Pousser maintenant</button>'
       + '<button id="btnSyncPull" class="mbtn">⬇ Tirer maintenant</button>'
       + '<span id="syncMsg" class="hint"></span></div>';
+    $("syncProvider").value = st.provider === "firebase" ? "firebase" : "gist";
+    $("syncToken").value = st.token || "";
+    $("syncGistId").value = st.gistId || "";
+    $("syncDb").value = st.db || "";
+    $("syncSecret").value = st.secret || "";
+    $("syncOn").checked = !!st.on;
+    const boxes = () => {
+      const g = $("syncProvider").value !== "firebase";
+      $("syncGistBox").style.display = g ? "" : "none";
+      $("syncFbBox").style.display = g ? "none" : "";
+      $("syncGen").style.display = g ? "none" : "";
+    };
     const line = () => {
       const s2 = Sync.state();
-      $("syncState").innerHTML = (s2.ready ? "☁ actif" : (s2.db && s2.secret) ? "☁ en pause (cochez Activer)" : "☁ non configuré")
+      const g2 = s2.provider !== "firebase";
+      $("syncState").innerHTML = (s2.ready
+          ? (g2 && s2.gistId ? "☁ actif — gist " + esc(s2.gistId) : "☁ actif")
+          : g2 ? (s2.token ? "☁ en pause (cochez Activer)" : "☁ token GitHub à coller")
+               : (s2.db && s2.secret) ? "☁ en pause (cochez Activer)" : "☁ non configuré")
         + (s2.lastPush ? " · poussé à " + hhmmss(s2.lastPush) : "")
         + (s2.lastPull ? " · tiré à " + hhmmss(s2.lastPull) : "")
         + (s2.lastErr ? " · <span class=\"bil-warn\">⚠ " + esc(s2.lastErr) + "</span>" : "");
     };
     const applyCfg = () => {
-      Sync.setConfig({ db: $("syncDb").value, secret: $("syncSecret").value, on: $("syncOn").checked });
+      Sync.setConfig({
+        provider: $("syncProvider").value === "firebase" ? "firebase" : "gist",
+        db: $("syncDb").value, secret: $("syncSecret").value,
+        token: $("syncToken").value, gistId: $("syncGistId").value,
+        on: $("syncOn").checked,
+      });
       line();
     };
+    boxes();
+    $("syncProvider").addEventListener("change", () => { boxes(); applyCfg(); });
     $("syncDb").addEventListener("change", applyCfg);
     $("syncSecret").addEventListener("change", applyCfg);
+    $("syncToken").addEventListener("change", applyCfg);
     $("syncOn").addEventListener("change", applyCfg);
-    /* 🎲 Générer un secret (sync simplifiée, 2026-12-22) */
+    /* ☁ Créer / connecter (R18) : pose le token, crée le gist secret
+       (toutes les scènes locales dedans) ou vérifie une connexion. */
+    $("syncCreate").onclick = async () => {
+      $("syncProvider").value = "gist"; boxes();
+      $("syncOn").checked = true;
+      applyCfg();
+      const before = Sync.config().gistId;
+      $("syncMsg").textContent = "connexion au gist…";
+      const r = await Sync.gistConnect($("syncToken").value);
+      const after = Sync.config().gistId;
+      $("syncGistId").value = after;
+      $("syncMsg").textContent = r === "off"
+        ? "collez d'abord un token GitHub (scope « gist »)"
+        : (!before && after) ? "gist créé ✓ — toutes les scènes ont été poussées"
+        : after ? "gist connecté ✓" : "…";
+      line();
+    };
+    /* ✚ Nouveau gist : détache l'identifiant courant (le token reste) */
+    $("syncNew").onclick = () => {
+      $("syncGistId").value = "";
+      applyCfg();
+      $("syncMsg").textContent = "gist déconnecté — « Créer / connecter » en créera un nouveau";
+      line();
+    };
+    /* 🎲 Générer un secret (Firebase, 2026-12-22) */
     $("syncGen").onclick = () => {
       $("syncSecret").value = "cle-" + Math.random().toString(36).slice(2, 10);
       applyCfg();
       line();
     };
-    /* 📱 Envoyer au téléphone : lien ?syncdb&syncsecret copié dans le
-       presse-papiers (repli : champ sélectionnable à copier à la main) */
+    /* 📱 Envoyer au téléphone : lien copié dans le presse-papiers (repli :
+       champ sélectionnable à copier à la main) */
     $("syncSend").onclick = async () => {
       applyCfg();
       const c2 = Sync.config();
-      if (!c2.db || !c2.secret) {
-        $("syncMsg").textContent = "renseignez l'URL de la base et un secret d'abord";
+      const g2 = c2.provider !== "firebase";
+      if (g2 ? !c2.token : !(c2.db && c2.secret)) {
+        $("syncMsg").textContent = g2
+          ? "collez le token GitHub d'abord"
+          : "renseignez l'URL de la base et un secret d'abord";
         return;
       }
       const link = Sync.phoneLink();
@@ -3142,19 +3222,44 @@ const UI = (() => {
     box.appendChild(head);
     Render.drawElementIcon(icoCv, el, 34);
 
+    /* R18 (2026-12-28) : sections repliables — sec(title) pose un titre
+       CLIQUABLE (chevron en CSS ::before, textContent reste le titre nu
+       pour les sondes) suivi d'un corps div.insp-sec-body qui reçoit tout
+       ce qui est construit ensuite : row() et les appendChild directs de
+       section passent par « cur ». L'état de repli par titre persiste en
+       localStorage (lumaplans:secfold) et survit aux rebuilds. */
+    let foldMap;
+    try { foldMap = JSON.parse(localStorage.getItem("lumaplans:secfold") || "{}") || {}; }
+    catch (e) { foldMap = {}; }
+    let cur = box;
     const row = (label, control) => {
       const r = document.createElement("div");
       r.className = "insp-row";
       const l = document.createElement("label"); l.textContent = label;
       r.appendChild(l); r.appendChild(control);
-      box.appendChild(r);
+      cur.appendChild(r);
       return r;
     };
     const sec = title => {
       const d = document.createElement("div");
       d.className = "insp-sec-title";
       d.textContent = title;
+      const b = document.createElement("div");
+      b.className = "insp-sec-body";
+      const apply = folded => {
+        d.classList.toggle("folded", folded);
+        d.title = folded ? "Déplier « " + title + " »" : "Replier « " + title + " »";
+        b.hidden = folded;
+      };
+      apply(!!foldMap[title]);
+      d.addEventListener("click", () => {
+        foldMap[title] = !d.classList.contains("folded");
+        try { localStorage.setItem("lumaplans:secfold", JSON.stringify(foldMap)); } catch (e) {}
+        apply(!!foldMap[title]);
+      });
       box.appendChild(d);
+      box.appendChild(b);
+      cur = b;
     };
     const num = (val, min, max, step, fn) => {
       const i = document.createElement("input");
@@ -3305,6 +3410,18 @@ const UI = (() => {
          c'est le point de vue caméra). */
       row("Modèle 3D/2D", sel([["buste", "Buste détaillé"], ["mannequin", "Mannequin 2,5D"]],
         el.model || "buste", v => { el.model = v; }));
+      /* R18 : avec plusieurs sujets, basculer l'aperçu depuis l'inspecteur
+         (le menu contextuel l'a déjà ; la bibliothèque ne montre que le
+         sujet déposé en dernier) */
+      if (S.elements.filter(e => e.kind === "subject").length > 1) {
+        row("Aperçu", (() => {
+          const b = document.createElement("button");
+          b.type = "button"; b.className = "insp-btn";
+          b.textContent = "Afficher dans l'aperçu";
+          b.addEventListener("click", () => { previewSubjectId = el.id; requestRender(); });
+          return b;
+        })());
+      }
 
       sec("Visage");
       row("Sexe", sel(DATA.SEXES.map(x => [x.id, x.name]).sort((a, b) => byLabel(a[1], b[1])),
@@ -3319,6 +3436,13 @@ const UI = (() => {
       row("Lunettes", sel(DATA.GLASSES.map(g => [g.id, g.name]),
         el.glasses || "", v => { el.glasses = v; }));
       row("Peau", colorRow(DATA.SKINS, el.skin || DATA.SKINS[0], v => { el.skin = v; }));
+      /* R18 (chantier 4) : intégration du visage sur la maille (portrait) —
+         traits posés à plat, contours fondus ou relief multiply dans
+         l'ombrage du maillage. */
+      row("Intégration", sel([["pose", "Posée — traits vectoriels"],
+        ["fondu", "Fondu — contours adoucis"],
+        ["estompe", "Estompée — relief lumière"]],
+        el.faceMode || "pose", v => { el.faceMode = v; }));
 
       /* R17 (2026-12-27) : vestiaire — menus déroulants Haut / Bas.
          Chaque style a sa couleur libre (colorRow) : l'éclairage de la
@@ -3423,7 +3547,7 @@ const UI = (() => {
               + cbC.wh + " Wh × 90 % ÷ " + camW + " W) · " + String(cbC.kg).replace(".", ",") + " kg · " + cbC.mount
             : "")
         : "—";
-      box.appendChild(diC);
+      cur.appendChild(diC);
       /* Mise au point (it8) : 0 = auto sur le sujet lié, sinon distance
          manuelle en mètres — le flou de l'aperçu suit le cercle de confusion. */
       row("Mise au point", rng(el.focus || 0, 0, 20, 0.05, v => { el.focus = v; },
@@ -3639,7 +3763,7 @@ const UI = (() => {
         const dw = document.createElement("div");
         dw.className = "insp-info";
         wbDw = dw;
-        box.appendChild(dw);
+        cur.appendChild(dw);
         wbSync();
       }
       /* Mesure d'exposition face au sujet */
@@ -3660,7 +3784,7 @@ const UI = (() => {
           + (profC ? "<br>Profil : " + profC.name + " · latitude " + profC.stops.toFixed(1).replace(".", ",")
             + " IL avant brûlage · EV correcte ± " + bandI.toFixed(2).replace(".", ",")
             + " IL · zebres ≥ " + profC.zebra + " %" : "");
-        box.appendChild(d);
+        cur.appendChild(d);
       }
     }
 
@@ -3683,8 +3807,12 @@ const UI = (() => {
       sec("Lumière — couleur");
       const cctMin = model.cct[0], cctMax = model.cct[1];
       if (cctMin === cctMax) {
-        row("Température", document.createElement("div"));
-        const d = box.lastChild.lastChild;
+        /* R18 : la cible est la row renvoyée par row() — l'ancien
+           box.lastChild.lastChild visait la row elle-même depuis que
+           les rows vivent dans .insp-sec-body (et son textContent
+           effaçait le label). */
+        const rT = row("Température", document.createElement("div"));
+        const d = rT.lastChild;
         d.textContent = model.cct[0] + " K (fixe)";
         d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
       } else {
@@ -3818,7 +3946,7 @@ const UI = (() => {
           ? "≈ <span class='mono'>" + (bAtt.wh * 0.9 / wEff).toFixed(1).replace(".", ",") + " h</span> à fond ("
             + bAtt.wh + " Wh × 90 % ÷ " + wEff + " W) · " + String(bAtt.kg).replace(".", ",") + " kg"
           : "Éteinte — autonomie à recalculer à l'allumage";
-        box.appendChild(di);
+        cur.appendChild(di);
       }
 
       sec("Lumière — position");
@@ -3930,14 +4058,14 @@ const UI = (() => {
         });
         bRow.appendChild(bCalc); bRow.appendChild(bPlace); bRow.appendChild(bNow);
         calcBox.appendChild(bRow);
-        box.appendChild(calcBox);
+        cur.appendChild(calcBox);
         const sunHint = document.createElement("div");
         sunHint.className = "insp-info";
         sunHint.innerHTML = "Azimut vrai depuis le Nord pour la date/heure et le lieu "
           + "donnés — <b>cap</b> = boussole du haut du plan (0 = Nord en haut). "
           + "« Placer » déplace la lumière soleil au-delà de la paroi visée "
           + "(polygone tracé : bord + 2 m ; sinon " + (Math.max(S.room.w, S.room.h) * 0.6 + 2).toFixed(1) + " m du centre).";
-        box.appendChild(sunHint);
+        cur.appendChild(sunHint);
       } else {
         row("Hauteur", rng(el.height, 0.4, 4.5, 0.05, v => { el.height = v; }, v => v.toFixed(2) + " m"));
         /* Inclinaison + repère 0° (it8) : trait et légende sous la piste à
@@ -3981,7 +4109,7 @@ const UI = (() => {
           + "Faisceau : <span class='mono'>" + R.spread.toFixed(0) + "°</span> · Ω <span class='mono'>" + R.omega.toFixed(2) + " sr</span> · rétention <span class='mono'>×" + R.gain.toFixed(2) + "</span><br>"
           + "Éclairement à 2 m : <span class='mono'>" + Math.round(Light.intensityAt(R, R.x + R.dir.x * 2, R.y + R.dir.y * 2, 0.8)).toLocaleString("fr-FR") + "</span> lux (relatifs)<br>"
           + "Portée utile (100 lx) : <span class='mono'>" + Light.reachOf(R, 100).toFixed(1).replace(".", ",") + " m</span>";
-      box.appendChild(info);
+      cur.appendChild(info);
     }
 
     if (el.kind === "furniture") {
@@ -4027,7 +4155,7 @@ const UI = (() => {
         infT.innerHTML = (stI ? "Monté sur <b>" + esc(stI.name) + "</b>" : "Pied intégré")
           + " — " + (gdI.ph ? "haut" : "centre") + " à <span class='mono'>"
           + (+el.height).toFixed(2).replace(".", ",") + " m</span>";
-        box.appendChild(infT);
+        cur.appendChild(infT);
       }
       if (gdI && gdI.cutTilt) {
         /* R11 : cutter bash — toile inclinée, montage sur un pied de la
@@ -4042,7 +4170,7 @@ const UI = (() => {
         infC.className = "insp-info";
         infC.innerHTML = (stC ? "Monté sur <b>" + esc(stC.name) + "</b>" : "Pied intégré")
           + " — toile inclinée (cut bas)";
-        box.appendChild(infC);
+        cur.appendChild(infC);
       }
       if (el.defId === "boom") {
         row("Bras", rng(el.arm, 0.4, 1.6, 0.05, v => { el.arm = v; }, v => v.toFixed(2) + " m"));
@@ -4087,7 +4215,7 @@ const UI = (() => {
         infP.innerHTML = "<b>Pratique</b> · source ponctuelle " + gdI.emit.lm + " lm · " + gdI.emit.cct + " K<br>"
           + "Émission à " + (gdI.emit.h || 1.2) + " m — ≈ " + pct1M.toFixed(1).replace(".", ",") + " % d'exposition à 1 m (face)<br>"
           + "E = lm / 4π·d² — sans faisceau, sans orientation";
-        box.appendChild(infP);
+        cur.appendChild(infP);
       }
       if (gdI && gdI.block === 1 && !gdI.bounce) {
         /* R2 (2026-12-25) : grip tissu — hauteur sur pied (pilote l'occultation

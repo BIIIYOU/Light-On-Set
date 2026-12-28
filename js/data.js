@@ -976,6 +976,14 @@ const DATA = (() => {
   const SUBJECTS = [
     { id:"sub-solo", name:"Sujet",     sub:"Interview / présentateur", height:1.72, shoulders:0.46, headR:0.105, sex:"homme", hair:"court",  hairColor:"#33291f", beard:"none" },
     { id:"sub-duo",  name:"Sujet (2)", sub:"Deuxième intervenant",     height:1.68, shoulders:0.44, headR:0.10,  sex:"femme", hair:"carre",  hairColor:"#4a3527", beard:"none" },
+    /* R18 (2026-12-28) : au-delà de deux sujets — quatre presets de plus
+       (tailles, sexes, coiffures, barbes) ; addElement déduplique les noms
+       quand le même preset est tiré plusieurs fois. La vue 3D et le plan
+       dessinent déjà chaque sujet par élément (boucle + draw3DEl). */
+    { id:"sub-3", name:"Sujet (3)", sub:"Troisième intervenant",   height:1.90, shoulders:0.50, headR:0.107, sex:"homme", hair:"ras",     hairColor:"#171310", beard:"courte" },
+    { id:"sub-4", name:"Sujet (4)", sub:"Invitée / petite taille", height:1.60, shoulders:0.40, headR:0.094, sex:"femme", hair:"long",    hairColor:"#6e4a2f", beard:"none" },
+    { id:"sub-5", name:"Sujet (5)", sub:"Invité / corpulence",     height:1.79, shoulders:0.48, headR:0.104, sex:"homme", hair:"afro",    hairColor:"#171310", beard:"stubble" },
+    { id:"sub-6", name:"Sujet (6)", sub:"Invitée / lunettes",      height:1.67, shoulders:0.42, headR:0.097, sex:"femme", hair:"chignon", hairColor:"#9c6b3e", beard:"none", glasses:1 },
   ];
   const SKINS = ["#e9bd9d","#d9a17c","#bd8258","#94603c","#63412a"];
   const SHIRTS = ["#4a6d8c","#7c4a5e","#5e7c4a","#8c7a4a","#54585f","#7d5a8c","#b0b4bb"];

@@ -2455,6 +2455,85 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       ajoutée à la liste) : 34/34.
     sw **v73**.
 
+64. **R18 — Tee-shirt opaque, sections repliables, sujets multiples,
+    intégration du visage et sync Gist** —
+    Demande utilisateur (verbatim) : « Pas mal. \n\nLe tee shirt ne recouvre
+    pas la zone qu'il devrait recouvrir et il semble transparent. Si tu peux
+    régler ca en gardant les effets de lumière dessus qui sont super fais le.
+    \nFais des menus déroulants que tu peux choisir de ne pas dérouler
+    notamment pour les vetements (mais pour tous les menus "generaux" aussi)
+    pour que l'appli soit plus "propre".\nDonne la possibilité de créer plus
+    de sujets que deux.\nSi tu peux, proposes moi d'autres intégrations du
+    visage avec d'autres visages. on voit vraiment que le visage est juste
+    "posé" sur le sujet en transparence. reste simple mais fais des
+    propositions différentes en me montrant les images démo dans la
+    conversation.\nTrouve un moyen pour que la synchronisation des scènes
+    sauvegardées soient beaucoup plus simples. Dès que l'on save la scène ou
+    que l'on clique sur "sync" je veux que l'appli tel et PC puissent accéder
+    directement a mes scenes sauvegardées.\nVérifie l'appli, la diffusion de
+    la lumière, le code en général, fais d'autres propositions si tu veux pour
+    que l'on puisse sortir la V1 de la meilleure application de simulation de
+    scène vidéo. Courage ! » Cinq chantiers.
+    - **Tee-shirt (masque aGar resserré)** — `js/meshmannequin.js`
+      setGarment : bande torse yBand = sm((y−0,85)/0,035)·(1−sm((y−1,545)/
+      0,045)), bas bot = (1−sm((y−0,86)/0,04))·sm((y−0,09)/0,07), fades de
+      manche resserrées 0,38→0,42 (courte) et 0,71→0,745 (longue), ourlet du
+      short inchangé — épaules, haut des bras, cou et hanche pleine peinture
+      là où le fade R17 laissait 84 % et une zone boueuse ; le shader de
+      fragment reste en Reinhard(alb·L) → les effets de lumière sur le tissu
+      sont conservés. Mesuré avant/après (tools/_r18-gar.js, CDP 9421,
+      _r18-gar-before/after.png) ; probe-r17 **19/19** ×2.
+    - **Sections repliables** — `js/ui.js` : sec(title) reconstruit — titre
+      CLIQUABLE (chevron en CSS ::before ▾/▸ via la classe .folded,
+      textContent reste le titre nu pour les sondes) suivi d'un corps
+      div.insp-sec-body ; row() et les 10 appendChild directs de sections
+      passent par « cur » (la cible courante) ; l'état de repli par titre
+      persiste en localStorage (lumaplans:secfold) et survit aux rebuilds.
+      CSS : .insp-sec-title / .folded / .insp-sec-body[hidden].
+    - **Sujets multiples** — `js/data.js` : SUBJECTS 6 presets (sub-3 ras
+      1,90 barbe courte, sub-4 long 1,60, sub-5 afro 1,79 stubble, sub-6
+      chignon 1,67 lunettes) ; addElement déduplique les noms de sujets
+      (suffixe (2), (3)…) ; row « Aperçu » (« Afficher dans l'aperçu ») dans
+      la section Sujet dès qu'il y a plus d'un sujet ; la vue 3D et le plan
+      dessinaient déjà N sujets par élément.
+    - **Intégration du visage** — `js/render.js` : trois modes
+      subj.faceMode dans le portrait (row « Intégration » de la section
+      Visage) — « pose » (traits vectoriels à plat, historique), « fondu »
+      (ctx.filter blur max(0,8, R·0,014) px + globalAlpha 0,92 : les contours
+      épousent l'ombrage du maillage), « estompe » (globalCompositeOperation
+      multiply : les traits TEINTENT l'ombrage mesh, relief gravé dans la
+      peau) ; enveloppe save/restore des sourcils à la barbe, passes lumière
+      (orbites, dégradés screen, côté sombre, rim, sousurface, catchlights)
+      par-dessus en mode normal. Démos tools/_r18-face.js (renderPreview
+      offscreen 960×600, CDP 9422) → _r18-face-A/B/C.png ; diffs mesurés
+      (tools/_r18-facediff.js, décodeur PNG inline) : A→C 3017 px modifiés,
+      carte 100 % confinée aux traits (yeux/sourcils, nez, bouche) — ni
+      cheveux, ni fond, ni peau.
+    - **Sync GitHub Gist (zéro configuration)** — `js/sync.js` réécrit :
+      DEUX providers au choix dans la modale ☁ — **Gist** (recommandé : un
+      token de jeton personnel scope « gist » collé une seule fois, l'appli
+      crée elle-même un gist secret scenes.json = { v, at, scenes } et s'en
+      sert comme support ; fusion LWW par scène au push, TOUTES les scènes
+      du store voyagent via le hook scenes()) et **Firebase** (ancienne voie,
+      conservée : détection legacy — une base cuite → firebase, sinon
+      gist). Poussée dès qu'une scène est sauvegardée (Scene.persist
+      monkey-patché, debounce 2 s) + « Pousser maintenant » ; tirée au boot +
+      sondage 15 s + « Tirer maintenant » ; tombstones { deleted: 1 } ;
+      anti-boucle via saveStore. phoneLink étendu :
+      ?syncprovider=gist&synctoken=&syncgist= (lus au boot par ui.js).
+      Modale ☁ réécrite : Mode (select), token, « ☁ Créer / connecter »
+      (création automatique du gist + poussée de tout), « ✚ Nouveau gist »,
+      état provider-aware. gh() : Bearer token, POST/PATCH/GET api.github.com
+      (CORS ouvert par GitHub).
+    - **Sondes** — **probe-r18 neuve** (9423) : **15/15** — sujets (6
+      presets, dédup des noms via la palette, row « Aperçu »), visage (row
+      « Intégration » 3 modes, faceMode posé), sections (titres, repli/
+      déplie, persistance), sync Gist mockée (modale, création + poussée de
+      toutes les scènes, phoneLink, tirée LWW, tombstone, __syncState,
+      zéro exception page) ; régression **35 sondes** (probe-r18 ajoutée à
+      la liste) : 35/35.
+    sw **v74**.
+
 ---
 
 ## Structure du projet

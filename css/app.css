@@ -248,8 +248,19 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: var(-
   font-size: 9.5px; letter-spacing: 1.5px; text-transform: uppercase;
   color: var(--txt-faint); margin: 10px 0 6px;
   display: flex; align-items: center; gap: 6px;
+  /* R18 (2026-12-28) : titre cliquable — chevron en pseudo-élément (le
+     textContent reste le titre nu pour les sondes), corps repliable */
+  cursor: pointer; user-select: none;
 }
+.insp-sec-title::before {
+  content: "▾"; font-size: 9px; width: 10px; text-align: center;
+  color: var(--txt-dim); letter-spacing: 0;
+}
+.insp-sec-title.folded::before { content: "▸"; }
+.insp-sec-title.folded { margin-bottom: 10px; }
+.insp-sec-title:hover { color: var(--txt-dim); }
 .insp-sec-title::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.insp-sec-body[hidden] { display: none; }
 .insp-row {
   display: grid; grid-template-columns: 88px 1fr; align-items: center;
   gap: 8px; margin-bottom: 5px;

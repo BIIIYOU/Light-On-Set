@@ -3012,6 +3012,23 @@ const Render = (() => {
       ctx.restore();
     }
 
+    /* R18 (2026-12-28, chantier 4) : intégration du VISAGE sur la maille —
+       trois modes (subj.faceMode, ligne « Intégration » de l'inspecteur) :
+       « pose » — traits vectoriels à plat (historique) ; « fondu » — flou
+       doux + alpha 0,92 : les contours épousent l'ombrage du maillage au
+       lieu de le recouper ; « estompe » — composite multiply : les traits
+       TEINTENT l'ombrage mesh (relief gravé dans la peau) au lieu de le
+       poser dessus. L'enveloppe court des sourcils à la barbe ; les passes
+       lumière (orbites, dégradés screen, côté sombre, rim, sousurface,
+       catchlights) restent par-dessus en mode normal. */
+    const faceMode = subj.faceMode || "pose";
+    if (faceMode !== "pose") {
+      ctx.save();
+      if (faceMode === "fondu") ctx.filter = "blur(" + Math.max(0.8, R * 0.014).toFixed(2) + "px)";
+      if (faceMode === "estompe") ctx.globalCompositeOperation = "multiply";
+      if (faceMode === "fondu") ctx.globalAlpha = 0.92;
+    }
+
     /* Sourcils (teintés comme les cheveux, assombris) */
     const hn2 = parseInt(hc.slice(1), 16);
     const browCol = "rgba(" + Math.round(((hn2 >> 16) & 255) * 0.62) + ","
@@ -3298,6 +3315,8 @@ const Render = (() => {
         }
       }
     }
+
+    if (faceMode !== "pose") ctx.restore();   /* fin R18 : enveloppe du visage */
 
     /* Ombres des orbites (lumière haute → orbites sombres) */
     if (info.key) {
