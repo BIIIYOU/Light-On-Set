@@ -244,6 +244,26 @@ async function main() {
        preview), peau au col ≈ 0,67 R. R14 : maille nue → classe 1. */
     const pctx = cv.getContext("2d", { willReadFrequently: true });
     out.chestPx = window.__px.px(pctx, Math.round(mk.cx), Math.round(mk.cy + 0.8 * mk.R));
+    out.segs = seg.map(s => s.c + ":" + s.y0 + "-" + s.y1).join(" ");
+    const dAt = (dx, dy) => { const d = pctx.getImageData(Math.round(mk.cx + dx * mk.R), Math.round(mk.cy + dy * mk.R), 1, 1).data; return d[0] + "/" + d[1] + "/" + d[2]; };
+    out.faceRgb = [dAt(0, -0.5), dAt(0.25, 0), dAt(0, 0.35), dAt(0, 0.8), dAt(0, 1.1)].join(" ");
+    /* R19 : peau par défaut — les traits vivent dans la texture du maillage
+       (meshmannequin.paintFace, base transparente mixée à l'albédo) : la
+       mâchoire rend l'albédo mesh éclairé (joue 130/119/106, r−b 24) — sous
+       le seuil r−b > 30 de cls 1 calé sur la peau 2.5D, et la bande classe 1
+       du passage vectoriel pose (146-151) a disparu. « Peau chaude étendue »
+       (r−b ≥ 18) : dernière ligne chaude au-dessus du col — vaut dans les
+       deux modes (pose : bande vectorielle OU albédo ; peau : albédo seul). */
+    let skinB = -1;
+    const yEnd = out.shirtTop > 0 ? out.shirtTop : cv.height;
+    for (let y = Math.round(mk.cy); y < yEnd; y++) {
+      const d = pctx.getImageData(Math.round(mk.cx), y, 1, 1).data;
+      const r0 = d[0], g0 = d[1], b0 = d[2];
+      const mx0 = Math.max(r0, g0, b0), mn0 = Math.min(r0, g0, b0);
+      const sat0 = mx0 === 0 ? 0 : (mx0 - mn0) / mx0;
+      if (r0 > g0 && g0 > b0 && r0 > 90 && sat0 < 0.55 && (r0 - b0) >= 18) skinB = y;
+    }
+    out.skinBottomExt = skinB;
     return JSON.stringify(out);
   })()`));
   console.log("-- 2 : pixels visualisateur --");
@@ -361,12 +381,16 @@ async function main() {
          Math.abs(p1.hwHip - p0.bw3) <= 3.5)) &&
     /* p2 : visualisateur (renderPreview non rewiré R13d — sémantique R conservée) */
     (p2.mesh
-      /* R17 : buste vêtu — 0,8 R sous les yeux = torse en chemise teinte,
-         classe 4 à l'ambiance du preview (mesuré (109,99,85)) ; la peau
-         s'arrête au col : skinBottom ≈ 0,67 R (plage [0,45 ; 1,05]).
+      /* R19 (peau par défaut) : buste vêtu — 0,8 R sous les yeux = torse en
+         chemise teinte, classe 4 à l'ambiance du preview ; la peau (traits
+         dans la texture, mâchoire = albédo mesh éclairé, r−b ≈ 24 sous le
+         seuil cls 1) s'arrête au col : skinBottomExt ≈ 0,93 R, plage
+         [0,45 ; 1,05], col strictement sous la peau. R17 (pose) : bande
+         classe 1 vectorielle ≈ 0,67 R — la plage couvre les deux modes.
          R14 : maille nue → classe 1 (pas fond ni chemise bleue). */
       ? (p2.chestPx !== 0 &&
-         (p2.skinBottom - p2.cy) / p2.R >= 0.45 && (p2.skinBottom - p2.cy) / p2.R <= 1.05)
+         (p2.skinBottomExt - p2.cy) / p2.R >= 0.45 && (p2.skinBottomExt - p2.cy) / p2.R <= 1.05 &&
+         p2.shirtTop > p2.skinBottomExt)
       : (Math.abs(p2.hwBottom - 0.78 * p2.kW * p2.R) <= 3 &&
          (p2.skinBottom - p2.cy) / p2.R >= 0.9 && (p2.skinBottom - p2.cy) / p2.R <= 1.3 &&
          p2.shirtTop >= p2.skinBottom)) &&

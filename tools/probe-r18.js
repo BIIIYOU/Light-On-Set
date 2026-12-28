@@ -1,8 +1,9 @@
 /* probe-r18.js — sondes de régression R18 (2026-12-28)
-   15 checks sur les 4 chantiers :
+   16 checks sur les 4 chantiers (+ B4 chantier D R19) :
      A  sections repliables (titres cliquables, corps hidden, foldMap LS)
-     B  sujets (6 presets DATA, dédup des noms via la palette, row Aperçu)
-     C  intégration visage (row « Intégration », 3 modes, faceMode posé)
+     B  sujets (6 presets DATA, dédup des noms via la palette, bouton
+        « ➕ Ajouter un sujet », row Aperçu)
+     C  intégration visage (row « Intégration », 4 modes R19, faceMode posé)
      D  sync Gist (modale ☁, fetch mocké GitHub : création, poussée de
         TOUTES les scènes, phoneLink, tirée LWW, tombstone, état)
      E  aucune exception page pendant le run
@@ -97,7 +98,10 @@ async function main() {
     if (!tab) return JSON.stringify({ err: "onglet Sujets introuvable" });
     tab.click();
     await new Promise(r => setTimeout(r, 150));
-    const items = document.querySelectorAll(".pal-item");
+    /* R19 : le 1er .pal-item de l'onglet est « ➕ Ajouter un sujet »
+       (handler click), pas un preset (handler pointerdown/glisser) —
+       cibler les presets pour le test de dédup. */
+    const items = [...document.querySelectorAll(".pal-item")].filter(x => !x.classList.contains("pal-add"));
     if (items.length < 2) return JSON.stringify({ err: "pal-item " + items.length });
     const it = items[0];
     const click = () => {
@@ -110,18 +114,26 @@ async function main() {
     click();
     await new Promise(r => setTimeout(r, 120));
     const subs = UI.scene.elements.filter(e => e.kind === "subject");
-    const added = subs.slice(before);
-    const names = added.map(e => e.name);
-    const allNames = subs.map(e => e.name);
+    const names = subs.slice(before).map(e => e.name);
+    /* R19 chantier D : le bouton « ➕ Ajouter un sujet » en un tap */
+    const addIt = document.querySelector(".pal-item.pal-add");
+    if (addIt) addIt.click();
+    await new Promise(r => setTimeout(r, 150));
+    const subs2 = UI.scene.elements.filter(e => e.kind === "subject");
+    const allNames = subs2.map(e => e.name);
     const apercu = [...document.querySelectorAll(".insp-row")]
       .some(r => { const l = r.querySelector("label"); return l && l.textContent === "Aperçu"; });
-    return JSON.stringify({ names: names, uniq: new Set(allNames).size === allNames.length, apercu: apercu, total: subs.length });
+    return JSON.stringify({ names: names, uniq: new Set(allNames).size === allNames.length, apercu: apercu,
+                            total: subs2.length, before: before, hasAdd: !!addIt });
   })()`);
   if (o.err) check("B2 dédup des noms (2 ajouts même preset)", false, o.err);
   else {
     const dedup = o.names.length === 2 && o.names.every(x => /^Sujet/.test(x)) && o.uniq;
     check("B2 dédup des noms (2 ajouts même preset)", dedup, o.names.join(" + "));
     check("B3 row « Aperçu » inspecteur (>1 sujet)", o.apercu === true, "total " + o.total);
+    check("B4 bouton « ➕ Ajouter un sujet » (R19)",
+      o.hasAdd === true && o.total === o.before + 3 && o.uniq,
+      "total " + o.total + " (avant " + o.before + ")");
   }
 
   /* ══ C — intégration visage ══ */
@@ -138,10 +150,10 @@ async function main() {
     const subj = UI.scene.elements.filter(e => e.kind === "subject").slice(-1)[0];
     return JSON.stringify({ opts: opts, mode: subj.faceMode || "" });
   })()`);
-  if (o.err) check("C1 row « Intégration » (3 modes)", false, o.err);
+  if (o.err) check("C1 row « Intégration » (4 modes)", false, o.err);
   else {
-    check("C1 row « Intégration » (3 modes)",
-      o.opts.join(",") === "pose,fondu,estompe", o.opts.join(","));
+    check("C1 row « Intégration » (4 modes)",
+      o.opts.join(",") === "pose,peau,fondu,estompe", o.opts.join(","));
     check("C2 changement → subj.faceMode = fondu", o.mode === "fondu", o.mode);
   }
 

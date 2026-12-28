@@ -30,6 +30,7 @@ const Scene = (() => {
       sunCalc: { date: "", time: "", lat: 48.86, lon: 2.35, cap: 0 },  /* R2 : position solaire par date/heure/lieu */
       weather: "none",            /* chantier B : ciel & météo none/haze/fog/rain/snow */
       elements: [],
+      cables: [],                      /* R19 : tracés de câbles manuels (polylignes du plan) */
       shots: [],                       // §5.5 : liste de cadrages (shot list)
       packed: {},                      // checklist matériel : clés cochées
     };
@@ -81,6 +82,18 @@ const Scene = (() => {
     add("gear", "flag", 2.3, 2.7, { rot: 0.6 });
     // Micro-panicaut au-dessus du sujet
     add("gear", "boom", 5.1, 2.55, { rot: 2.5, height: 1.9 });
+
+    /* R19 (2026-12-28) : cablage tracé à la main — prise murale → feeder →
+       lunchbox 6 → stinger → key LS 600d (la chaîne Blushtools complète,
+       visible au premier lancement). L'Amaran 300x est V-mount : batterie,
+       pas de câble. */
+    const po = add("gear", "outlet-32", 8.8, 1.6, { name: "Prise plateau" });
+    const lb = add("gear", "distro-6", 7.9, 6.05, { name: "Lunchbox 6" });
+    const keyL = s.elements.find(e => e.name === "Key — LS 600d");
+    s.cables.push(
+      { id: DATA.uid(), pts: [[8.8, 1.6], [8.45, 3.8], [7.9, 6.05]], from: po.id, to: lb.id, hide: false, kind: "feed" },
+      { id: DATA.uid(), pts: [[7.9, 6.05], [6.9, 3.7], [5.55, 1.45]], from: lb.id, to: keyL ? keyL.id : "", hide: false, kind: "cord" },
+    );
 
     return s;
   }
@@ -272,6 +285,19 @@ const Scene = (() => {
     /* Chantier B : ciel & météo (anciennes scènes → dégagé) */
     if (["none", "haze", "fog", "rain", "snow"].indexOf(s.weather) < 0) s.weather = "none";
     s.elements = s.elements.filter(e => e && typeof e === "object" && e.kind && e.id);
+    /* R19 : tracés de câbles (anciennes scènes → []) */
+    if (!Array.isArray(s.cables)) s.cables = [];
+    s.cables = s.cables
+      .filter(c => c && typeof c === "object" && Array.isArray(c.pts))
+      .map((c, i) => ({
+        id: typeof c.id === "string" && c.id ? c.id : "cab-" + i + "-" + Date.now().toString(36),
+        pts: c.pts.filter(p => Array.isArray(p) && isFinite(+p[0]) && isFinite(+p[1])).map(p => [+p[0], +p[1]]),
+        from: typeof c.from === "string" ? c.from : "",
+        to: typeof c.to === "string" ? c.to : "",
+        hide: c.hide === true,
+        kind: c.kind === "feed" ? "feed" : "cord",
+      }))
+      .filter(c => c.pts.length >= 2);
     for (const e of s.elements) {
       if (typeof e.x !== "number" || typeof e.y !== "number") { e.x = 4; e.y = 3; }
       if (typeof e.rot !== "number") e.rot = 0;

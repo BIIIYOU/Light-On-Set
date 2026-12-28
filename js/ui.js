@@ -128,6 +128,8 @@ const UI = (() => {
       y: (c.y + dx * sn + dy * cs - view.oy) / view.scale,
     };
   }
+  /* R19 : sucre de sondes — coords écran (CSS px du canvas) d'un point monde */
+  window.__w2s = function (x, y) { return w2s(x, y); };
 
   /* ══════════ Rendu ══════════ */
   let raf = 0;
@@ -147,7 +149,7 @@ const UI = (() => {
          la carte suit les changements de scène (drag, puissance…) */
       if (meterPt) { meterCompute(); updateMeterPanel(); }
       Render.renderPlan(els.plan, S, view, {
-        selId, hoverId, ghost: ghostEl,
+        selId, hoverId, ghost: ghostEl, selCable, cabDraw,   /* R19 */
         meter: meterPt ? { x: meterPt.x, y: meterPt.y, lux: meterM ? meterM.total : 0 } : null,
         trace: traceOn ? tracePts : null, /* P4c : tracé de murs en cours */
       });
@@ -253,6 +255,18 @@ const UI = (() => {
         + '<span class="ls-role" style="color:' + st[0] + '">' + st[1] + "</span>"
         + '<span class="ls-val" style="color:' + st[0] + '">' + (ev >= 0 ? "+" : "") + ev.toFixed(1) + " EV</span></div>";
     }
+    /* R19-C : reflets des lumières dans les verres du sujet — alerte
+       tournage (éviter de poser une lumière qui retombe dans les lunettes) */
+    if (subj && subj.glasses) {
+      const gl = Render.glassesGlare(S, subj, camRef || null);
+      if (gl.n > 0) {
+        const nm = gl.lights.map(l => l.name + " · " + Math.round(l.a * 100) + " %").join("\n");
+        html += '<div class="ls-row"><span class="ls-name" style="color:#e2a55a">👓 Reflets verres</span>'
+          + '<span class="ls-role" style="color:#e2a55a">' + gl.n + " lum.</span>"
+          + '<span class="ls-val" style="color:var(--txt-faint)" title="' + esc(nm) + '">'
+          + esc(gl.lights.slice(0, 2).map(l => l.name).join(", ")) + (gl.n > 2 ? " …" : "") + "</span></div>";
+      }
+    }
     els.stats.innerHTML = html;
   }
 
@@ -294,6 +308,8 @@ const UI = (() => {
        triés par nom (data.js) ; rendu plat — les séparateurs de marque
        laissent place à l'ordre A→Z. */
     const cat = DATA.PALETTE[palTab];
+    /* R19 (chantier D) : « ➕ Ajouter un sujet » en tête de l'onglet Sujets */
+    if (cat.tab === "Sujets") els.palList.appendChild(addSubjectItem());
     for (const it of cat.items) els.palList.appendChild(paletteItem(it));
   }
 
@@ -321,6 +337,33 @@ const UI = (() => {
       window.addEventListener("pointerup", palDragUp);
     });
     return div;
+  }
+
+  /* R19 (chantier D, 2026-12-28) : « ➕ Ajouter un sujet » en un tap —
+     le prochain preset non encore utilisé (sinon rotation dans les 6),
+     ajouté au centre de la vue ; addElement déduplique le nom. */
+  function addSubjectItem() {
+    const div = document.createElement("div");
+    div.className = "pal-item pal-add";
+    div.title = "Ajouter un sujet au centre de la vue";
+    const gl = document.createElement("div");
+    gl.className = "pi-ico"; gl.textContent = "➕";
+    div.appendChild(gl);
+    const nm = document.createElement("div");
+    nm.className = "pi-name"; nm.textContent = "Ajouter un sujet";
+    div.appendChild(nm);
+    div.addEventListener("click", () => addSubjectQuick());
+    return div;
+  }
+  function addSubjectQuick() {
+    const subs = S.elements.filter(e => e.kind === "subject");
+    const used = new Set(subs.map(e => e.defId));
+    const next = DATA.SUBJECTS.find(s => !used.has(s.id))
+      || DATA.SUBJECTS[subs.length % DATA.SUBJECTS.length];
+    const r = els.stage.getBoundingClientRect();
+    const c = s2w(r.width / 2, r.height / 2);
+    addElement("subject", next.id, c.x, c.y);
+    requestRender();
   }
 
   function palDragMove(ev) {
@@ -535,24 +578,25 @@ const UI = (() => {
     }
     return null;
   }
-  /* R12 (2026-12-26, signalement 2) : hit-test CÂBLE — les câbles
-     source → lumière sont des overlays (DATA.circuits), pas des éléments
-     sélectionnables ; avant, il fallait trouver la lumière pour changer sa
-     source ou masquer son câble. Clic à ≤ 9 px d'un segment → la lumière
-     alimentée est sélectionnée (inspecteur ouvert sur Alimentation/Source). */
+  /* R19 (2026-12-28) : hit-test CÂBLE tracé — les câbles sont devenus des
+     objets (scene.cables, polylignes) : clic à ≤ 9 px d'un segment → le
+     câble est sélectionné (inspecteur Câble, poignées d'édition). Ex-R12 :
+     le clic sélectionnait la lumière alimentée pour masquer son câble. */
   function cableHit(px, py) {
     if (mode3d || modeRadar) return null;
     if (S.settings && S.settings.power === false) return null;
-    const cp = DATA.circuits(S);
     let best = null, bd = 9;
-    for (const a of cp.assigns) {
-      if (!a.src || a.cord === false) continue;
-      const p1 = w2s(a.x1, a.y1), p2 = w2s(a.x2, a.y2);
-      const dx = p2.x - p1.x, dy = p2.y - p1.y;
-      const L2 = dx * dx + dy * dy;
-      const t = L2 ? clamp(((px - p1.x) * dx + (py - p1.y) * dy) / L2, 0, 1) : 0;
-      const d = Math.hypot(px - (p1.x + t * dx), py - (p1.y + t * dy));
-      if (d < bd) { bd = d; best = a.el; }
+    for (const c of (S.cables || [])) {
+      if (c.hide === true && c.id !== selCable) continue;
+      const p = c.pts || [];
+      for (let i = 1; i < p.length; i++) {
+        const q1 = w2s(p[i - 1][0], p[i - 1][1]), q2 = w2s(p[i][0], p[i][1]);
+        const dx = q2.x - q1.x, dy = q2.y - q1.y;
+        const L2 = dx * dx + dy * dy;
+        const t = L2 ? clamp(((px - q1.x) * dx + (py - q1.y) * dy) / L2, 0, 1) : 0;
+        const d = Math.hypot(px - (q1.x + t * dx), py - (q1.y + t * dy));
+        if (d < bd) { bd = d; best = c; }
+      }
     }
     return best;
   }
@@ -645,6 +689,16 @@ const UI = (() => {
       return;
     }
 
+    /* R19 : mode Câble — glisser = tracer un câble à la main */
+    if (cableOn && ev.button === 0) {
+      const pc = s2w(px, py);
+      cabDraw = { pts: [[+pc.x.toFixed(2), +pc.y.toFixed(2)]] };
+      drag = { mode: "cabdraw" };
+      capture(ev);
+      requestRender();
+      return;
+    }
+
     /* Poignée de rotation */
     const sel = selId && S.elements.find(e => e.id === selId);
     if (sel && ev.button === 0) {
@@ -662,20 +716,37 @@ const UI = (() => {
       return;
     }
 
-    const hit = hitTest(px, py) || cableHit(px, py);
-    if (hit) {
-      if (selId !== hit.id) { selId = hit.id; buildInspector(); }
+    const hitEl = hitTest(px, py);
+    const hitCab = hitEl ? null : cableHit(px, py);
+    if (hitCab) {
+      /* R19 : câble cliqué — sélection ; si déjà sélectionné, une poignée
+         sous le pointeur déplace CE point (Edit Cable Path), sinon tout
+         le tracé se translate. */
+      const wasSel = selCable === hitCab.id;
+      selCable = hitCab.id; selId = "";
+      buildInspector();
+      if (ev.pointerType !== "mouse" && isTablet()) setTab("insp", true);
+      const hi = wasSel ? cabHandleHit(px, py, hitCab) : -1;
+      const p = s2w(px, py);
+      drag = hi >= 0
+        ? { mode: "cabpt", cab: hitCab, i: hi, pushed: false }
+        : { mode: "cabmove", cab: hitCab, gx: p.x, gy: p.y, pts0: hitCab.pts.map(q => q.slice()), pushed: false };
+      capture(ev);
+      requestRender();
+    } else if (hitEl) {
+      const hadCab = !!selCable;
+      selCable = "";
+      if (selId !== hitEl.id || hadCab) { selId = hitEl.id; buildInspector(); }
       /* Tablette : le tap sur un élément ouvre l'inspecteur (D6) —
          force : un tap sur élément visible pendant que le tiroir est
          déjà ouvert doit le LAISSER ouvert sur l'élément (2026-12-22) */
       if (ev.pointerType !== "mouse" && isTablet()) setTab("insp", true);
       const p = s2w(px, py);
-      drag = { mode: "move", el: hit, gx: p.x - hit.x, gy: p.y - hit.y, pushed: false };
+      drag = { mode: "move", el: hitEl, gx: p.x - hitEl.x, gy: p.y - hitEl.y, pushed: false };
       capture(ev);
       requestRender();
     } else {
-      selId = null;
-      buildInspector();
+      if (selId !== null || selCable) { selId = null; selCable = ""; buildInspector(); }
       drag = { mode: "pan", sx: ev.clientX, sy: ev.clientY, ox: view.ox, oy: view.oy,
                touch: ev.pointerType !== "mouse", moved: false };
       capture(ev);
@@ -684,7 +755,9 @@ const UI = (() => {
   }
 
   function capture(ev) {
-    els.plan.setPointerCapture(ev.pointerId);
+    /* try : les pointeurs synthétiques (sondes, automates) n'activent pas
+       setPointerCapture (NotFoundError) — les écouteurs doivent passer */
+    try { els.plan.setPointerCapture(ev.pointerId); } catch (e) {}
     els.plan.addEventListener("pointermove", onPlanMove);
     els.plan.addEventListener("pointerup", onPlanUp);
   }
@@ -751,13 +824,36 @@ const UI = (() => {
       /* Chantier C : la rose suit le pointeur — cap = (−θ − 90) mod 360 */
       const capN = compCap(drag.cx, drag.cy, px, py);
       if (capN !== Math.round(S.sunCalc.cap)) { S.sunCalc.cap = capN; requestRender(); }
+    } else if (drag.mode === "cabdraw") {
+      /* R19 : tracé à la main — un point tous les 0,12 m de tracé */
+      const p = s2w(px, py);
+      const last = cabDraw.pts[cabDraw.pts.length - 1];
+      if (Math.hypot(p.x - last[0], p.y - last[1]) >= 0.12) {
+        cabDraw.pts.push([+p.x.toFixed(2), +p.y.toFixed(2)]);
+        requestRender();
+      }
+    } else if (drag.mode === "cabpt") {
+      /* R19 : poignée d'un point du tracé (Edit Cable Path) */
+      const p = s2w(px, py);
+      if (!drag.pushed) { History.push(S); drag.pushed = true; }
+      drag.cab.pts[drag.i] = [+p.x.toFixed(2), +p.y.toFixed(2)];
+      requestRender();
+    } else if (drag.mode === "cabmove") {
+      /* R19 : tout le tracé se translate */
+      const p = s2w(px, py);
+      if (!drag.pushed) { History.push(S); drag.pushed = true; }
+      const dx = p.x - drag.gx, dy = p.y - drag.gy;
+      drag.cab.pts = drag.pts0.map(q => [+(q[0] + dx).toFixed(2), +(q[1] + dy).toFixed(2)]);
+      requestRender();
     }
   }
 
   function onPlanUp(ev) {
     els.plan.removeEventListener("pointermove", onPlanMove);
     els.plan.removeEventListener("pointerup", onPlanUp);
-    if (drag && drag.mode !== "pan" && drag.mode !== "pan3") afterChange(true);
+    /* R19 : fin du tracé câble (le câble naît ici, afterChange inclus) */
+    if (drag && drag.mode === "cabdraw") finishCabDraw();
+    if (drag && drag.mode !== "pan" && drag.mode !== "pan3" && drag.mode !== "cabdraw") afterChange(true);
     /* Tap sans glissement sur zone vide, tablette : referme les
        tiroirs ouverts (D6) */
     if (drag && drag.mode === "pan" && drag.touch && !drag.moved && isTablet()) {
@@ -766,6 +862,103 @@ const UI = (() => {
     }
     if (mode3d) els.plan.style.cursor = "grab";
     drag = null;
+  }
+
+  /* ── R19 (2026-12-28) : câbles tracés à la main ─────────────────────
+     Mode « Câble » (toolbar) : glisser sur le plan = tracer un câble
+     polyligne (échantillonné tous les 0,12 m, simplifié RDP), extrémités
+     accrochées aux objets (prise → lumière, lunchbox → lumière, groupe →
+     lunchbox…). La longueur suit le tracé ; les rallonges nécessaires
+     viennent de DATA.cordPlan. Sélection : clic à ≤ 9 px d'un segment ;
+     poignées = points du tracé (Blushtools « Edit Cable Path »).
+     Suppr efface, Échap quitte le mode. */
+  let cableOn = false, cabDraw = null, selCable = "";
+  /* Simplification RDP (ε en mètres) — garde la forme, allège les points */
+  function rdpSimplify(pts, eps) {
+    if (pts.length < 3) return pts;
+    const dSeg = (p, a, b) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const L2 = dx * dx + dy * dy;
+      let t = L2 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+    };
+    let best = 0, bi = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const d = dSeg(pts[i], pts[0], pts[pts.length - 1]);
+      if (d > best) { best = d; bi = i; }
+    }
+    if (best > eps) {
+      const l = rdpSimplify(pts.slice(0, bi + 1), eps);
+      const r = rdpSimplify(pts.slice(bi), eps);
+      return l.slice(0, -1).concat(r);
+    }
+    return [pts[0], pts[pts.length - 1]];
+  }
+  /* Accrochage d'une extrémité à un objet (≤ 0,8 m) : l'élément */
+  function snapElAt(x, y) {
+    let best = null, bd = 0.8;
+    for (const e of S.elements) {
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d <= bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+  function toggleCableMode(force) {
+    cableOn = force !== undefined ? force : !cableOn;
+    const bcB = $("btnCable");
+    if (bcB) bcB.classList.toggle("accent", cableOn);
+    if (cableOn) {
+      selCable = ""; selId = null; cabDraw = null;
+      buildInspector();
+      els.plan.style.cursor = "crosshair";
+      toast("🔌 Câble : glissez sur le plan pour tracer — Échap ou 🔌 pour quitter");
+    } else {
+      cabDraw = null;
+      els.plan.style.cursor = "";
+    }
+    requestRender();
+  }
+  function finishCabDraw() {
+    const cd = cabDraw;
+    cabDraw = null;
+    if (!cd || cd.pts.length < 2) { requestRender(); return; }
+    const pts = rdpSimplify(cd.pts, 0.12).map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]);
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    if (d < 0.3) { requestRender(); return; }   /* trop court : annulé */
+    const e0 = snapElAt(pts[0][0], pts[0][1]);
+    const e1 = snapElAt(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    History.push(S);
+    const cab = {
+      id: DATA.uid(), pts,
+      from: e0 ? e0.id : "",
+      to: e1 && (!e0 || e1.id !== e0.id) ? e1.id : "",
+      hide: false, kind: "cord",
+    };
+    S.cables.push(cab);
+    selCable = cab.id; selId = "";
+    afterChange(true); buildInspector(); requestRender();
+    const cp = DATA.cordPlan(S);
+    const run = cp.runs.find(r => r.el.id === (e1 && e1.kind === "light" ? e1.id : ""));
+    toast("Câble tracé : " + d.toFixed(1).replace(".", ",") + " m"
+      + (run ? " → " + run.cords.map(n => n + " m").join(" + ") + " de rallonge" : "")
+      + (e1 && e1 !== e0 ? " → " + e1.name : ""));
+  }
+  function deleteCable(c) {
+    History.push(S);
+    S.cables = S.cables.filter(k => k.id !== c.id);
+    if (selCable === c.id) { selCable = ""; buildInspector(); }
+    afterChange(true); requestRender();
+    toast("Câble supprimé");
+  }
+  /* Poignée sous le pointeur (≤ 10 px) : index du point, sinon −1 */
+  function cabHandleHit(px, py, cab) {
+    for (let i = 0; i < cab.pts.length; i++) {
+      const q = w2s(cab.pts[i][0], cab.pts[i][1]);
+      if (Math.hypot(px - q.x, py - q.y) <= 10) return i;
+    }
+    return -1;
   }
 
   /* ── Murs courbes (P4c) : mode tracé ───────────────────────────────
@@ -918,11 +1111,19 @@ const UI = (() => {
 
       const el = selId && S.elements.find(e => e.id === selId);
       switch (ev.key) {
-        case "Delete": case "Backspace": if (el) deleteEl(el); break;
+        case "Delete": case "Backspace":
+          /* R19 : câble sélectionné → on l'efface ; sinon l'élément */
+          if (selCable) {
+            const cabK = (S.cables || []).find(k => k.id === selCable);
+            if (cabK) { ev.preventDefault(); deleteCable(cabK); break; }
+          }
+          if (el) deleteEl(el);
+          break;
         case "Escape":
           if (!els.ctxMenu.classList.contains("hidden")) closeCtx();
           else if (!els.modalRoot.classList.contains("hidden")) closeModal();
-          else { selId = null; buildInspector(); requestRender(); }
+          else if (cableOn) toggleCableMode(false);
+          else if (selCable || selId !== null) { selId = null; selCable = ""; buildInspector(); requestRender(); }
           break;
         case "ArrowLeft": case "ArrowRight": case "ArrowUp": case "ArrowDown": {
           if (!el) break;
@@ -1083,6 +1284,7 @@ const UI = (() => {
     };
     $("btnShare").onclick = () => { renderShareModal(); openModal("modalShare"); };
     $("btnBilan").onclick = () => { renderBilanModal(); openModal("modalBilan"); };
+    $("btnCable").onclick = () => toggleCableMode();   /* R19 : câbles tracés */
     $("btnShots").onclick = () => { renderShotsModal(); openModal("modalShots"); };
     $("btnFiche").onclick = () => { renderFicheModal(); openModal("modalFiche"); };
     $("btnDossier").onclick = () => { renderDossierModal(); openModal("modalDossier"); };
@@ -1221,7 +1423,13 @@ const UI = (() => {
          R18 : provider Gist — ?syncprovider=gist&synctoken=&syncgist=. */
       const pdb = qp.get("syncdb"), psc = qp.get("syncsecret");
       const ptok = qp.get("synctoken"), pgist = qp.get("syncgist");
-      if (qp.get("syncprovider") === "gist" && ptok) {
+      const pkv = qp.get("synckv"), pkey = qp.get("synckey");
+      if (qp.get("syncprovider") === "kv" && pkv && pkey) {
+        /* R19 : clé simple kvdb — bucket + clé saisis tout seuls */
+        Sync.setConfig({ provider: "kv", kvBucket: pkv, kvKey: pkey, on: true });
+        history.replaceState(null, "", location.pathname);
+        toast("☁ Sync clé configurée depuis le lien");
+      } else if (qp.get("syncprovider") === "gist" && ptok) {
         Sync.setConfig({ provider: "gist", token: ptok, gistId: pgist || "", on: true });
         history.replaceState(null, "", location.pathname);
         toast("☁ Sync Gist configurée depuis le lien");
@@ -1747,10 +1955,17 @@ const UI = (() => {
     const st = Sync.state();
     const hhmmss = ms => (ms ? new Date(ms).toLocaleTimeString("fr-FR") : "—");
     body.innerHTML =
-      '<p class="hint">Synchronise <b>toutes vos scènes</b> entre PC et téléphone. <b>GitHub Gist</b> (recommandé) : un token de jeton personnel (scope « gist ») collé une seule fois — l’appli crée un gist secret et s’en sert comme support. <b>Firebase</b> (ancienne voie) : URL de la base + secret. Puis cochez <b>Activer</b> et <b>📱 Envoyer au téléphone</b> — le lien configure l’autre appareil tout seul. La synchro part dès qu’une scène est <b>sauvegardée</b> et revient toutes les 15 s.</p>'
+      '<p class="hint">Synchronise <b>toutes vos scènes</b> entre PC et téléphone. <b>Clé simple</b> (recommandé) : votre e-mail, l’appli crée une clé de sync et vous envoie un lien de validation — cliquez-le depuis votre boîte mail, l’activation est détectée toute seule, puis copiez la clé sur l’autre appareil (ou « 📱 Envoyer au téléphone » — rien à ressaisir). <b>GitHub Gist</b> : un token de jeton personnel (scope « gist »). <b>Firebase</b> (ancienne voie) : URL de la base + secret. La synchro part dès qu’une scène est <b>sauvegardée</b> et revient toutes les 15 s.</p>'
       + '<div class="insp-row"><label>Mode</label><select id="syncProvider">'
-      + '<option value="gist">GitHub Gist — recommandé (zéro config)</option>'
+      + '<option value="kv">Clé simple — e-mail → clé (kvdb.io)</option>'
+      + '<option value="gist">GitHub Gist — token personnel</option>'
       + '<option value="firebase">Firebase (URL + secret)</option></select></div>'
+      + '<div id="syncKvBox">'
+      + '<div class="insp-row"><label>Votre e-mail</label><input type="email" id="syncKvEmail" autocomplete="off" placeholder="vous@exemple.com"></div>'
+      + '<div class="insp-row"><label>Clé de sync</label><input type="text" id="syncKvKey" readonly placeholder="— (créée puis validée par e-mail)"></div>'
+      + '<div class="insp-row"><label>Bucket</label><input type="text" id="syncKvBucket" readonly placeholder="—"></div>'
+      + '<div class="insp-row"><label></label><button id="syncKvCreate" class="mbtn">☁ Créer ma clé de sync</button></div>'
+      + '</div>'
       + '<div id="syncGistBox">'
       + '<div class="insp-row"><label>Token GitHub</label><input type="password" id="syncToken" autocomplete="off" placeholder="ghp_… ou github_pat_… (scope « gist »)"></div>'
       + '<div class="insp-row"><label>Gist</label><input type="text" id="syncGistId" readonly placeholder="— (créé à la première connexion)"></div>'
@@ -1770,34 +1985,42 @@ const UI = (() => {
       + '<button id="btnSyncPush" class="mbtn">⬆ Pousser maintenant</button>'
       + '<button id="btnSyncPull" class="mbtn">⬇ Tirer maintenant</button>'
       + '<span id="syncMsg" class="hint"></span></div>';
-    $("syncProvider").value = st.provider === "firebase" ? "firebase" : "gist";
+    $("syncProvider").value = st.provider === "firebase" ? "firebase" : st.provider === "kv" ? "kv" : "gist";
     $("syncToken").value = st.token || "";
     $("syncGistId").value = st.gistId || "";
     $("syncDb").value = st.db || "";
     $("syncSecret").value = st.secret || "";
+    $("syncKvKey").value = st.kvKey || "";
+    $("syncKvBucket").value = st.kvBucket || "";
+    $("syncKvEmail").value = st.kvEmail || "";
     $("syncOn").checked = !!st.on;
     const boxes = () => {
-      const g = $("syncProvider").value !== "firebase";
-      $("syncGistBox").style.display = g ? "" : "none";
-      $("syncFbBox").style.display = g ? "none" : "";
-      $("syncGen").style.display = g ? "none" : "";
+      const pv = $("syncProvider").value;
+      $("syncKvBox").style.display = pv === "kv" ? "" : "none";
+      $("syncGistBox").style.display = pv === "gist" ? "" : "none";
+      $("syncFbBox").style.display = pv === "firebase" ? "" : "none";
+      $("syncGen").style.display = pv === "firebase" ? "" : "none";
     };
     const line = () => {
       const s2 = Sync.state();
-      const g2 = s2.provider !== "firebase";
+      const pv = s2.provider;
       $("syncState").innerHTML = (s2.ready
-          ? (g2 && s2.gistId ? "☁ actif — gist " + esc(s2.gistId) : "☁ actif")
-          : g2 ? (s2.token ? "☁ en pause (cochez Activer)" : "☁ token GitHub à coller")
-               : (s2.db && s2.secret) ? "☁ en pause (cochez Activer)" : "☁ non configuré")
+          ? pv === "kv" ? "☁ actif — clé " + esc(s2.kvKey.slice(0, 6)) + "… (bucket " + esc(s2.kvBucket) + ")"
+          : pv === "gist" && s2.gistId ? "☁ actif — gist " + esc(s2.gistId) : "☁ actif"
+          : pv === "kv" ? (s2.kvKey ? "☁ en pause (cochez Activer)" : "☁ saisissez votre e-mail, puis « Créer ma clé »")
+            : pv === "gist" ? (s2.token ? "☁ en pause (cochez Activer)" : "☁ token GitHub à coller")
+            : (s2.db && s2.secret) ? "☁ en pause (cochez Activer)" : "☁ non configuré")
         + (s2.lastPush ? " · poussé à " + hhmmss(s2.lastPush) : "")
         + (s2.lastPull ? " · tiré à " + hhmmss(s2.lastPull) : "")
         + (s2.lastErr ? " · <span class=\"bil-warn\">⚠ " + esc(s2.lastErr) + "</span>" : "");
     };
     const applyCfg = () => {
+      const c3 = Sync.config();
       Sync.setConfig({
-        provider: $("syncProvider").value === "firebase" ? "firebase" : "gist",
+        provider: $("syncProvider").value,
         db: $("syncDb").value, secret: $("syncSecret").value,
         token: $("syncToken").value, gistId: $("syncGistId").value,
+        kvBucket: c3.kvBucket, kvKey: c3.kvKey, kvEmail: c3.kvEmail,
         on: $("syncOn").checked,
       });
       line();
@@ -1808,6 +2031,40 @@ const UI = (() => {
     $("syncSecret").addEventListener("change", applyCfg);
     $("syncToken").addEventListener("change", applyCfg);
     $("syncOn").addEventListener("change", applyCfg);
+    /* ☁ Créer ma clé (R19, provider kv) : bucket kvdb.io + clé de write
+       aléatoire + lien magique déclenché ; sondage d'activation toutes
+       les 5 s (60 essais) — l'utilisateur clique le lien de son mail. */
+    $("syncKvCreate").onclick = async () => {
+      const em = $("syncKvEmail").value.trim();
+      if (!em || em.indexOf("@") < 1) { $("syncMsg").textContent = "saisissez votre e-mail d'abord"; return; }
+      $("syncProvider").value = "kv"; boxes();
+      $("syncOn").checked = true;
+      applyCfg();
+      $("syncMsg").textContent = "création de la clé…";
+      let r;
+      try { r = await Sync.kvCreate(em); }
+      catch (e) { $("syncMsg").textContent = "⚠ " + ((e && e.message) || e); line(); return; }
+      $("syncKvKey").value = r.key;
+      $("syncKvBucket").value = r.bucket;
+      applyCfg();
+      $("syncMsg").textContent = "clé créée — un lien de validation part vers " + em
+        + " ; cliquez-le, l'activation sera détectée automatiquement…";
+      let tries = 0;
+      const iv = setInterval(async () => {
+        tries++;
+        if (await Sync.kvPing()) {
+          clearInterval(iv);
+          $("syncMsg").textContent = "clé activée ✓ — copiez-la sur votre autre appareil (ou « 📱 Envoyer au téléphone »)";
+          toast("☁ Clé de sync activée");
+          line();
+        } else if (tries >= 60) {
+          clearInterval(iv);
+          $("syncMsg").textContent = "⚠ pas encore activée après 5 min — recliquez le lien du mail";
+          line();
+        }
+      }, 5000);
+      line();
+    };
     /* ☁ Créer / connecter (R18) : pose le token, crée le gist secret
        (toutes les scènes locales dedans) ou vérifie une connexion. */
     $("syncCreate").onclick = async () => {
@@ -1843,11 +2100,14 @@ const UI = (() => {
     $("syncSend").onclick = async () => {
       applyCfg();
       const c2 = Sync.config();
-      const g2 = c2.provider !== "firebase";
-      if (g2 ? !c2.token : !(c2.db && c2.secret)) {
-        $("syncMsg").textContent = g2
-          ? "collez le token GitHub d'abord"
-          : "renseignez l'URL de la base et un secret d'abord";
+      const okSend = c2.provider === "kv" ? !!(c2.kvBucket && c2.kvKey)
+        : c2.provider === "firebase" ? !!(c2.db && c2.secret) : !!c2.token;
+      if (!okSend) {
+        $("syncMsg").textContent = c2.provider === "kv"
+          ? "créez d'abord la clé (e-mail + « Créer ma clé »)"
+          : c2.provider === "firebase"
+            ? "renseignez l'URL de la base et un secret d'abord"
+            : "collez le token GitHub d'abord";
         return;
       }
       const link = Sync.phoneLink();
@@ -2348,7 +2608,8 @@ const UI = (() => {
           + " au-delà de 16 A sur une sortie de lunchbox : " + outO.map(a => esc(a.el.name)).join(" · ") + "</div>";
       if (circ.noSource)
         html += '<div class="bil-warn">⚠ ' + circ.noSource + " lumière" + (circ.noSource > 1 ? "s" : "")
-          + " secteur sans source — poser une prise, un lunchbox (≤ " + circ.stingerR + " m) ou un groupe (≤ " + circ.genR + " m)</div>";
+          + " secteur sans câble — tracer un câble depuis une prise, un lunchbox ou un groupe (bouton 🔌 Câble)"
+          + ((circ.noNames && circ.noNames.length) ? " : " + esc(circ.noNames.join(", ")) : "") + "</div>";
       const gensC = circ.circs.filter(c => c.kind === "gen");
       if (gensC.length)
         html += '<div class="hint">Groupes : ' + gensC.map(c => esc(c.name) + " · " + fr(c.amps) + " A / " + c.cap + " A").join(" · ") + "</div>";
@@ -2771,20 +3032,27 @@ const UI = (() => {
     const rest = gear.filter(e => !STANDS.includes(e.defId) && e.defId !== "sandbag"
       && e.defId.indexOf("outlet") !== 0 && (DATA.GEAR_SHAPE[e.defId] || "") !== "note");
     for (const [nm, n] of cntOf(rest, gearName)) add("Matériel plateau", "mat§" + nm, line(n, nm));
-    /* Rallonges secteur (redo Blushtools, 2026-12-24) : chaque lumière secteur
-       tire sa course de la source la plus proche (prise, lunchbox ≤ 15 m,
-       groupe ≤ 40 m) + 1,5 m de mou → cordes standard (25 m empilées,
-       dernière 10 ou 25 m) ; P4b : feeders des lunchbox en plus. */
+    /* Rallonges secteur (R19 : câbles tracés, redo Blushtools) : chaque
+       lumière secteur tire sa rallonge du CÂBLE tracé jusqu'à elle (longueur
+       le long du tracé + 1,5 m de mou) → cordes standard (25 m empilées,
+       dernière 10 ou 25 m) ; feeders des lunchbox (câble tracé depuis une
+       prise ou un groupe) ; audit Blushtools : « no clear cable path » /
+       « Not in use ». */
     const cp = DATA.cordPlan(S);
-    if (cp.runs.length || cp.noOutlet || cp.feeders.size) {
+    if (cp.runs.length || cp.noOutlet || cp.feeders.size || cp.unused) {
       for (const [len, n] of [...cp.cords.entries()].sort((a, b) => b[0] - a[0]))
-        add("Rallonges", "cord§" + len, line(n, "Rallonge " + len + " m"));
-      /* P4b : feeders des lunchbox (source → lunchbox), coupes 25 m */
+        add("Rallonges", "cord§" + len, line(n, "Rallonge " + len + " m"),
+          "câble tracé + 1,5 m de mou");
       for (const [len, n] of [...cp.feeders.entries()].sort((a, b) => b[0] - a[0]))
-        add("Rallonges", "feed§" + len, line(n, "Feeder " + len + " m"), "lunchbox ← prise ou groupe");
+        add("Rallonges", "feed§" + len, line(n, "Feeder " + len + " m"),
+          "câble tracé : lunchbox ← prise ou groupe");
       if (cp.noOutlet)
-        add("Rallonges", "cord§warn", cp.noOutlet + " lumière" + (cp.noOutlet > 1 ? "s" : "") + " secteur sans source",
-          "poser une prise murale, un lunchbox ou alimenter au plateau", true);
+        add("Rallonges", "cord§warn", cp.noOutlet + " lumière" + (cp.noOutlet > 1 ? "s" : "") + " secteur sans câble",
+          ((cp.noNames && cp.noNames.length) ? cp.noNames.join(", ") + " — " : "")
+          + "tracer un câble depuis une prise, un lunchbox ou un groupe (bouton 🔌 Câble)", true);
+      if (cp.unused)
+        add("Rallonges", "cord§unused", cp.unused + " câble" + (cp.unused > 1 ? "s" : "") + " non branché" + (cp.unused > 1 ? "s" : ""),
+          "aucune extrémité accrochée à un objet (Blushtools : « Not in use »)", true);
     }
     /* Batteries (V-mount + externes) */
     for (const g of battGroupsOf(S))
@@ -3191,6 +3459,86 @@ const UI = (() => {
   }
 
   /* ══════════ Inspecteur ══════════ */
+
+  /* R19 (2026-12-28) : inspecteur du CÂBLE tracé sélectionné — longueur
+     le long du tracé, rallonge nécessaire (coupes Blushtools), source,
+     cible (« jusqu'à l'objet que l'on veut »), type, masquage, suppression.
+     Les poignées sur le plan éditent le tracé (Edit Cable Path). */
+  function buildCableInspector(box, cab) {
+    els.inspType.textContent = "Câble";
+    const nameOf = id => { const e = S.elements.find(k => k.id === id); return e ? e.name : ""; };
+    const row = (label, control) => {
+      const r = document.createElement("div");
+      r.className = "insp-row";
+      const l = document.createElement("label"); l.textContent = label;
+      r.appendChild(l); r.appendChild(control);
+      box.appendChild(r);
+      return r;
+    };
+    const info = s => {
+      const d = document.createElement("div");
+      d.className = "insp-info"; d.textContent = s;
+      box.appendChild(d);
+      return d;
+    };
+    /* Titre */
+    const head = document.createElement("div");
+    head.className = "insp-title-el";
+    head.innerHTML = '<div class="it-name">🔌 Câble</div><div class="it-kind">tracé à la main · '
+      + cab.pts.length + " points · " + esc(nameOf(cab.from) || "extrémité libre") + " → "
+      + esc(nameOf(cab.to) || "objet libre") + "</div>";
+    box.appendChild(head);
+    /* Longueur + rallonge nécessaire */
+    const len = DATA.cableLen(cab);
+    const slack = 1.5;
+    const need = len + slack;
+    const list = [];
+    let rem = need;
+    while (rem > 25) { list.push(25); rem -= 25; }
+    list.push(rem <= 10 ? 10 : 25);
+    info(len.toFixed(1).replace(".", ",") + " m le long du tracé + "
+      + String(slack).replace(".", ",") + " m de mou → "
+      + list.map(n => "1 × " + n + " m").join(" + ") + " de rallonge");
+    /* Source (prise, lunchbox, groupe) */
+    const srcsE = S.elements.filter(e => e.kind === "gear" && e.defId &&
+      (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
+       e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
+    const selSrc = document.createElement("select");
+    selSrc.innerHTML = '<option value="">— détectée sur le tracé —</option>'
+      + srcsE.map(s => '<option value="' + s.id + '">' + esc(s.name) + " — " + s.x.toFixed(1) + " ; " + s.y.toFixed(1) + " m</option>").join("");
+    selSrc.value = srcsE.some(s => s.id === cab.from) ? cab.from : "";
+    selSrc.addEventListener("change", () => { History.push(S); cab.from = selSrc.value; afterChange(true); buildInspector(); requestRender(); });
+    row("Source", selSrc);
+    /* Cible — n'importe quel objet */
+    const selTo = document.createElement("select");
+    selTo.innerHTML = '<option value="">— aucune (câble libre) —</option>'
+      + S.elements.map(s => '<option value="' + s.id + '">' + esc(s.name || DATA.KIND_LABEL[s.kind] || s.kind) + " — " + s.x.toFixed(1) + " ; " + s.y.toFixed(1) + " m</option>").join("");
+    selTo.value = S.elements.some(s => s.id === cab.to) ? cab.to : "";
+    selTo.addEventListener("change", () => { History.push(S); cab.to = selTo.value; afterChange(true); buildInspector(); requestRender(); });
+    row("Cible", selTo);
+    /* Type (visuel : or rallonge / jade feeder) */
+    const selKind = document.createElement("select");
+    selKind.innerHTML = '<option value="cord">Rallonge / stinger (or)</option><option value="feed">Feeder (jade)</option>';
+    selKind.value = cab.kind === "feed" ? "feed" : "cord";
+    selKind.addEventListener("change", () => { History.push(S); cab.kind = selKind.value; afterChange(true); requestRender(); });
+    row("Type", selKind);
+    /* Masquer (compté au bilan quand même — ex-R12) */
+    const cbHide = document.createElement("input");
+    cbHide.type = "checkbox"; cbHide.checked = cab.hide === true;
+    cbHide.addEventListener("change", () => { History.push(S); cab.hide = cbHide.checked; afterChange(true); requestRender(); });
+    row("Masquer", cbHide);
+    /* Supprimer */
+    const btnDel = document.createElement("button");
+    btnDel.className = "mbtn";
+    btnDel.textContent = "🗑 Supprimer le câble";
+    btnDel.style.marginTop = "8px";
+    btnDel.onclick = () => deleteCable(cab);
+    box.appendChild(btnDel);
+    info("Poignées sur le plan : glisser un point courbe le câble, glisser un segment le translate. "
+      + "Une extrémité accrochée à un objet (≤ 0,8 m) le alimente : lumière secteur = sa rallonge, "
+      + "lunchbox = son feeder.");
+  }
+
   function buildInspector() {
     const box = els.inspector;
     const el = selId && S.elements.find(e => e.id === selId);
@@ -3199,6 +3547,10 @@ const UI = (() => {
        tiroir ; le retour au plan / au sujet le fait réapparaître. */
     document.body.classList.toggle("insp-el", !!(el && el.kind !== "subject"));
     box.innerHTML = "";
+    /* R19 : câble sélectionné → inspecteur Câble dédié (avant le panneau
+       vide ; le câble n'est pas un élément du plan) */
+    const cab0 = !el && selCable ? (S.cables || []).find(k => k.id === selCable) : null;
+    if (cab0) { buildCableInspector(box, cab0); return; }
     if (!el) {
       els.inspType.textContent = "";
       box.innerHTML = '<div class="insp-empty">Cliquez sur un élément du plan pour régler ses propriétés.<br><br>'
@@ -3440,9 +3792,10 @@ const UI = (() => {
          traits posés à plat, contours fondus ou relief multiply dans
          l'ombrage du maillage. */
       row("Intégration", sel([["pose", "Posée — traits vectoriels"],
+        ["peau", "Peau — traits dans la maille"],
         ["fondu", "Fondu — contours adoucis"],
         ["estompe", "Estompée — relief lumière"]],
-        el.faceMode || "pose", v => { el.faceMode = v; }));
+        el.faceMode || "peau", v => { el.faceMode = v; }));
 
       /* R17 (2026-12-27) : vestiaire — menus déroulants Haut / Bas.
          Chaque style a sa couleur libre (colorRow) : l'éclairage de la
@@ -3921,16 +4274,17 @@ const UI = (() => {
       row("Alimentation", sel([["auto", "Auto — " + PWR_LAB[pwrAuto]],
         ["secteur", "Secteur 230 V"], ["batterie", "Batterie"]],
         el.pwrMode || "auto", v => { el.pwrMode = v; }));
-      /* Source manuelle (R1, 2026-12-25) : la lumière secteur peut être
-         reliée à une source précise du plan ; sinon la plus proche (auto). */
+      /* R19 (2026-12-28) : la source ne se choisit plus ici — le câble se
+         TRACE sur le plan (bouton 🔌 Câble) et alimente la lumière dont la
+         cible est ce câble. Ex-R1 (row Source « auto la plus proche » /
+         manuelle) et R12 (srcId « none » masqué) remplacés par scene.cables
+         (cab.hide = câble masqué, compté au bilan). */
       if (DATA.pwrEffOf(el) === "S") {
-        const srcsE = S.elements.filter(e => e.kind === "gear" && e.defId &&
-          (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
-           e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
-        row("Source", sel([["", "Auto — la plus proche"],
-          ["none", "— Sans câble (masqué) —"]].concat(
-          srcsE.map(s => [s.id, s.name + " — " + s.x.toFixed(1) + " ; " + s.y.toFixed(1) + " m"])),
-          el.srcId || "", v => { el.srcId = v; }));
+        const diS = document.createElement("div");
+        diS.className = "insp-info";
+        diS.textContent = "Secteur : tracez un câble jusqu'à cette lumière (bouton 🔌 Câble) — "
+          + "sa longueur le long du tracé devient la rallonge nécessaire.";
+        row("Câble", diS);
       }
       /* R2 (2026-12-25) : autonomie affichée dès que la batterie EFFECTIVE
          existe (mode « batterie », ou V-mount en auto) — avant : mode

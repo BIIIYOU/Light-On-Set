@@ -310,6 +310,207 @@ const MeshMannequin = (() => {
     return { pos: P, nrm: N };
   }
 
+  /* ═══════════════ TEXTURE VISAGE — mode « peau » (R19) ═══════════════
+     Les traits du visage (sourcils, yeux, nez, bouche, barbe) sont peints
+     dans une texture 1024² en coords LOCALES du maillage :
+       fuv.x = (x + headRx) / (2·headRx)      fuv.y = (topY − y) / span
+     Le fragment shader les mêle à l'albédo (mix) : ils reçoivent donc
+     l'éclairage de la scène comme la peau — plus d'autocollant vectoriel
+     posé par-dessus la forme de base. vNZ (normale locale z) efface les
+     traits passé le profil. Yeux à FACE_EYE_X = 0,30 × span/1,975 — la
+     même abscisse que les traits 2.5D (hx ±0,30), pour que catchlights
+     et orbites tombent dessus. Peints SOFT (le shader ajoute la
+     définition) : dégradés, alpha modéré, sans contour dur.            */
+  const FACE_N = 1024;
+  const FACE_EYE_X = 0.0413;
+  let faceCv = null, faceTex = null, faceKey = "", faceOn = false;
+  let faceBoxA = [0, 0, M.headRx, 0.135];
+
+  function faceFrame(AP) {
+    const topY = AP.topY, chinY = AP.topY - AP.span;
+    return {
+      topY, chinY,
+      u: x => (x + M.headRx) / (2 * M.headRx),
+      v: y => (topY - y) / (topY - chinY),
+    };
+  }
+
+  function paintFace(el, AP) {
+    if (!faceCv) { faceCv = document.createElement("canvas"); faceCv.width = FACE_N; faceCv.height = FACE_N; }
+    const ctx = faceCv.getContext("2d");
+    ctx.clearRect(0, 0, FACE_N, FACE_N);
+    const F = faceFrame(AP);
+    const SX = FACE_N / (2 * M.headRx);          /* px par mètre (x) */
+    const SY = FACE_N / AP.span;                 /* px par mètre (y) */
+    const X = x => F.u(x) * FACE_N;
+    const Y = y => F.v(y) * FACE_N;
+    const fem = el.sex === "femme";
+    const hc = (el.hairColor && /^#[0-9a-f]{6}$/i.test(el.hairColor)) ? el.hairColor : "#2c2620";
+    const hn = parseInt(hc.slice(1), 16);
+    const hR = (hn >> 16) & 255, hG = (hn >> 8) & 255, hB = hn & 255;
+    const eyeY = AP.eye, eX = FACE_EYE_X, chinY = F.chinY;
+    ctx.lineCap = "round";
+
+    /* — Sourcils : arcs doux teints cheveux (assombris) — */
+    for (const sx of [-1, 1]) {
+      const bx = X(sx * eX), by = Y(eyeY + 0.036);
+      const bw = 0.021 * SX * (fem ? 0.9 : 1);
+      ctx.strokeStyle = "rgba(" + Math.round(hR * 0.62) + "," + Math.round(hG * 0.62)
+        + "," + Math.round(hB * 0.62) + "," + (fem ? 0.70 : 0.88) + ")";
+      ctx.lineWidth = 0.0075 * SY * (fem ? 0.85 : 1.1);
+      ctx.beginPath();
+      ctx.moveTo(bx - bw, by + 0.004 * SY);
+      ctx.quadraticCurveTo(bx, by - 0.006 * SY, bx + bw, by + 0.002 * SY);
+      ctx.stroke();
+    }
+
+    /* — Yeux : amande (sclère douce, iris, pupille, paupière, cil) — */
+    for (const sx of [-1, 1]) {
+      const ex = X(sx * eX), ey = Y(eyeY);
+      const rw = 0.0185 * SX, rh = 0.0090 * SY;
+      ctx.beginPath();
+      ctx.moveTo(ex - rw, ey);
+      ctx.quadraticCurveTo(ex, ey - rh * 1.75, ex + rw, ey);
+      ctx.quadraticCurveTo(ex, ey + rh * 1.45, ex - rw, ey);
+      ctx.closePath();
+      ctx.fillStyle = "rgba(224,220,214,0.92)";
+      ctx.fill();
+      ctx.fillStyle = "rgba(74,53,36,0.95)";
+      ctx.beginPath(); ctx.arc(ex, ey + rh * 0.06, rh * 0.80, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(18,14,11,0.96)";
+      ctx.beginPath(); ctx.arc(ex, ey + rh * 0.06, rh * 0.37, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(30,22,18,0.85)";
+      ctx.lineWidth = 0.0032 * SY;
+      ctx.beginPath();
+      ctx.moveTo(ex - rw, ey);
+      ctx.quadraticCurveTo(ex, ey - rh * 1.75, ex + rw, ey);
+      ctx.stroke();
+      if (fem) {
+        ctx.beginPath();
+        ctx.moveTo(ex + sx * rw * 0.92, ey - rh * 0.25);
+        ctx.lineTo(ex + sx * rw * 1.28, ey - rh * 1.15);
+        ctx.stroke();
+      }
+    }
+
+    /* — Nez : pont ombré doux + narines + ailes — */
+    const nzTop = Y(eyeY + 0.008), nzTip = Y(eyeY - 0.048);
+    const gN = ctx.createLinearGradient(0, nzTop, 0, nzTip);
+    gN.addColorStop(0, "rgba(64,42,32,0)");
+    gN.addColorStop(1, "rgba(64,42,32,0.17)");
+    ctx.fillStyle = gN;
+    ctx.beginPath();
+    ctx.ellipse(X(0), (nzTop + nzTip) / 2, 0.0115 * SX, (nzTip - nzTop) / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(30,20,16,0.72)";
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(X(sx * 0.011), Y(eyeY - 0.045), 0.0044 * SX, 0.0027 * SY, sx * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = "rgba(30,20,16,0.28)";
+    ctx.lineWidth = 0.0026 * SY;
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(X(sx * 0.016), Y(eyeY - 0.041), 0.008 * SX,
+        sx > 0 ? -0.6 : Math.PI - 1.4, sx > 0 ? 1.4 : Math.PI + 0.6);
+      ctx.stroke();
+    }
+
+    /* — Bouche : lèvre supérieure, inférieure, ligne — */
+    const mY = eyeY - 0.099;
+    const mW = 0.0254 * SX, mx = X(0), my = Y(mY);
+    ctx.fillStyle = "rgba(148,84,72,0.78)";
+    ctx.beginPath();
+    ctx.moveTo(mx - mW, my);
+    ctx.quadraticCurveTo(mx - mW * 0.55, my - 0.0075 * SY, mx - mW * 0.30, my - 0.003 * SY);
+    ctx.quadraticCurveTo(mx, my - 0.0065 * SY, mx + mW * 0.30, my - 0.003 * SY);
+    ctx.quadraticCurveTo(mx + mW * 0.55, my - 0.0075 * SY, mx + mW, my);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(162,94,81,0.78)";
+    ctx.beginPath();
+    ctx.moveTo(mx - mW, my);
+    ctx.quadraticCurveTo(mx, my + 0.013 * SY, mx + mW, my);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(40,22,20,0.58)";
+    ctx.lineWidth = 0.0022 * SY;
+    ctx.beginPath();
+    ctx.moveTo(mx - mW, my);
+    ctx.quadraticCurveTo(mx, my + 0.002 * SY, mx + mW, my);
+    ctx.stroke();
+
+    /* — Barbe : mâchoire (duvet / courte / fournie) + moustache — */
+    const beard = el.beard || "none";
+    if (beard !== "none") {
+      const bA = beard === "stubble" ? 0.20 : beard === "courte" ? 0.50 : 0.92;
+      const bC = "rgba(" + Math.round(hR * 0.92) + "," + Math.round(hG * 0.92) + "," + Math.round(hB * 0.92) + ",";
+      if (beard !== "moustache") {
+        ctx.fillStyle = bC + bA + ")";
+        ctx.beginPath();
+        ctx.moveTo(X(-0.062), Y(eyeY - 0.018));
+        ctx.bezierCurveTo(X(-0.058), Y(eyeY - 0.09), X(-0.036), Y(chinY + 0.014), X(0), Y(chinY + 0.007));
+        ctx.bezierCurveTo(X(0.036), Y(chinY + 0.014), X(0.058), Y(eyeY - 0.09), X(0.062), Y(eyeY - 0.018));
+        ctx.lineTo(X(0.050), Y(eyeY - 0.055));
+        ctx.quadraticCurveTo(X(0.028), Y(eyeY - 0.076), X(0), Y(eyeY - 0.083));
+        ctx.quadraticCurveTo(X(-0.028), Y(eyeY - 0.076), X(-0.050), Y(eyeY - 0.055));
+        ctx.closePath();
+        ctx.fill();
+        if (beard === "stubble") {
+          ctx.fillStyle = bC + "0.13)";
+          for (let i = 0; i < 44; i++) {
+            const a2 = Math.PI * (0.12 + 0.76 * (i / 43));
+            ctx.beginPath();
+            ctx.arc(X(Math.cos(a2 + Math.PI / 2) * 0.052 * (i % 2 ? 0.9 : 1)),
+              Y(eyeY - 0.03 - Math.abs(Math.sin(a2)) * 0.05), 1.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      /* moustache (tous régimes) — au-dessus de la lèvre */
+      ctx.fillStyle = bC + Math.min(0.9, bA + 0.25) + ")";
+      ctx.beginPath();
+      ctx.moveTo(mx - 0.019 * SX, Y(eyeY - 0.072));
+      ctx.quadraticCurveTo(mx - 0.009 * SX, Y(eyeY - 0.079), mx, Y(eyeY - 0.076));
+      ctx.quadraticCurveTo(mx + 0.009 * SX, Y(eyeY - 0.079), mx + 0.019 * SX, Y(eyeY - 0.072));
+      ctx.quadraticCurveTo(mx + 0.010 * SX, Y(eyeY - 0.086), mx, Y(eyeY - 0.088));
+      ctx.quadraticCurveTo(mx - 0.010 * SX, Y(eyeY - 0.086), mx - 0.019 * SX, Y(eyeY - 0.072));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  /* setFace(el, pose) — appelé avant renderAt par les trois vues. Mode
+     « peau » : peint (cache par sujet+pose) + bind l'unité 1 + box locale.
+     Pose allongée : la tête est de profil, le plan (x, y) ne capture pas
+     le visage → on retombe sur les traits vectoriels (faceActive false). */
+  function setFace(el, pose) {
+    faceOn = false;
+    /* R19 : « peau » est le mode par défaut (demande : les traits ne se
+       posent plus par-dessus la forme de base) — repli traits vectoriels
+       si la maille n'est pas chargée ou pose allongée. */
+    if (!loaded || !gl || !el || (el.faceMode || "peau") !== "peau" || pose === "allonge") return;
+    const AP = anchorsOf(pose);
+    const key = [el.skin || "", el.hairColor || "", el.hair || "", el.beard || "",
+      el.sex || "", pose].join("|");
+    if (key !== faceKey || !faceTex) {
+      paintFace(el, AP);
+      if (!faceTex) faceTex = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, faceTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, faceCv);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      faceKey = key;
+    }
+    faceBoxA = [0, (AP.topY + (AP.topY - AP.span)) / 2, M.headRx, AP.span / 2];
+    faceOn = true;
+  }
+
   /* ═══════════════ SHADERS ═══════════════ */
 
   const VS = `
@@ -324,12 +525,16 @@ varying vec3 vW;
 varying vec3 vN;
 varying vec2 vT;
 varying vec2 vG;
+varying vec3 vL;      // R19 : position locale (texture visage « peau »)
+varying float vNZ;    // R19 : normale locale z (efface les traits côté nuque)
 void main() {
   vec4 w = uModel * vec4(aPos, 1.0);
   vW = w.xyz;
   vN = uNRM * aNrm;
   vT = aUv;
   vG = aGar;
+  vL = aPos;
+  vNZ = aNrm.z;
   gl_Position = uVP * w;
 }`;
 
@@ -339,9 +544,14 @@ varying vec3 vW;
 varying vec3 vN;
 varying vec2 vT;
 varying vec2 vG;
+varying vec3 vL;      // R19 : position locale (texture visage « peau »)
+varying float vNZ;    // R19 : normale locale z (efface les traits côté nuque)
 uniform vec3 uTopC;
 uniform vec3 uBotC;
 uniform sampler2D uTex;
+uniform sampler2D uFace;   // R19 : texture visage « peau » (unités 1)
+uniform vec4 uFaceBox;     // R19 : cx, cy, demiX, demiY (coords locales)
+uniform float uFaceOn;     // R19 : 0/1
 uniform vec2 uUvS;
 uniform vec2 uUvO;
 uniform float uAmb;
@@ -360,6 +570,21 @@ void main() {
      couleurs — c'est ainsi que l'éclairage se simule dessus */
   alb = mix(alb, uTopC, clamp(vG.x, 0.0, 1.0));
   alb = mix(alb, uBotC, clamp(vG.y, 0.0, 1.0));
+  /* R19 « peau » : les traits du visage sont peints dans uFace (coords
+     locales vL) et mêlés à l'albédo — ils reçoivent l'éclairage de la
+     scène comme la peau, au lieu d'être posés par-dessus en vectoriel.
+     vNZ (normale locale z) efface les traits passé le profil. */
+  if (uFaceOn > 0.5) {
+    vec2 fuv = vec2((vL.x - uFaceBox.x) / (2.0 * uFaceBox.z) + 0.5,
+                    (uFaceBox.y - vL.y) / (2.0 * uFaceBox.w) + 0.5);
+    float inb = step(0.0, fuv.x) * step(fuv.x, 1.0)
+              * step(0.0, fuv.y) * step(fuv.y, 1.0);
+    float fm = inb * smoothstep(0.02, 0.30, vNZ);
+    if (fm > 0.004) {
+      vec4 fc = texture2D(uFace, fuv);
+      alb = mix(alb, fc.rgb, fc.a * fm);
+    }
+  }
   vec3 col = alb * uAmbC * uAmb;
   for (int i = 0; i < ${MAXL}; i++) {
     if (i >= uN) break;
@@ -424,6 +649,9 @@ void main() {
       uVP: gl.getUniformLocation(prog, "uVP"),
       uNRM: gl.getUniformLocation(prog, "uNRM"),
       uTex: gl.getUniformLocation(prog, "uTex"),
+      uFace: gl.getUniformLocation(prog, "uFace"),
+      uFaceBox: gl.getUniformLocation(prog, "uFaceBox"),
+      uFaceOn: gl.getUniformLocation(prog, "uFaceOn"),
       uUvS: gl.getUniformLocation(prog, "uUvS"),
       uUvO: gl.getUniformLocation(prog, "uUvO"),
       uTopC: gl.getUniformLocation(prog, "uTopC"),
@@ -449,6 +677,8 @@ void main() {
     gl.uniform2f(loc.uUvS, UV_S[0], UV_S[1]);
     gl.uniform2f(loc.uUvO, UV_O[0], UV_O[1]);
     gl.uniform1i(loc.uTex, 0);
+    gl.uniform1i(loc.uFace, 1);          /* R19 : texture visage sur l'unité 1 */
+    gl.uniform1f(loc.uFaceOn, 0);
   }
 
   function uploadPose(name, pos, nrm) {
@@ -799,6 +1029,15 @@ void main() {
     gl.uniformMatrix4fv(loc.uVP, false, vp);
     gl.uniformMatrix3fv(loc.uNRM, false, nrm3);
     setLights(lights, amb, ambC, gain);
+    /* R19 : texture visage « peau » sur l'unité 1 (setFace a peint + bindé) */
+    if (faceOn && faceTex) {
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, faceTex);
+      gl.uniform4f(loc.uFaceBox, faceBoxA[0], faceBoxA[1], faceBoxA[2], faceBoxA[3]);
+      gl.uniform1f(loc.uFaceOn, 1);
+    } else {
+      gl.uniform1f(loc.uFaceOn, 0);
+    }
     gl.drawElements(gl.TRIANGLES, idxN, gl.UNSIGNED_INT, 0);
   }
 
@@ -841,6 +1080,7 @@ void main() {
     const model = modelMat(s, 0, yOff, 0, 0);
     const lights = opt._lights || lightsFrom(opt.scene, el, opt.info);
     setGarment(el);
+    setFace(el, pose);
     renderAt(wPx, hPx, vp, model, nrmMat(0), lights, opt.amb, opt.ambC, opt.gain, pose);
     // composite sous le transform du caller (dest en unités CSS locales)
     ctx.drawImage(cv, zc - wPx / (2 * dpr), yc - hPx / (2 * dpr), wPx / dpr, hPx / dpr);
@@ -892,6 +1132,7 @@ void main() {
     const model = modelMat(s, 0, yOff, 0, 0);
     const lights = opt._lights || lightsFrom(opt.scene, el, opt.info);
     setGarment(el);
+    setFace(el, pose);
     renderAt(W, H, vp, model, nrmMat(0), lights, opt.amb, opt.ambC, opt.gain, pose);
     // dest : canvas entier en unités de base (sous translate(ox,oy)+scale(k))
     ctx.drawImage(cv, -ox / k, -oy / k, W / (dpr * k), H / (dpr * k));
@@ -977,6 +1218,7 @@ void main() {
     const nrm3 = nrmMat(rotY);
     const lights = opt._lights || lightsFrom(opt.scene, el, opt.info);
     setGarment(el);
+    setFace(el, pose);
     renderAt(fw, fh, vp, model, nrm3, lights, opt.amb, opt.ambC, opt.gain, pose);
     // dest : cadre en px CSS (le caller n'a PAS de transform preview) ;
     // opt.blur = flou de profondeur (DOF) appliqué au composite
@@ -1017,6 +1259,7 @@ void main() {
     M, load, ready: () => loaded, error: () => loadErr,
     lightsFrom, scalePose, boundsOf: p => bounds[p], anchorsOf, handOf,
     drawTop, draw3d, drawPreview,
+    faceActive: () => faceOn,   /* R19 : le dernier rendu a-t-il peint la texture visage ? */
     /* R17 : diagnostic probe-r17 — état interne du vestiaire : clé en cache,
        contenu du masque (sum > 0 = rempli), erreur GL, localisations. */
     _dbg: () => ({

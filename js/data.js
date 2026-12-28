@@ -1474,73 +1474,117 @@ const DATA = (() => {
     return { az: A, alt };
   };
 
-  /* ─────────── Rallonges + circuits (redo Blushtools, 2026-12-24) ───────────
-     Chaque lumière SUR SECTEUR (pwrEffOf « S ») tire sa course de la source
-     la plus proche : lunchbox à ≤ 15 m (stinger), prise murale (rallonge),
-     groupe électrogène à ≤ 40 m (feeder). Chaque lunchbox tire son feeder de
-     la prise ou du groupe les plus proches. Course = distance droite + 1,5 m
-     de mou, découpée en cordes standard (25 m empilées, dernière 10 ou 25 m —
-     logique Blushtools Yd). Par circuit (DATA.circuits) : charge, ampères,
-     capacité (règle 80 % : cap × 230 V × 0,8), breaker, chute de tension par
-     course (2,5 mm² rallonge/stinger, 16 mm² feeder). Les lumières sur
-     batterie (V/P/B) en sont dispensées. */
+  /* ─────────── Rallonges + circuits (R19 : câbles tracés, redo Blushtools) ──
+     R19 (2026-12-28) : fin de l'automatisation — chaque lumière secteur
+     (pwrEffOf « S ») est alimentée par un CÂBLE tracé à la main sur le plan
+     (scene.cables : polyligne allant jusqu'à l'objet), comme les routes de
+     Blushtools (« Edit Cable Path »). La source = l'extrémité du câble qui
+     touche une prise, un lunchbox ou un groupe. Course = longueur le long du
+     tracé + 1,5 m de mou, découpée en cordes standard (25 m empilées,
+     dernière 10 ou 25 m — logique Blushtools Yd). Chaque lunchbox reçoit son
+     feeder par un câble tracé depuis une prise ou un groupe. Par circuit
+     (DATA.circuits) : charge, ampères, capacité (règle 80 % : cap × 230 V ×
+     0,8), breaker, chute de tension par course (2,5 mm² rallonge/stinger,
+     16 mm² feeder). Les lumières sur batterie (V/P/B) en sont dispensées ;
+     une lumière secteur sans câble rejoint l'audit « sans câble »
+     (Blushtools : « No source for: … »). */
   const CORD_STD = 25, CORD_LAST = 10, CORD_SLACK = 1.5;
-  const STINGER_R = 15, GEN_R = 40, CAP80 = 230 * 0.8;
+  const CAP80 = 230 * 0.8;
   const srcKindOf = e => (e.defId.indexOf("distro") === 0 || e.defId.indexOf("strip") === 0) ? "distro"
     : e.defId.indexOf("gen-") === 0 ? "gen" : "outlet";
+  const isSrcEl = e => !!(e && e.kind === "gear" && e.defId &&
+    (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
+     e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
+  /* Longueur le long du tracé (mètres) — la distance « comme le câble
+     parcourt la pièce », pas la droite. */
+  function cableLen(c) {
+    const p = (c && c.pts) || [];
+    let d = 0;
+    for (let i = 1; i < p.length; i++) d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]);
+    return d;
+  }
   function circuits(S) {
     const els = (S && S.elements) || [];
+    const cables = (S && S.cables) || [];
+    const byId = new Map(els.map(e => [e.id, e]));
     const lights = els.filter(e => e.kind === "light" && e.on !== false && pwrEffOf(e) === "S");
-    const srcs = els.filter(e => e.kind === "gear" && e.defId &&
-      (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
-       e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
-    const outlets = srcs.filter(e => srcKindOf(e) === "outlet");
-    const distros = srcs.filter(e => srcKindOf(e) === "distro");
-    const gens = srcs.filter(e => srcKindOf(e) === "gen");
-    /* 1 — Feeder des lunchbox : prise ou groupe les plus proches */
-    const feeds = [];
-    for (const d of distros) {
-      let bd = Infinity, bs = null;
-      for (const s of outlets.concat(gens)) {
-        const dd = Math.hypot(s.x - d.x, s.y - d.y);
-        if (dd < bd) { bd = dd; bs = s; }
-      }
-      feeds.push({ distro: d, feed: bs ? { src: bs, d: bd } : null });
-    }
-    /* 2 — Affectation des lumières : la source la plus proche parmi
-          lunchbox (≤ 15 m), prises (toutes), groupes (≤ 40 m) */
+    /* 1 — Affectation : le câble tracé jusqu'à la lumière (cible = son id,
+          ou extrémité posée à ≤ 0,6 m d'elle). Un câble n'appartient qu'à
+          un seul objet (claim). La source = l'extrémité qui touche une
+          prise / lunchbox / groupe (cab.from sinon détection). */
+    const claim = new Map();   /* id câble → id propriétaire */
     const assigns = [];
     let noSource = 0;
+    const noNames = [];
     for (const L of lights) {
-      const cands = [];
-      /* R1 (2026-12-25) : lien manuel el.srcId — la lumière désigne sa
-         source sur le plan (sans limite de rayon) ; sinon la plus proche. */
-      const forced = L.srcId ? srcs.find(s => s.id === L.srcId) : null;
-      if (forced) {
-        cands.push({ src: forced, d: Math.hypot(forced.x - L.x, forced.y - L.y) });
-      } else {
-        for (const d of distros) { const dd = Math.hypot(d.x - L.x, d.y - L.y); if (dd <= STINGER_R) cands.push({ src: d, d: dd }); }
-        for (const o of outlets) { const dd = Math.hypot(o.x - L.x, o.y - L.y); cands.push({ src: o, d: dd }); }
-        for (const g of gens) { const dd = Math.hypot(g.x - L.x, g.y - L.y); if (dd <= GEN_R) cands.push({ src: g, d: dd }); }
-        cands.sort((a, b) => a.d - b.d);
+      let cab = null;
+      for (const c of cables) {
+        const own = claim.get(c.id);
+        if (own && own !== L.id) continue;
+        if (c.to === L.id) { cab = c; break; }
+        const e0 = (c.pts || [])[c.pts.length - 1];
+        if (e0 && Math.hypot(e0[0] - L.x, e0[1] - L.y) <= 0.6) { cab = c; break; }
       }
-      const n = cands[0] || null;
-      if (!n) { noSource++; assigns.push({ el: L, src: null, via: "", run: 0, eff: 0, vd: 0 }); continue; }
-      const kind = srcKindOf(n.src);
-      const run = +(n.d + CORD_SLACK).toFixed(1);
+      if (cab) claim.set(cab.id, L.id);
       const eff = Math.round(((DATA.lightById[L.modelId] || {}).watts || 0) * (L.power || 80) / 100);
+      if (!cab) {
+        noSource++;
+        noNames.push(L.name || (DATA.lightById[L.modelId] || {}).name || L.modelId);
+        assigns.push({ el: L, src: null, cab: null, via: "", run: 0, eff, vd: 0,
+                       x1: L.x, y1: L.y, x2: L.x, y2: L.y, cord: true });
+        continue;
+      }
+      const p0 = cab.pts[0], p1 = cab.pts[cab.pts.length - 1];
+      let srcE = isSrcEl(byId.get(cab.from)) && byId.get(cab.from).id !== L.id ? byId.get(cab.from) : null;
+      if (!srcE) {
+        for (const e of els) {
+          if (!isSrcEl(e) || e.id === L.id) continue;
+          if (Math.hypot(e.x - p0[0], e.y - p0[1]) <= 0.7 ||
+              Math.hypot(e.x - p1[0], e.y - p1[1]) <= 0.7) { srcE = e; break; }
+        }
+      }
+      const kind = srcE ? srcKindOf(srcE) : "outlet";
+      const run = +(cableLen(cab) + CORD_SLACK).toFixed(1);
       const area = kind === "gen" ? 16 : 2.5;   /* mm² : feeder épais, rallonge fine */
       const vd = 2 * run * (eff / 230) * 0.0175 / area;
       assigns.push({
-        el: L, src: n.src, via: kind === "distro" ? "stinger" : kind === "gen" ? "feeder" : "cord",
+        el: L, src: srcE, cab,
+        via: !srcE ? "cord" : kind === "distro" ? "stinger" : kind === "gen" ? "feeder" : "cord",
         run, eff, vd: +(vd / 230 * 100).toFixed(2),
         outOver: kind === "distro" && eff / 230 > 16,
-        x1: n.src.x, y1: n.src.y, x2: L.x, y2: L.y,
-        /* R12 (2026-12-26, signalement 2) : srcId "none" = le câble de cette
-           lumière est masqué (l'agrégat électrique le compte toujours — la
-           source auto reste calculée pour le bilan). */
-        cord: L.srcId !== "none",
+        x1: srcE ? srcE.x : p0[0], y1: srcE ? srcE.y : p0[1], x2: L.x, y2: L.y,
+        /* R19 : le câble masqué (cab.hide) reste compté au bilan — comme
+           l'ancien srcId « none » (R12). */
+        cord: cab.hide !== true,
       });
+    }
+    /* 2 — Feeders : câble tracé jusqu'à une lunchbox (multiprise) depuis
+          une prise ou un groupe */
+    const feeds = [];
+    for (const d of els) {
+      if (!(d.kind === "gear" && d.defId && srcKindOf(d) === "distro")) continue;
+      let fc = null;
+      for (const c of cables) {
+        const own = claim.get(c.id);
+        if (own && own !== d.id) continue;
+        const e0 = (c.pts || [])[c.pts.length - 1];
+        if (c.to === d.id || (e0 && Math.hypot(e0[0] - d.x, e0[1] - d.y) <= 0.6)) { fc = c; break; }
+      }
+      if (fc) claim.set(fc.id, d.id);
+      let fsrc = null;
+      if (fc) {
+        const p0 = fc.pts[0], p1 = fc.pts[fc.pts.length - 1];
+        const f0 = byId.get(fc.from);
+        if (isSrcEl(f0) && f0.id !== d.id) fsrc = f0;
+        if (!fsrc) {
+          for (const e of els) {
+            if (!isSrcEl(e) || e.id === d.id) continue;
+            if (Math.hypot(e.x - p0[0], e.y - p0[1]) <= 0.7 ||
+                Math.hypot(e.x - p1[0], e.y - p1[1]) <= 0.7) { fsrc = e; break; }
+          }
+        }
+      }
+      feeds.push({ distro: d, feed: fsrc ? { src: fsrc, d: +cableLen(fc).toFixed(1) } : null, cab: fc });
     }
     /* 3 — Agrégation par circuit : lumières directes + feeder des lunchbox */
     const bySrc = new Map();
@@ -1569,7 +1613,9 @@ const DATA = (() => {
       return c;
     }).sort((a, b) => b.load - a.load);
     const worstVd = assigns.reduce((m, a) => Math.max(m, a.vd), 0);
-    return { circs, assigns, feeds, noSource, stingerR: STINGER_R, genR: GEN_R, worstVd };
+    /* Audit Blushtools : câbles tracés branchés nulle part (« Not in use ») */
+    const unused = cables.filter(c => !claim.has(c.id)).length;
+    return { circs, assigns, feeds, noSource, noNames, unused, worstVd };
   }
   function cordPlan(S) {
     const cp = circuits(S);
@@ -1577,7 +1623,7 @@ const DATA = (() => {
     const runs = [];           /* { el, run, cords } par lumière secteur */
     const feeders = new Map(); /* cours de feeder 25 m / coupe → nombre */
     for (const a of cp.assigns) {
-      if (!a.src) continue;
+      if (!a.cab) continue;    /* R19 : la rallonge vient du câble tracé */
       let s = a.run;
       const list = [];
       while (s > CORD_STD) { list.push(CORD_STD); s -= CORD_STD; }
@@ -1586,12 +1632,13 @@ const DATA = (() => {
       runs.push({ el: a.el, run: a.run, cords: list });
     }
     for (const f of cp.feeds) {
-      if (!f.feed) continue;
-      let s = f.feed.d + CORD_SLACK;
+      if (!f.cab) continue;
+      let s = (f.feed ? f.feed.d : cableLen(f.cab)) + CORD_SLACK;
       while (s > CORD_STD) { feeders.set(CORD_STD, (feeders.get(CORD_STD) || 0) + 1); s -= CORD_STD; }
       if (s > 0.5) feeders.set(Math.ceil(s), (feeders.get(Math.ceil(s)) || 0) + 1);
     }
-    return { cords, runs, feeders, noOutlet: cp.noSource, slack: CORD_SLACK };
+    return { cords, runs, feeders, noOutlet: cp.noSource, noNames: cp.noNames,
+             unused: cp.unused, slack: CORD_SLACK };
   }
 
   /* ─────────── Accessoires caméra (2026-12-20) ───────────
@@ -1648,7 +1695,7 @@ const DATA = (() => {
     lightById, modById, gelById, camById, subById, furnById, gearById, lensById,
     pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf, sunPos,
     ACCESSORIES, accById,
-    makeElement, uid, cordPlan, circuits,
+    makeElement, uid, cordPlan, circuits, cableLen,
     PHOTO, photoOf,
   };
 })();

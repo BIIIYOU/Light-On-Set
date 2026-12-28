@@ -188,8 +188,8 @@ const Render = (() => {
        matériel posé au sol qui le traverse — */
     const warnsC = pathWarnCached(scene, view);
     drawPaths(ctx, scene, view, warnsC);
-    /* — Power paths (P4b) : câbles source → lumières secteur, sous les éléments — */
-    drawPowerPaths(ctx, scene, view);
+    /* — Câbles tracés (R19, ex-P4b) : polylignes scene.cables, sous les éléments — */
+    drawPowerPaths(ctx, scene, view, ui);
     /* — Ligne miroir (P4d) : axe lr / ud / shot, sous les éléments — */
     if (scene.mirrorLine) drawMirrorLine(ctx, scene, view);
     window.__chemins = {
@@ -1833,24 +1833,83 @@ const Render = (() => {
     ctx.restore();
   }
 
-  /* ── Power paths (redo Blushtools P4b, 2026-12-24) ──
-     Routage des câbles : source (prise, lunchbox, groupe) → chaque lumière
-     secteur (DATA.circuits). Ligne ambre (feeder de groupe : plus épaisse,
-     orangée) + point de fiche à la source. Dessous les éléments. */
-  function drawPowerPaths(ctx, scene, view) {
+  /* ── Câbles tracés (R19, redo Blushtools) ──
+     Polylignes de scene.cables dessinées sous les éléments, comme les
+     routes de Blushtools : or « cable » (#d9b36a) pour les rallonges et
+     stingers, jade « feed » (#45c4b0) pour les feeders, point de fiche à
+     l'origine. Câble sélectionné (ui.selCable) : poignées à chaque point
+     du tracé + longueur le long du tracé au milieu. Tracé en cours
+     (ui.cabDraw) : pointillés ambre + longueur courante. */
+  function drawPowerPaths(ctx, scene, view, ui) {
     if (scene.settings && scene.settings.power === false) return;
-    const cp = DATA.circuits(scene);
-    if (!cp.assigns.length) return;
+    const cables = scene.cables || [];
+    const selCab = (ui && ui.selCable) || "";
+    const cd = ui && ui.cabDraw;
+    if (!cables.length && !(cd && cd.pts && cd.pts.length >= 2)) return;
     ctx.save();
-    for (const a of cp.assigns) {
-      if (!a.src || a.cord === false) continue;   /* R12 : câble masqué par lumière */
-      const x1 = X(view, a.x1), y1 = Y(view, a.y1), x2 = X(view, a.x2), y2 = Y(view, a.y2);
-      const feeder = a.via === "feeder";
-      ctx.strokeStyle = feeder ? "rgba(226,120,60,0.55)" : "rgba(240,168,60,0.42)";
-      ctx.lineWidth = feeder ? 2.4 : 1.5;
-      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-      ctx.fillStyle = feeder ? "#e2783c" : "#f0a83c";
-      ctx.beginPath(); ctx.arc(x1, y1, feeder ? 3.4 : 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    const lenOf = p => { let d = 0; for (let i = 1; i < p.length; i++) d += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return d; };
+    for (const c of cables) {
+      const p = c.pts || [];
+      if (p.length < 2) continue;
+      const isSel = c.id === selCab;
+      if (c.hide === true && !isSel) continue;
+      const feed = c.kind === "feed";
+      ctx.strokeStyle = feed ? "rgba(69,196,176,0.8)" : "rgba(217,179,106,0.85)";
+      ctx.lineWidth = (feed ? 2.6 : 1.8) + (isSel ? 0.8 : 0);
+      ctx.beginPath();
+      ctx.moveTo(X(view, p[0][0]), Y(view, p[0][1]));
+      for (let i = 1; i < p.length; i++) ctx.lineTo(X(view, p[i][0]), Y(view, p[i][1]));
+      ctx.stroke();
+      /* point de fiche à l'origine */
+      ctx.fillStyle = feed ? "#45c4b0" : "#d9b36a";
+      ctx.beginPath();
+      ctx.arc(X(view, p[0][0]), Y(view, p[0][1]), feed ? 3.6 : 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      if (isSel) {
+        /* poignées d'édition (Blushtools « Edit Cable Path ») */
+        for (let i = 0; i < p.length; i++) {
+          ctx.beginPath();
+          ctx.arc(X(view, p[i][0]), Y(view, p[i][1]), 4.2, 0, Math.PI * 2);
+          ctx.fillStyle = "#0e1013"; ctx.fill();
+          ctx.strokeStyle = feed ? "#45c4b0" : "#d9b36a"; ctx.lineWidth = 1.6; ctx.stroke();
+        }
+        /* longueur le long du tracé, au milieu */
+        const d = lenOf(p);
+        const mid = p[p.length >> 1];
+        const mx = X(view, mid[0]), my = Y(view, mid[1]);
+        ctx.font = "600 11px ui-monospace, SFMono-Regular, monospace";
+        const txt = d.toFixed(1).replace(".", ",") + " m";
+        const tw = ctx.measureText(txt).width;
+        ctx.fillStyle = "rgba(14,16,19,0.85)";
+        ctx.fillRect(mx - tw / 2 - 4, my - 20, tw + 8, 16);
+        ctx.fillStyle = feed ? "#45c4b0" : "#d9b36a";
+        ctx.fillText(txt, mx - tw / 2, my - 8);
+      }
+    }
+    /* tracé en cours (dessin à la main, mode Câble) */
+    if (cd && cd.pts && cd.pts.length >= 2) {
+      const d = lenOf(cd.pts);
+      ctx.strokeStyle = "rgba(240,168,60,0.9)";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(X(view, cd.pts[0][0]), Y(view, cd.pts[0][1]));
+      for (let i = 1; i < cd.pts.length; i++) ctx.lineTo(X(view, cd.pts[i][0]), Y(view, cd.pts[i][1]));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(X(view, cd.pts[0][0]), Y(view, cd.pts[0][1]), 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = "#f0a83c"; ctx.fill();
+      const mid = cd.pts[cd.pts.length - 1];
+      const mx = X(view, mid[0]), my = Y(view, mid[1]);
+      ctx.font = "600 11px ui-monospace, SFMono-Regular, monospace";
+      const txt = d.toFixed(1).replace(".", ",") + " m";
+      const tw = ctx.measureText(txt).width;
+      ctx.fillStyle = "rgba(14,16,19,0.85)";
+      ctx.fillRect(mx + 8, my - 8, tw + 8, 16);
+      ctx.fillStyle = "#f0a83c";
+      ctx.fillText(txt, mx + 12, my + 4);
     }
     ctx.restore();
   }
@@ -2187,6 +2246,100 @@ const Render = (() => {
   }
 
   /* ─────────── Aperçu sujet (face réaliste, cadrage caméra) ─────────── */
+  /* ═══════════ R19 (chantier C) : reflets des lumières dans les verres ═══════════
+     Le verre est modélisé en MIROIR PLAN : plan vertical passant par les
+     yeux, normale = avant du sujet (rot). Une lumière dont l'image dans ce
+     plan, vue de la caméra, retombe sur un verre produit un reflet. Point
+     d'intersection p par réflexion d'image (L' = L − 2(L·n)n puis
+     p = L' + t(C − L')), offsets dans le verre (ul latéral, vl vertical,
+     mètres), intensité = même éclairage que le shader du maillage (cône
+     gaussien, lobe de déborder, soleil sans distance², division par d²).
+     Les dessineurs (aperçu + buste 3D) reportent ul/vl en pixels sur les
+     verres qu'ils connaissent déjà. Retour :
+       { glints:[{s, ul, vl, a, col, name}], lights:[{name, a}], n, st }
+     s = côté du verre (+1 = droite du sujet = côté écran hx > 0). */
+  const GLARE_STYLE = {
+    classiques: { hw: 0.062, hh: 0.028, cap: 0.012 },
+    solaires:   { hw: 0.066, hh: 0.031, cap: 0.020 },
+    aviateur:   { hw: 0.064, hh: 0.036, cap: 0.024 },
+    cadres:     { hw: 0.060, hh: 0.026, cap: 0.010 },
+  };
+  function glassesGlare(scene, subj, camEl) {
+    const out = glassesGlareCalc(scene, subj, camEl);
+    window.__glare = out;                              /* sucre sondes */
+    return out;
+  }
+  function glassesGlareCalc(scene, subj, camEl) {
+    const st = GLARE_STYLE[subj && subj.glasses] || null;
+    const out = { glints: [], lights: [], n: 0, st: st };
+    if (!st) return out;
+    const rot = subj.rot || 0;
+    const fx = Math.cos(rot), fy = Math.sin(rot);      /* avant du sujet */
+    const rx = -Math.sin(rot), ry = Math.cos(rot);     /* droite du sujet */
+    const hp = Light.headPoint(subj);
+    const eyeZ = hp.z;
+    const lx = hp.x + fx * 0.095, ly = hp.y + fy * 0.095;   /* plan des verres */
+    let cx2, cy2, cz2;
+    if (camEl) { cx2 = camEl.x; cy2 = camEl.y; cz2 = camEl.camHeight || 1.5; }
+    else { cx2 = lx + fx * 3.2; cy2 = ly + fy * 3.2; cz2 = eyeZ + 0.2; }
+    const dC = (cx2 - lx) * fx + (cy2 - ly) * fy;
+    if (dC <= 0.2) return out;                         /* caméra derrière le plan */
+    const EXPO = Light.EXPO_REF;
+    const Es = [];
+    for (const el of scene.elements) {
+      if (el.kind !== "light" || !el.on) continue;
+      let R;
+      try { R = Light.resolve(el, scene.weather || "none"); } catch { continue; }
+      const vx = R.x - lx, vy = R.y - ly;
+      const vn = vx * fx + vy * fy;
+      if (vn < 0.15) continue;                         /* derrière le plan des verres */
+      const dL = -vn;                                  /* L' : distance signée au plan */
+      const t = dL / (dL - dC);
+      const Lx = R.x - 2 * vn * fx, Ly = R.y - 2 * vn * fy;
+      const px = Lx + t * (cx2 - Lx), py = Ly + t * (cy2 - Ly), pz = R.h + t * (cz2 - R.h);
+      const u = (px - lx) * rx + (py - ly) * ry;       /* latéral dans le plan */
+      const vl = pz - eyeZ;
+      const side = u >= 0 ? 1 : -1;
+      const ul = u - side * 0.041;                     /* yeux à ±0,041 m */
+      const hwE = st.hw + st.cap, hhE = st.hh + st.cap;
+      if (Math.abs(ul) > hwE || Math.abs(vl) > hhE) continue;
+      const dx = px - R.x, dy = py - R.y, dz = pz - R.h;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.001;
+      let phi = R.lumens * R.gain / (R.omega * EXPO);
+      let cone = 1;
+      if (R.sun) {
+        phi = Math.abs(phi) * (R.sunF || 1);
+      } else {
+        phi = Math.abs(phi);
+        const cosA = ((px - R.x) * R.axis.x + (py - R.y) * R.axis.y + (pz - R.h) * R.axis.z) / dist;
+        const ang = Math.acos(Math.max(-1, Math.min(1, cosA)));
+        const halfR = Math.max(R.spreadR / 2, 0.0349);
+        const s2 = ang / halfR;
+        cone = s2 <= 2 ? Math.exp(-0.6931472 * s2 * s2) : 0;
+        const sp = R.spill ? R.spill[1] : 0;
+        if (sp > 0.5) {
+          const spr = sp * 0.01745329;
+          if (ang < spr) cone = Math.max(cone, 0.008 * (1 - ang / spr));
+        }
+      }
+      const E = R.sun ? phi : phi * cone / (dist * dist);
+      if (E > 0) Es.push({ el: el, E: E, ul: ul, vl: vl, side: side, col: R.color });
+    }
+    if (!Es.length) return out;
+    let Emax = 0;
+    for (const q of Es) if (q.E > Emax) Emax = q.E;
+    if (Emax <= 0) return out;
+    Es.sort((a, b) => b.E - a.E);
+    for (const q of Es) {
+      const a = q.E / Emax;
+      if (a < 0.05) continue;
+      out.glints.push({ s: q.side, ul: q.ul, vl: q.vl, a: a, col: q.col, name: q.el.name });
+      out.lights.push({ name: q.el.name, a: a });
+    }
+    out.n = out.glints.length;
+    return out;
+  }
+
   function renderPreview(cv, scene, subj, info, cam) {
     const { ctx, w, h } = setupCanvas(cv);
     ctx.fillStyle = "#101216";
@@ -3021,7 +3174,10 @@ const Render = (() => {
        poser dessus. L'enveloppe court des sourcils à la barbe ; les passes
        lumière (orbites, dégradés screen, côté sombre, rim, sousurface,
        catchlights) restent par-dessus en mode normal. */
-    const faceMode = subj.faceMode || "pose";
+    /* R19 : défaut « peau » (traits dans la texture du maillage) ; les
+       scènes sans champ gardent le comportement peau quand la maille est
+       là, et retombent en traits vectoriels sinon. */
+    const faceMode = subj.faceMode || "peau";
     if (faceMode !== "pose") {
       ctx.save();
       if (faceMode === "fondu") ctx.filter = "blur(" + Math.max(0.8, R * 0.014).toFixed(2) + "px)";
@@ -3029,8 +3185,27 @@ const Render = (() => {
       if (faceMode === "fondu") ctx.globalAlpha = 0.92;
     }
 
-    /* Sourcils (teintés comme les cheveux, assombris) */
+    /* R19 : ancres hoistées — les passes lumière (orbites, ombre du nez,
+       catchlights) les utilisent même quand les traits vectoriels vivent
+       dans la texture du maillage (mode « peau »). */
+    const eyeY = fy - R * 0.10;
+    const dNz = dep(0, 0.72);
+    const nFade = clamp((dNz + 0.10) / 0.25, 0, 1);
     const hn2 = parseInt(hc.slice(1), 16);
+    /* R19 « peau » : traits dans la texture (MeshMannequin.faceActive) —
+       on ne dessine plus les traits vectoriels, seulement les ancres des
+       yeux (catchlights + orbites retombent dessus). */
+    const facePeau = !!(meshP && MeshMannequin.faceActive && MeshMannequin.faceActive());
+    if (facePeau) {
+      for (const sx of [-1, 1]) {
+        const dE = dep(sx * 0.30, 0.64);
+        if (dE < 0.04) continue;
+        dbg3d.eyes.push({ sx: sx, x: hx(sx * 0.30, 0.64), y: eyeY, d: dE });
+      }
+    }
+
+    /* Sourcils (teintés comme les cheveux, assombris) */
+    if (!facePeau) {
     const browCol = "rgba(" + Math.round(((hn2 >> 16) & 255) * 0.62) + ","
       + Math.round(((hn2 >> 8) & 255) * 0.62) + "," + Math.round((hn2 & 255) * 0.62) + ",0.9)";
     for (const sx of [-1, 1]) {
@@ -3049,7 +3224,6 @@ const Render = (() => {
 
     /* Yeux en amande : sclère, iris, pupille, paupière — R15 : ancrés sur
        fy (ligne des yeux mesh en mode maille, cy − R·0,10 en 2.5D) */
-    const eyeY = fy - R * 0.10;
     for (const sx of [-1, 1]) {
       const dE = dep(sx * 0.30, 0.64);
       if (dE < 0.04) continue;                       /* œil caché (profil lointain) */
@@ -3096,12 +3270,12 @@ const Render = (() => {
         ctx.stroke();
       }
     }
+    } /* fin R19 : traits vectoriels — sourcils, yeux, cils */
 
     /* Nez : pont, bout, narines, philtrum (projetés avec la tête).
        nFade : fondu vers 0 quand le nez passe derrière le terminateur
        (évite les traits dessinés sur la nuque pendant l'orbite). */
-    const dNz = dep(0, 0.72);
-    const nFade = clamp((dNz + 0.10) / 0.25, 0, 1);
+    if (!facePeau) {
     /* (l'ombre du nez est dessinée plus bas, ancrée sur hx après le
        dégradé du côté sombre — une seule ombre, pas deux) */
     /* Highlight du bout du nez (côté key) */
@@ -3143,6 +3317,7 @@ const Render = (() => {
       ctx.lineTo(hx(0, 0.62), fy + R * 0.47);
       ctx.stroke();
     }
+    } /* fin R19 : traits vectoriels — nez */
 
     /* Lunettes : monture projetée avec la tête — verres aux yeux (gate de
        profondeur), pont sur le nez, branches vers les oreilles (la branche
@@ -3160,6 +3335,8 @@ const Render = (() => {
         ctx.quadraticCurveTo(hx(0, 0.72), fy - R * 0.180, hx(0.145, 0.70), fy - R * 0.145);
         ctx.stroke();
       }
+      /* R19-C : reflets lumière→verre→caméra (miroir plan aux yeux) */
+      const glareG = GLARE_STYLE[glP] ? glassesGlare(scene, subj, cam) : null;
       for (const sx of [-1, 1]) {
         const dG = dep(sx * 0.30, 0.66);
         const dEa = dep(sx * 0.715, -0.05);
@@ -3195,6 +3372,44 @@ const Render = (() => {
           ctx.moveTo(gxs - rw * 0.45, fy - R * 0.10 + rh * 0.40);
           ctx.lineTo(gxs + rw * 0.15, fy - R * 0.10 - rh * 0.55);
           ctx.stroke();
+          /* R19-C : glint — reflet d'une lumière du plateau dans le verre
+             (dégradé radial « lighter », clippé au verre ; étoile si fort) */
+          if (glareG) {
+            for (const g2 of glareG.glints) {
+              if (g2.s !== sx) continue;
+              const gxp = gxs + (g2.ul / glareG.st.hw) * rw * 0.85;
+              const gyp = fy - R * 0.10 - (g2.vl / glareG.st.hh) * rh * 0.85;
+              const gr = R * (0.09 + 0.17 * g2.a) * (darkG ? 1.2 : 1);
+              const al = Math.min(1, (0.30 + 0.62 * g2.a) * (darkG ? 1.15 : 1));
+              const cr = Math.round(255 * Math.min(1, g2.col[0]));
+              const cg = Math.round(255 * Math.min(1, g2.col[1]));
+              const cb = Math.round(255 * Math.min(1, g2.col[2]));
+              ctx.save();
+              ctx.beginPath();
+              ctx.ellipse(gxs, fy - R * 0.10, rw * 1.04, rh * 1.04, 0, 0, Math.PI * 2);
+              ctx.clip();
+              ctx.globalCompositeOperation = "lighter";
+              const gd = ctx.createRadialGradient(gxp, gyp, 0, gxp, gyp, gr);
+              gd.addColorStop(0, "rgba(" + cr + "," + cg + "," + cb + "," + al.toFixed(3) + ")");
+              gd.addColorStop(0.4, "rgba(" + cr + "," + cg + "," + cb + "," + (al * 0.4).toFixed(3) + ")");
+              gd.addColorStop(1, "rgba(" + cr + "," + cg + "," + cb + ",0)");
+              ctx.fillStyle = gd;
+              ctx.beginPath();
+              ctx.arc(gxp, gyp, gr, 0, Math.PI * 2);
+              ctx.fill();
+              if (g2.a > 0.5) {                            /* étoile 4 branches */
+                ctx.strokeStyle = "rgba(" + cr + "," + cg + "," + cb + "," + (al * 0.5).toFixed(3) + ")";
+                ctx.lineWidth = Math.max(1, R * 0.008);
+                ctx.beginPath();
+                ctx.moveTo(gxp - gr * 0.95, gyp);
+                ctx.lineTo(gxp + gr * 0.95, gyp);
+                ctx.moveTo(gxp, gyp - gr * 0.95);
+                ctx.lineTo(gxp, gyp + gr * 0.95);
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          }
         }
         if (dEa > 0.02) {                                  /* branche vers l'oreille */
           const lensEdge = dG >= 0.04 ? hx(sx * 0.30, 0.68) + sx * R * 0.175 * clamp(dG / 0.66, 0.35, 1) * 0.92 : earX;
@@ -3210,6 +3425,7 @@ const Render = (() => {
 
     /* Bouche : arc de Cupidon, lèvres, ligne (projetée avec la tête).
        mFade : fondu quand la bouche passe derrière le terminateur. */
+    if (!facePeau) {
     const dM = dep(0, 0.69);
     const mFade = clamp((dM + 0.12) / 0.24, 0, 1);
     /* R15 : bouche à fy + 0,72 R (0,82 R sous la ligne d'yeux = proportion
@@ -3248,9 +3464,11 @@ const Render = (() => {
     ctx.quadraticCurveTo(MX(0), mY + R * 0.016, MX(0.185), mY);
     ctx.stroke();
     ctx.restore();             /* fondu mFade de la bouche */
+    } /* fin R19 : traits vectoriels — bouche */
 
     /* Barbe : duvet, courte, fournie ou moustache (teinte cheveux).
        mtF : fondu de la moustache derrière le terminateur. */
+    if (!facePeau) {
     const mtF = clamp((dep(0, 0.62) + 0.10) / 0.25, 0, 1);
     if (subj.beard && subj.beard !== "none") {
       const bA = subj.beard === "stubble" ? 0.16 : subj.beard === "courte" ? 0.42 : 0.88;
@@ -3315,6 +3533,7 @@ const Render = (() => {
         }
       }
     }
+    } /* fin R19 : traits vectoriels — barbe */
 
     if (faceMode !== "pose") ctx.restore();   /* fin R18 : enveloppe du visage */
 
@@ -5178,6 +5397,12 @@ const Render = (() => {
           const dark3 = gls3 === "solaires" || gls3 === "aviateur";
           ctx.strokeStyle = gls3 === "aviateur" ? "rgba(140,116,64,0.92)" : "rgba(38,30,24,0.9)";
           ctx.lineWidth = Math.max(1, headR * 0.09);
+          /* R19-C : reflets dans les verres (caméra liée, sinon 1re du plateau) */
+          const glare3 = GLARE_STYLE[gls3]
+            ? glassesGlare(scene, subj,
+                scene.elements.find(e => e.kind === "camera" && e.id === subj.camId)
+                || scene.elements.find(e => e.kind === "camera") || null)
+            : null;
           for (const sx3 of [-1, 1]) {
             const ex3 = cx + sx3 * headR * 0.34, ey3 = headY + headR * 0.02;
             const rw3 = headR * 0.24 * (gls3 === "aviateur" ? 1.08 : 1), rh3 = headR * 0.18;
@@ -5191,6 +5416,43 @@ const Render = (() => {
               ctx.fill();
             }
             ctx.stroke();
+            /* R19-C : glint radial clippé au verre */
+            if (glare3) {
+              for (const g2 of glare3.glints) {
+                if (g2.s !== sx3) continue;
+                const gxp = ex3 + (g2.ul / glare3.st.hw) * rw3 * 0.85;
+                const gyp = ey3 - (g2.vl / glare3.st.hh) * rh3 * 0.85;
+                const gr = headR * (0.13 + 0.22 * g2.a);
+                const al = Math.min(1, 0.30 + 0.62 * g2.a);
+                const cr = Math.round(255 * Math.min(1, g2.col[0]));
+                const cg = Math.round(255 * Math.min(1, g2.col[1]));
+                const cb = Math.round(255 * Math.min(1, g2.col[2]));
+                ctx.save();
+                ctx.beginPath();
+                ctx.ellipse(ex3, ey3, rw3 * 1.05, rh3 * 1.05, 0, 0, Math.PI * 2);
+                ctx.clip();
+                ctx.globalCompositeOperation = "lighter";
+                const gd = ctx.createRadialGradient(gxp, gyp, 0, gxp, gyp, gr);
+                gd.addColorStop(0, "rgba(" + cr + "," + cg + "," + cb + "," + al.toFixed(3) + ")");
+                gd.addColorStop(0.4, "rgba(" + cr + "," + cg + "," + cb + "," + (al * 0.4).toFixed(3) + ")");
+                gd.addColorStop(1, "rgba(" + cr + "," + cg + "," + cb + ",0)");
+                ctx.fillStyle = gd;
+                ctx.beginPath();
+                ctx.arc(gxp, gyp, gr, 0, Math.PI * 2);
+                ctx.fill();
+                if (g2.a > 0.5) {
+                  ctx.strokeStyle = "rgba(" + cr + "," + cg + "," + cb + "," + (al * 0.5).toFixed(3) + ")";
+                  ctx.lineWidth = 1;
+                  ctx.beginPath();
+                  ctx.moveTo(gxp - gr * 0.95, gyp);
+                  ctx.lineTo(gxp + gr * 0.95, gyp);
+                  ctx.moveTo(gxp, gyp - gr * 0.95);
+                  ctx.lineTo(gxp, gyp + gr * 0.95);
+                  ctx.stroke();
+                }
+                ctx.restore();
+              }
+            }
           }
           /* Pont */
           ctx.beginPath();
@@ -5265,6 +5527,7 @@ const Render = (() => {
 
   return {
     renderPlan, renderPreview, renderScene3D, renderRadar, drawElementIcon, drawBrand, shade,
+    glassesGlare, GLARE_STYLE,   /* R19-C : reflets lumière→verre→caméra */
     markHeatDirty() { heatDirty = true; },
     markShadowsDirty() { _throttle.shKey = ""; _throttle.pwKey = ""; _throttle.sh.clear(); _throttle.pw = null; }, /* audit (j) */
     setUnderlayRefresh(cb) { _ulRefresh = cb; }, /* P4c : re-rendu à l'image décodée */

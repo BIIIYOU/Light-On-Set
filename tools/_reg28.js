@@ -1,4 +1,7 @@
 /* _reg28.js — régression complète avant commit (nom d'historique conservé).
+   R19 : 36 sondes — + probe-r19 (câbles tracés à la main : circuits/
+   cordPlan, mode câble + drag synthétique, pixels or/jade, sélection,
+   poignée Edit Cable Path, Delete, Escape).
    R18 : 35 sondes — + probe-r18 (sections repliables, 6 presets sujets +
    dédup des noms, row « Intégration » visage 3 modes, sync Gist mockée :
    création, poussée de toutes les scènes, tirée LWW, tombstone).
@@ -21,7 +24,7 @@ const LIST = [
   "faisceau", "faisceau2", "outlets", "catalogue", "p4a", "p4b", "p4c", "p4d",
   "alim", "materiel", "gear", "beam", "ombres", "soleil2", "exposition",
   "pratiques", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
-  "r11", "r12", "3d", "r13", "r14", "r15", "r16", "r17", "r18",
+  "r11", "r12", "3d", "r13", "r14", "r15", "r16", "r17", "r18", "r19",
 ];
 let pass = 0, fail = 0;
 const ko = [];

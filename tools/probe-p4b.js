@@ -1,16 +1,23 @@
-/* probe-p4b.js — Circuits & breakers (redo Blushtools P4b, 2026-12-24)
-   DATA.circuits(S) : affectation des lumières secteur à la source la plus
-   proche (lunchbox ≤ 15 m « stinger », prise « rallonge », groupe ≤ 40 m
-   « feeder »), feeder des lunchbox, agrégation par circuit (capacité règle
-   80 %, breaker), chute de tension par course, cordPlan refactoré dessus.
+/* probe-p4b.js — Circuits & breakers (redo Blushtools P4b, 2026-12-24,
+   réancré R19 : l'affectation vient des câbles TRACÉS à la main — plus
+   d'automatisation « source la plus proche »).
+   DATA.circuits(S) : affectation par câble tracé jusqu'à la lumière (cible
+   = son id ou extrémité ≤ 0,6 m ; claim un câble → un objet), source =
+   cab.from sinon détection ≤ 0,7 m d'une extrémité ; via stinger (lunchbox)
+   / feeder (groupe) / cord (prise) ; feeder des lunchbox par câble tracé ;
+   agrégation par circuit (capacité règle 80 %, breaker), chute de tension
+   le long du tracé + 1,5 m de mou, cordPlan (rallonges 25/10 m) et audit
+   « Not in use » / « No source for: ».
    La sonde vérifie :
    Phase 0 (node/vm) : A — régression P2 (3 courses 4,5/20,5/33 → cordes
      identiques, circuit 16 A sans surcharge) ; B — surcharge + chute
-     (5200 W sur 16 A → breaker sauté, vd > 5 %) ; C — lunchbox + groupe
-     (stinger ×2 dont sortie > 16 A, feeder 6,5 m, lumière sans source).
-   Phase A  (CDP)    : scène avec prise + lunchbox + groupe → power paths
-     dessinés (bascule tgPower : diff > 100), modale Bilan « Circuits &
-     breakers » + __bilan.circ, modale Matériel « Feeder ».
+     (5200 W sur 16 A, course 41,5 m → breaker sauté, vd > 5 %) ;
+     C — lunchbox + groupe (stinger ×2 dont sortie > 16 A, feeder 6,5 m,
+     lumière sans câble tracé → « No source »).
+   Phase A  (CDP)    : scène prise + lunchbox + groupe + 4 câbles tracés →
+     power paths dessinés (bascule tgPower : diff > 100), modale Bilan
+     « Circuits & breakers » + __bilan.circ (3 circuits, 0 sauté), modale
+     Matériel « Feeder 6 m » + « Rallonge 10 m ».
    Port 9379, profil .chrome-probep4b. */
 "use strict";
 const { spawn } = require("child_process");
@@ -41,30 +48,40 @@ function phase0() {
   }
   return vm.runInContext(`
     const mk = (kind, defId, x, y) => DATA.makeElement(kind, defId, x, y);
-    const sc = els => ({ elements: els });
+    const sc = (els, cables) => ({ elements: els, cables: cables || [] });
     const sect = l => { l.pwrMode = "secteur"; l.power = 100; return l; };
+    /* R19 : un câble tracé = { pts, from, to, kind } — l'affectation vient
+       du tracé, plus de la distance « source la plus proche ». */
+    const cab = (from, to, pts, kind) => ({ id: DATA.uid(), pts: pts, from: from, to: to, hide: false, kind: kind || "cord" });
     const PT = "nanlite-pavotube-ii-6c", F20 = "de-sisti-f20-d";
 
-    /* A — prises seules : régression P2 (cordes) + circuit 16 A */
+    /* A — prises seules : régression P2 (cordes) + circuit 16 A,
+          rallonges tracées en droite prise → lumière */
     const oA = mk("gear", "outlet-16", 5, 10);
-    const elsA = [oA, sect(mk("light", PT, 5, 7)), sect(mk("light", PT, 24, 10)), sect(mk("light", PT, 36.5, 10))];
-    const cpA = DATA.cordPlan(sc(elsA));
-    const ciA = DATA.circuits(sc(elsA));
+    const la = sect(mk("light", PT, 5, 7)), lb = sect(mk("light", PT, 24, 10)), lc = sect(mk("light", PT, 36.5, 10));
+    const elsA = [oA, la, lb, lc];
+    const cabA = [cab(oA.id, la.id, [[5,10],[5,7]]), cab(oA.id, lb.id, [[5,10],[24,10]]), cab(oA.id, lc.id, [[5,10],[36.5,10]])];
+    const cpA = DATA.cordPlan(sc(elsA, cabA));
+    const ciA = DATA.circuits(sc(elsA, cabA));
 
     /* B — surcharge + chute : 5200 W sur un circuit 16 A, course 41,5 m */
     const oB = mk("gear", "outlet-16", 5, 10);
     const lB = sect(mk("light", "aputure-storm-xt52", 5, 50));
-    const ciB = DATA.circuits(sc([oB, lB]));
+    const ciB = DATA.circuits(sc([oB, lB], [cab(oB.id, lB.id, [[5,10],[5,50]])]));
 
-    /* C — lunchbox + groupe (sans prise) : stingers, feeder, sans source */
+    /* C — lunchbox + groupe (sans prise) : stingers, feeder, et une
+          lumière SANS câble tracé → « No source for: » */
     const gC = mk("gear", "gen-truck", 30, 20);
     const dC = mk("gear", "distro-6", 25, 20);
-    const elsC = [gC, dC,
-      sect(mk("light", F20, 26, 21)),   /* stinger 2,9 m */
-      sect(mk("light", "arri-m90", 24, 21)), /* stinger 2,9 m — 391 A > sortie 16 A */
-      sect(mk("light", F20, 5, 60))];   /* distro 44,7 > 15 · groupe 47,2 > 40 → sans source */
-    const cpC = DATA.cordPlan(sc(elsC));
-    const ciC = DATA.circuits(sc(elsC));
+    const lf1 = sect(mk("light", F20, 26, 21)),   /* stinger 2,9 m */
+          lm  = sect(mk("light", "arri-m90", 24, 21)), /* stinger 2,9 m — 391 A > sortie 16 A */
+          lf2 = sect(mk("light", F20, 5, 60));    /* aucun câble → sans source */
+    const elsC = [gC, dC, lf1, lm, lf2];
+    const cabC = [cab(gC.id, dC.id, [[30,20],[25,20]], "feed"),
+                  cab(dC.id, lf1.id, [[25,20],[26,21]]),
+                  cab(dC.id, lm.id, [[25,20],[24,21]])];
+    const cpC = DATA.cordPlan(sc(elsC, cabC));
+    const ciC = DATA.circuits(sc(elsC, cabC));
 
     JSON.stringify({
       A: { runs: cpA.runs.map(r => [r.run, r.cords]), noOutlet: cpA.noOutlet,
@@ -93,7 +110,7 @@ async function main() {
   ok(p0.B.over === true && p0.B.load === 5200 && p0.B.pct === 177,
     "B : 5200 W > 2944 W → breaker sauté (177 %)", p0.B.load + " W / " + p0.B.pct + " %");
   ok(p0.B.vd > 5 && p0.B.vd < 6.5 && p0.B.worst === p0.B.vd,
-    "B : chute de tension 5,67 % (course 41,5 m, 2,5 mm²)", p0.B.vd + " %");
+    "B : chute de tension 5,71 % (course 41,5 m, 2,5 mm²)", p0.B.vd + " %");
   ok(p0.C.feedSrc === "gen-truck" && p0.C.feedRun === 6.5 && p0.C.feedLoad === 91130,
     "C : feeder lunchbox ← groupe, 6,5 m, charge 91 130 W", p0.C.feedSrc + "/" + p0.C.feedRun + "/" + p0.C.feedLoad);
   ok(JSON.stringify(p0.C.vias) === JSON.stringify(["stinger", "stinger", "none"]) && p0.C.noSource === 1,
@@ -169,6 +186,7 @@ async function main() {
     };
 
     S.elements = [];
+    S.cables = [];
     UI.requestRender(); await sleep(400);
     const s0 = snap();
 
@@ -176,13 +194,22 @@ async function main() {
     /* tout dans la zone visible (salle 9×6,5 m : x ≤ 9,7 · y ≤ 7,2) */
     put("subject", DATA.SUBJECTS[0].id, 4.5, 3.25);
     put("camera", DATA.CAMERAS[0].id, 4.5, 5.5);
-    put("gear", "outlet-16", 1.5, 2);
-    put("gear", "distro-6", 3, 5.5);
-    put("gear", "gen-truck", 7.5, 1.5);
-    for (const [x, y] of [[2.5, 2.5], [4, 4.5], [6.5, 2.5]]) {
-      const l = put("light", "de-sisti-f20-d", x, y);
-      l.pwrMode = "secteur"; l.power = 100;
-    }
+    const oA = put("gear", "outlet-16", 1.5, 2);
+    const dC = put("gear", "distro-6", 3, 5.5);
+    const gC = put("gear", "gen-truck", 7.5, 1.5);
+    const l1 = put("light", "de-sisti-f20-d", 2.5, 2.5);
+    const l2 = put("light", "de-sisti-f20-d", 4, 4.5);
+    const l3 = put("light", "de-sisti-f20-d", 6.5, 2.5);
+    for (const l of [l1, l2, l3]) { l.pwrMode = "secteur"; l.power = 100; }
+    /* R19 : câbles tracés — rallonge prise→F20 (2,6 m), feeder prise→
+       lunchbox (5,3 m → « Feeder 6 m »), stinger lunchbox→F20 (2,9 m) et
+       feeder direct groupe→F20 (2,9 m). Charges : prise 1130 + dLoad 1130
+       = 2260 W < 2944 (0 sauté), lunchbox 1130 < 11592, groupe 1130. */
+    const cab = (from, to, pts, kind) => S.cables.push({ id: DATA.uid(), pts: pts, from: from, to: to, hide: false, kind: kind || "cord" });
+    cab(oA.id, l1.id, [[1.5,2],[2.5,2.5]]);
+    cab(oA.id, dC.id, [[1.5,2],[3,5.5]], "feed");
+    cab(dC.id, l2.id, [[3,5.5],[4,4.5]]);
+    cab(gC.id, l3.id, [[7.5,1.5],[6.5,2.5]]);
     UI.requestRender(); await sleep(600);
     const s1 = snap();
     const diff2d = diffOf(s0, s1);

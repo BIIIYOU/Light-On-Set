@@ -1,16 +1,20 @@
 /* probe-r1.js — R1 (2026-12-25) : faisceau estompé + onglet ⚡ Élec +
-   matériel élec (multiprise, réels, power banks) + lien manuel
-   source→lumière (el.srcId). Port 9385.
+   matériel élec (multiprise, réels, power banks) + lien source→lumière
+   (R1 : el.srcId — réancré R19 : le câble se TRACE, scene.cables porte
+   la source). Port 9385.
    P0 vm-less (page) : DATA.PALETTE 6 onglets dont ⚡ Élec [3], GEAR +5,
       makeElement hauteurs, sanitize srcId.
    P1 DOM : #palTabs 6 boutons dont ⚡ Élec ; clic → #palList items Élec
       (noms + canvas icônes rendus sans exception).
-   P2 power paths : D1 (1,1) + D2 (8,2) + lumière secteur (4,5;6,5) ;
-      auto → plus proche (D2) ; srcId = D1 → câble vers D1 (diff pixel) ;
-      circuits().assigns suit le lien forcé.
-   P3 inspecteur : clic CDP sur la lumière → row « Source » (label +
-      select : Auto + masqué + les 2 distros, R12) ; sélection D2 via
-      change → srcId posé + câble déplacé (diff pixel).
+   P2 power paths (R19) : D1 (1,1) + D2 (8,2) + lumière secteur (4,5;6,5)
+      reliée par un câble tracé D2→L ; circuits().assigns → src D2
+      (stinger) ; câble repointé depuis D1 (cab.from + pts) → src D1 +
+      diff pixel (le tracé a bougé).
+   P3 inspecteur (R19) : clic CDP sur la lumière → row « Câble » (info
+      « tracez un câble ») + row « Alimentation », PLUS de row « Source » ;
+      clic synthétique sur le câble → inspecteur Câble : row « Source »
+      (détectée sur le tracé + les 2 distros) ; sélection D2 via change →
+      cab.from posé + circuits suit (src D2, via stinger).
    P4 faisceau : profil 5 points — lum(0,5 m) ≥ 1,08 × lum(7 m) et
       décroissant 2→4→6→7 (profil R12 : pool plat puis cône en d0 8).
    Usage : node tools/probe-r1.js */
@@ -169,13 +173,20 @@ async function main() {
       S.settings.angles = false; S.settings.labels = false; S.settings.heat = false;
       S.settings.power = true;
       S.rot = 0; S.mirrorLine = "";
+      /* R19 : plus d'automatisation « source la plus proche » — le câble se
+         trace (D2 → L) et porte la source ; les câbles de la scène démo
+         (éléments remplacés) sont écartés. */
+      S.cables = [];
+      const cabL = { id: DATA.uid(), pts: [[8, 2], [4.5, 6.5]], from: d2.id, to: L.id, hide: false, kind: "cord" };
+      S.cables.push(cabL);
       UI.requestRender(); await sleep(500);
       const a0 = grab();
       const cp0 = DATA.circuits(S);
       const asg0 = cp0.assigns.filter(a => Math.abs(a.x2 - 4.5) < 0.01 && Math.abs(a.y2 - 6.5) < 0.01)
         .map(a => ({ sx: +a.x1.toFixed(1), sy: +a.y1.toFixed(1) }));
-      /* lien forcé vers D1 */
-      L.srcId = d1.id;
+      /* R19 : la source suit le tracé — câble repointé depuis D1 */
+      cabL.from = d1.id;
+      cabL.pts = [[1, 1], [4.5, 6.5]];
       UI.requestRender(); await sleep(500);
       const b1 = grab();
       const cp1 = DATA.circuits(S);
@@ -188,13 +199,14 @@ async function main() {
       d1id = o.d1; d2id = o.d2; lightId = o.L;
       const autoIsD2 = o.asg0.length === 1 && Math.abs(o.asg0[0].sx - 8) < 0.2 && Math.abs(o.asg0[0].sy - 2) < 0.2;
       const forcedIsD1 = o.asg1.length === 1 && Math.abs(o.asg1[0].sx - 1) < 0.2 && Math.abs(o.asg1[0].sy - 1) < 0.2;
-      ok("P2 auto = plus proche (D2)", autoIsD2, JSON.stringify(o.asg0));
-      ok("P2 forcé = D1", forcedIsD1, JSON.stringify(o.asg1));
+      ok("P2 tracé D2→L : src D2 (stinger)", autoIsD2, JSON.stringify(o.asg0));
+      ok("P2 repointé depuis D1 : src D1", forcedIsD1, JSON.stringify(o.asg1));
       ok("P2 câble déplacé (diff)", o.diff > 40, o.diff + " px");
     }
   }
 
-  /* ══ P3 : inspecteur — clic CDP sur la lumière, row Source ══ */
+  /* ══ P3 : inspecteur — clic CDP lumière (row Câble info) puis clic
+        câble synthétique (row Source → select) ══ */
   {
     const geo = await evalJs(`(() => {
       const c = document.getElementById("plan");
@@ -212,31 +224,58 @@ async function main() {
       const S = UI.scene;
       const L = S.elements.find(e => e.kind === "light");
       const rows = [...document.querySelectorAll("#inspector .insp-row")];
-      const srcRow = rows.find(r => { const l = r.querySelector("label"); return l && l.textContent === "Source"; });
-      if (!srcRow) return JSON.stringify({ found: false, labels: rows.map(r => r.querySelector("label").textContent) });
-      const sel = srcRow.querySelector("select");
+      const findRow = t => rows.find(x => { const l = x.querySelector("label"); return l && l.textContent === t; });
+      const cabRow = findRow("Câble"), srcRow = findRow("Source"), pwrRow = findRow("Alimentation");
+      const lightRows = {
+        cableRow: !!cabRow,
+        cableTxt: (cabRow ? cabRow.textContent : "").slice(0, 120),
+        noSourceRow: !srcRow,
+        pwrRow: !!pwrRow,
+      };
+      /* R19 : clic synthétique au milieu du câble tracé → inspecteur Câble
+         (hitTest a la priorité sur cableHit : le clic lumière a sélectionné
+         la lumière, pas le câble dont l'extrémité touche la lumière). */
+      const rect = cv.getBoundingClientRect();   /* cv : déclaré par HELP */
+      const v = UI.view;
+      const cab0 = S.cables[0];
+      const mx = (cab0.pts[0][0] + cab0.pts[1][0]) / 2, my = (cab0.pts[0][1] + cab0.pts[1][1]) / 2;
+      const cx = rect.left + mx * v.scale + v.ox, cy = rect.top + my * v.scale + v.oy;
+      for (const t of ["pointerdown", "pointerup"]) {
+        cv.dispatchEvent(new PointerEvent(t, { clientX: cx, clientY: cy, bubbles: true, cancelable: true,
+          button: 0, buttons: t === "pointerdown" ? 1 : 0, pointerId: 3, pointerType: "mouse", isPrimary: true }));
+      }
+      await sleep(350);
+      const rows2 = [...document.querySelectorAll("#inspector .insp-row")];
+      const srcRow2 = rows2.find(x => { const l = x.querySelector("label"); return l && l.textContent === "Source"; });
+      if (!srcRow2) return JSON.stringify({ light: lightRows, found: false, labels: rows2.map(x => x.querySelector("label").textContent) });
+      const sel = srcRow2.querySelector("select");
       const opts = [...sel.options].map(op => op.textContent);
-      const before = grab();
       const d2 = S.elements.find(e => e.defId === "distro-6" && e.x > 4);
       sel.value = d2.id;
       sel.dispatchEvent(new Event("change"));
       await sleep(500);
-      const after = grab();
-      return JSON.stringify({
-        found: true, opts, nOpts: sel.options.length,
-        srcIdAfter: L.srcId, diff: diffPix(before, after),
-      });
+      const cp = DATA.circuits(S);
+      const a = cp.assigns.find(x => x.el === L);
+      return JSON.stringify({ light: lightRows, found: true, opts, nOpts: sel.options.length,
+        fromAfter: S.cables[0].from, d2: d2.id,
+        srcX: a && a.src ? +a.src.x.toFixed(1) : null, srcY: a && a.src ? +a.src.y.toFixed(1) : null,
+        via: a ? a.via : null });
     })()`);
     if (r.err) { ok("P3 eval", false, r.err); } else {
       const o = JSON.parse(r.val);
-      ok("P3 row Source présente", o.found === true, (o.labels || []).join("|"));
-      /* R12 (2026-12-26) : option « none » ajoutée (câbles masquables) →
-         4 options : Auto, masqué, puis les sources. */
-      ok("P3 options Auto + masqué + 2 sources", o.nOpts === 4
-        && o.opts[0] === "Auto — la plus proche" && o.opts[1] === "— Sans câble (masqué) —",
-        (o.opts || []).join(" / "));
-      ok("P3 srcId posé via select", o.srcIdAfter === d2id, o.srcIdAfter);
-      ok("P3 câble déplacé (diff)", o.diff > 40, o.diff + " px");
+      ok("P3 inspecteur lumière : row « Câble » (info) + « Alimentation », plus de row Source",
+        o.light.cableRow && /tracez un câble/.test(o.light.cableTxt) && o.light.noSourceRow && o.light.pwrRow,
+        JSON.stringify(o.light));
+      if (!o.found) ok("P3 row Source (inspecteur câble)", false, (o.labels || []).join("|"));
+      else {
+        /* R19 : la row Source vit dans l'inspecteur du CÂBLE — options :
+           « détectée sur le tracé » + les 2 distros. */
+        ok("P3 row Source (inspecteur câble) : détectée + 2 distros", o.nOpts === 3
+          && o.opts[0] === "— détectée sur le tracé —", (o.opts || []).join(" / "));
+        ok("P3 Source select → cab.from D2 + circuits suit (stinger)",
+          o.fromAfter === o.d2 && o.srcX === 8 && o.srcY === 2 && o.via === "stinger",
+          JSON.stringify([o.fromAfter, o.d2, o.srcX, o.srcY, o.via]));
+      }
     }
     }
   }

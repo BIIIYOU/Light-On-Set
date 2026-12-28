@@ -136,6 +136,11 @@ input, select, textarea { font-family: inherit; font-size: inherit; color: var(-
 .pal-item canvas { display: block; margin: 0 auto 4px; }
 .pal-item .pi-name { font-size: 10px; color: var(--txt); line-height: 1.15; }
 .pal-item .pi-sub  { font-size: 9px; color: var(--txt-faint); line-height: 1.2; }
+/* R19 (chantier D) : bouton « ➕ Ajouter un sujet » — pointillés ambre,
+   glyphe coloré, clic (pas de glisser-déposer) */
+.pal-item.pal-add { border-color: var(--amber-dim); border-style: dashed; cursor: pointer; }
+.pal-item.pal-add:hover { background: var(--bg-4); }
+.pal-item.pal-add .pi-ico { font-size: 17px; line-height: 1; margin-bottom: 4px; color: var(--amber); }
 /* (#20) .pal-cat-sep retiré : listing plat A→Z (buildPalette), plus de séparateurs de marque */
 
 /* ══════════ SCÈNE (CANVAS) ══════════ */

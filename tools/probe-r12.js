@@ -3,8 +3,13 @@
    pool elliptique mort au bord (F3), a0 ∝ cd, row Modèle 3D/2D + mannequin,
    tête 3D au repère mesurée au pixel (maille R14 : boîte à l'ancre eyeY ;
    repli 2,5D : largeur 2×0,73×headR CAL).
-   P1 prises hors ombres   P2 clic câble → lumière   P3 row Source options
-   P4 none masque le câble (circuits gardent eff)    P5 profil axe décroît
+   R19 (2026-12-28) : P2-P4 réancrés câbles tracés — le seed pose le câble
+   o1→L1 en S.cables ; P2 clic câble → inspecteur Câble ; P3 row Source du
+   câble (« détectée » + 2 prises) ; P4 checkbox « Masquer » — le câble
+   masqué reste dessiné tant qu'il est sélectionné (render.js 1856), donc
+   désélection par clic plan vide avant diffPix.
+   P1 prises hors ombres   P2 clic câble → inspecteur Câble   P3 row Source câble
+   P4 Masquer masque le câble (circuits gardent eff)    P5 profil axe décroît
    P6 pool mort au bord (elliptique)                 P7 row Modèle 3D/2D
    P8 tête 3D 27 px ± + diff buste↔mannequin
    Port 9397, profil .chrome-r12. Usage : node tools/probe-r12.js */
@@ -61,6 +66,18 @@ const HELPERS = `
     if (!sel) return "row-absent";
     sel.value = String(value);
     sel.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 220));
+    return "ok";
+  };
+  window.__setCheck = async function (labelText, val) {
+    const row = [...document.querySelectorAll(".insp-row")].find(r => {
+      const l = r.querySelector("label");
+      return l && l.textContent === labelText;
+    });
+    const inp = row && row.querySelector("input[type=checkbox]");
+    if (!inp) return "row-absent";
+    inp.checked = val;
+    inp.dispatchEvent(new Event("change", { bubbles: true }));
     await new Promise(r => setTimeout(r, 220));
     return "ok";
   };
@@ -157,8 +174,14 @@ async function main() {
     const o1 = DATA.makeElement("gear", "outlet-16", 1.8, 0.5);
     const o2 = DATA.makeElement("gear", "outlet-32", 12.3, 0.5);
     s.elements.push(sub, L1, L2, o1, o2);
+    /* R19 : le câble est un objet tracé à la main (S.cables) — o1 → L1.
+       L2 « Loin » sans câble : assign noSource (circuits inchangés par
+       Masquer, seul le câble o1→L1 compte). */
+    const cab = { id: DATA.uid(), pts: [[1.8, 0.5], [2.5, 3.5]], from: o1.id, to: L1.id, hide: false, kind: "cord" };
+    s.cables = [cab];
     UI.scene = s;
     window.__sub = sub; window.__L1 = L1; window.__L2 = L2; window.__o1 = o1; window.__o2 = o2;
+    window.__cab = cab;
     if (UI.fitView) UI.fitView();
     UI.requestRender();
     return "1";
@@ -187,53 +210,75 @@ async function main() {
       o.ok1 && o.ok2, "L1 " + o.l1.join(" | ") + " — L2 " + o.l2.join(" | "));
   }
 
-  /* ══ P2 : clic au milieu du câble o1→L1 → lumière sélectionnée (F5) ══ */
+  /* ══ P2 : clic au milieu du câble o1→L1 → inspecteur Câble (F5, R19) ══ */
   {
     await evalJs(`window.__clickW(2.15, 2.0)`);
-    const r = await evalJs(`JSON.stringify({ sel: window.__selName(), l1: window.__L1.name })`);
-    const o = JSON.parse(r.val);
-    ok("P2 clic câble : milieu o1→L1 (2,15 ; 2,0) → inspecteur = lumière Près",
-      o.sel !== null && o.sel === o.l1, JSON.stringify(o));
-  }
-
-  /* ══ P3 : row « Source » sur la lumière, options Auto/none/sources ══ */
-  {
     const r = await evalJs(`JSON.stringify({
-      has: window.__rowLabels().indexOf("Source") >= 0,
-      opts: window.__rowOpts("Source"),
+      itype: (document.getElementById("inspectorType") || {}).textContent || "",
+      name: (document.querySelector(".insp-title-el .it-name") || {}).textContent || "",
+      kind: (document.querySelector(".insp-title-el .it-kind") || {}).textContent || "",
     })`);
     const o = JSON.parse(r.val);
-    ok("P3 row Source : options « » (Auto), « none » (masqué), puis les 2 prises",
-      o.has && o.opts && o.opts.length === 4 && o.opts.indexOf("") === 0 && o.opts.indexOf("none") === 1,
+    ok("P2 clic câble : milieu o1→L1 (2,15 ; 2,0) → inspecteur Câble « Prise murale 16 A → Près »",
+      o.itype === "Câble" && o.name === "🔌 Câble" && /2 points · .*Prise murale 16 A → Près$/.test(o.kind),
       JSON.stringify(o));
   }
 
-  /* ══ P4 : « none » masque le câble, circuits gardent eff/run/src (F4) ══ */
+  /* ══ P3 : row « Source » sur le CÂBLE — détectée + les 2 prises (R19) ══ */
+  {
+    const r = await evalJs(`(function () {
+      const opts = window.__rowOpts("Source") || [];
+      const labels = window.__rowLabels();
+      const row = [...document.querySelectorAll(".insp-row")].find(x => {
+        const l = x.querySelector("label"); return l && l.textContent === "Source";
+      });
+      const s = row && row.querySelector("select");
+      return JSON.stringify({
+        n: opts.length, first: opts[0],
+        hasO1: opts.indexOf(window.__o1.id) >= 0,
+        hasO2: opts.indexOf(window.__o2.id) >= 0,
+        val: s ? s.value : null, o1: window.__o1.id,
+        rows: ["Cible", "Type", "Masquer"].every(t => labels.indexOf(t) >= 0),
+      });
+    })()`);
+    const o = JSON.parse(r.val);
+    ok("P3 row Source du câble : « détectée » + 2 prises (3 opts), valeur o1 · rows Cible/Type/Masquer",
+      o.n === 3 && o.first === "" && o.hasO1 && o.hasO2 && o.val === o.o1 && o.rows === true,
+      JSON.stringify(o));
+  }
+
+  /* ══ P4 : « Masquer » le câble, circuits gardent eff/run/src (F4, R19) ══ */
   {
     const before = await evalJs(`(() => {
       const cp = DATA.circuits(UI.scene);
       const a = cp.assigns.find(x => x.el === window.__L1);
       const c = cp.circs.find(x => x.src === window.__o1);
       return JSON.stringify({ cord: a.cord, eff: a.eff, run: a.run, src: a.src.id,
-        o1: window.__o1.id, load: c ? c.load : -1 });
+        o1: window.__o1.id, load: c ? c.load : -1, hide: window.__cab.hide === true });
     })()`);
     const ob = JSON.parse(before.val);
     await evalJs(`window.__snapPix()`);
-    await evalJs(`window.__setRow("Source", "none")`);
+    await evalJs(`window.__setCheck("Masquer", true)`);
     await sleep(300);
+    /* hide && isSel → le câble reste dessiné (render.js 1856) :
+       désélection par clic sur le plan vide (8 ; 8), puis diff. */
+    await evalJs(`window.__clickW(8, 8)`);
+    await sleep(250);
     const n = (await evalJs(`window.__diffPix()`)).val;
     const after = await evalJs(`(() => {
       const cp = DATA.circuits(UI.scene);
       const a = cp.assigns.find(x => x.el === window.__L1);
       const c = cp.circs.find(x => x.src === window.__o1);
       return JSON.stringify({ cord: a.cord, eff: a.eff, run: a.run, src: a.src ? a.src.id : null,
-        o1: window.__o1.id, load: c ? c.load : -1, srcId: window.__L1.srcId });
+        o1: window.__o1.id, load: c ? c.load : -1, hide: window.__cab.hide === true });
     })()`);
     const oa = JSON.parse(after.val);
-    await evalJs(`window.__setRow("Source", "")`);
-    await sleep(300);
-    ok("P4 none : câble masqué (diff > 60) · circuits inchangés (src o1, eff, run, charge o1)",
-      n > 60 && oa.cord === false && oa.srcId === "none" && oa.src === ob.src && ob.src === ob.o1
+    /* remise en état : re-sélection du câble + décocher Masquer */
+    await evalJs(`window.__clickW(2.15, 2.0)`);
+    await evalJs(`window.__setCheck("Masquer", false)`);
+    await sleep(250);
+    ok("P4 Masquer : câble caché après désélection (diff > 60) · circuits inchangés (src o1, eff, run, charge o1)",
+      n > 60 && oa.hide === true && oa.cord === false && oa.src === ob.src && ob.src === ob.o1
       && oa.eff === ob.eff && oa.run === ob.run && oa.load === ob.load,
       "diff " + n + " px — avant " + JSON.stringify(ob) + " — après " + JSON.stringify(oa));
   }

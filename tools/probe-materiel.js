@@ -3,8 +3,10 @@
    valeurs non numériques retirées, 1 conservé), newScene().packed {}.
    Phase 2 (CDP)     : scène contrôlée (4 lumières dont 1 sur batterie gm-288,
    6 matériels dont 3 supports + 1 sac, table, 2 caméras dont 1 avec ND et
-   accessoires, sujet) → modale : 10 sections, 20 lignes
-   cochables, 1 ⚠ lest, progression « 0 / 20 », Imprimer / Tout décocher.
+   accessoires, sujet, S.cables vidé — les câbles de démo R19 pointeraien
+   des éléments remplacés → « Not in use » fantômes) → modale : 10 sections,
+   20 lignes cochables, 2 ⚠ (lest + R19 « 3 lumières secteur sans câble »),
+   progression « 0 / 20 », Imprimer / Tout décocher.
    Phase 3 (CDP)     : cases — cocher 2 lignes (classe mat-on, S.packed,
    progression), décocher 1, persistance localStorage, fermeture/réouverture
    de la modale (état conservé).
@@ -144,6 +146,10 @@ async function main() {
       DATA.makeElement("furniture", "table", 4.3, 4.5),
       subj, cam1, cam2,
     ];
+    /* R19 : les câbles de la scène démo survivraient à S.elements (éléments
+       remplacés) → 2 « câbles non branchés » fantômes au bilan. On repart
+       de zéro : les 3 lumières secteur sont « sans câble » (1 ⚠ Rallonges). */
+    S.cables = [];
     S.packed = {};
     UI.requestRender(); await new Promise(r => setTimeout(r, 200));
     document.getElementById("btnMateriel").click();
@@ -317,7 +323,7 @@ async function main() {
     && out2.hasPrint && out2.hasReset
     && out2.firstTxt === "2× Aputure LS 600d"
     && /2 pieds sans sac de lest/.test(out2.warns[0] || "")
-    && /secteur sans source/.test(out2.warns[1] || "")
+    && /3 lumières secteur sans câble/.test(out2.warns[1] || "")
     && JSON.stringify(out2.camRows) === JSON.stringify(["Cam 1 · ARRI Alexa 35 | ", "Cam 2 · Sony FX3 | ND 2,31 IL"])
     && out2.battRow === "Gold-mount 288 Wh" && out2.battNote === "≈ 5,2 h · 2 pour 8 h · 4,4 kg";
   const p3Ok = out3.snapA.packed["lum§Aputure LS 600d"] === 1 && out3.snapA.packed["batt§gm-288"] === 1

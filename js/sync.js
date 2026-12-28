@@ -1,7 +1,17 @@
 /* ═══════════════════════════════════════════════════════════
    Light on set — sync.js : synchronisation des scènes (R18, item 7)
-   PC ⇄ téléphone, REST pur sans SDK, DEUX providers au choix
+   PC ⇄ téléphone, REST pur sans SDK, TROIS providers au choix
    dans la modale « ☁ Sync » :
+
+   ─ CLÉ SIMPLE kvdb.io (R19, le plus simple) ─
+     l'utilisateur saisit son e-mail ; l'appli crée un bucket
+     kvdb.io avec une clé de WRITE aléatoire, déclenche le lien
+     magique kvdb (POST /login), sonde l'activation (POST ping
+     jusqu'à 200). La clé du bucket est SAISIE sur l'autre
+     appareil (ou envoyée par le lien 📱) — tout le reste est
+     automatique. Une scène = une valeur JSON ≤ 16 Ko (clé
+     « scenes », fusion LWW comme le gist).
+     POST/GET https://kvdb.io/BUCKET/KEY?access_token=clé.
 
    ─ GITHUB GIST (recommandé, zéro configuration) ─
      un token de jeton personnel (scope « gist ») collé une seule
@@ -47,6 +57,7 @@ const Sync = (() => {
      pointe toujours là (le téléphone est en PWA en ligne). */
   const PUBLIC_APP = "https://biiiyou.github.io/Light-On-Set/index.html";
   const GH_API = "https://api.github.com";
+  const KV_API = "https://kvdb.io";
 
   let cfg = loadCfg();
   let hooks = null;
@@ -61,12 +72,13 @@ const Sync = (() => {
     } catch (e) { return defCfg(); }
   }
   function defCfg() {
-    return { provider: "gist", db: "", secret: "", token: "", gistId: "", on: false };
+    return { provider: "gist", db: "", secret: "", token: "", gistId: "",
+             kvBucket: "", kvKey: "", kvEmail: "", on: false };
   }
   function normCfg(c) {
     /* Ancienne config sans « provider » (Firebase seul, 2026-12-22) :
        si une base était cuite, on reste en firebase — sinon gist. */
-    const legacy = c.provider !== "firebase" && c.provider !== "gist";
+    const legacy = c.provider !== "firebase" && c.provider !== "gist" && c.provider !== "kv";
     return {
       provider: legacy ? ((typeof c.db === "string" && c.db.trim()) || DEFAULT_DB ? "firebase" : "gist")
                        : c.provider,
@@ -74,14 +86,22 @@ const Sync = (() => {
       secret: typeof c.secret === "string" ? c.secret.trim() : "",
       token: typeof c.token === "string" ? c.token.trim() : "",
       gistId: typeof c.gistId === "string" ? c.gistId.trim() : "",
+      kvBucket: typeof c.kvBucket === "string" ? c.kvBucket.trim() : "",
+      kvKey: typeof c.kvKey === "string" ? c.kvKey.trim() : "",
+      kvEmail: typeof c.kvEmail === "string" ? c.kvEmail.trim() : "",
       on: c.on === true,
     };
   }
   function saveCfg() { try { localStorage.setItem(LS_KEY, JSON.stringify(cfg)); } catch (e) {} }
   function isGist() { return cfg.provider === "gist"; }
+  function isKv() { return cfg.provider === "kv"; }
   /* Provider gist : le token suffit (le gist est créé à la première
-     poussée) ; Firebase : URL de base + secret comme avant. */
-  function ready() { return cfg.on && (isGist() ? !!cfg.token : (!!cfg.db && !!cfg.secret)); }
+     poussée) ; kv : bucket + clé de write ; Firebase : URL + secret. */
+  function ready() {
+    return cfg.on && (isGist() ? !!cfg.token
+      : isKv() ? (!!cfg.kvBucket && !!cfg.kvKey)
+      : (!!cfg.db && !!cfg.secret));
+  }
   function urlOf(id) {
     return cfg.db + "/sync/" + encodeURIComponent(cfg.secret) + "/scenes/" + encodeURIComponent(id) + ".json";
   }
@@ -213,9 +233,153 @@ const Sync = (() => {
     return gistPull();                            /* connexion existante : vérifie */
   }
 
+  /* ══════════ Provider kvdb.io « clé simple » (R19) ══════════
+     Mêmes scènes que le gist (document « scenes », fusion LWW) mais
+     stockées dans un bucket kvdb.io : POST/GET sur
+     https://kvdb.io/BUCKET/KEY?access_token=clé. Création du bucket :
+     l'e-mail saisi par l'utilisateur + une clé de write aléatoire ;
+     kvdb envoie alors un lien magique de validation (POST /login) —
+     l'appli sonde kvPing (POST ping) jusqu'à ce que l'écriture passe
+     (200/201). La clé du bucket s'importe sur l'autre appareil.
+     Limite kvdb : valeur ≤ 16 Ko → garde-fou dans kvWrite. */
+  function kvUrl(key) {
+    return KV_API + "/" + encodeURIComponent(cfg.kvBucket) + "/" + encodeURIComponent(key)
+      + "?access_token=" + encodeURIComponent(cfg.kvKey);
+  }
+  function kvRandKey() {
+    const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    const b = new Uint8Array(22);
+    (window.crypto || {}).getRandomValues ? crypto.getRandomValues(b)
+      : b.forEach((_, i) => { b[i] = Math.floor(Math.random() * 256); });
+    return Array.from(b, x => ABC[x % 62]).join("");
+  }
+  /* Création : bucket + clé de write + déclenchement du lien magique.
+     Renvoie { bucket, key } ; lève une erreur lisible (400/403/429). */
+  async function kvCreate(email) {
+    const em = String(email || "").trim();
+    if (!em || em.indexOf("@") < 1) throw new Error("e-mail manquant");
+    const key = kvRandKey();
+    const r = await fetch(KV_API + "/", {
+      method: "POST",
+      /* Content-Type FORMULAIRE obligatoire : kvdb ne parse le corps que
+         en x-www-form-urlencoded (text/plain → « email required ») — et ce
+         type est dans la liste CORS « safelisted » (pas de preflight). */
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "email=" + encodeURIComponent(em) + "&write_key=" + encodeURIComponent(key),
+    });
+    /* Réponse 201 : l'identifiant du bucket EN TEXTE BRUT (22 car) ;
+       les erreurs sont aussi en texte brut (« email required… »,
+       « error sending login link… »). Repli JSON au cas où. */
+    const txt = ((await r.text()) || "").trim();
+    if (!r.ok) {
+      let msg = txt || "HTTP " + r.status;
+      if (msg.charAt(0) === "{") {
+        try { const j = JSON.parse(msg); msg = (j && (j.error || j.message)) || msg; } catch (e) {}
+      }
+      throw new Error(String(msg).slice(0, 200));
+    }
+    let bucket = txt;
+    if (txt.charAt(0) === "{") {
+      try { const j = JSON.parse(txt); bucket = (j && (j.bucket || j.id)) || ""; } catch (e) {}
+    }
+    if (!bucket || bucket.length > 64)
+      throw new Error("bucket créé sans identifiant (réponse : " + txt.slice(0, 80) + ")");
+    cfg.provider = "kv"; cfg.kvBucket = bucket; cfg.kvKey = key;
+    cfg.kvEmail = em; cfg.on = true;
+    saveCfg();
+    /* Lien magique kvdb : la création en déclenche un, on renvoie POST
+       /login par sécurité (même appel que la page « log in » du site). */
+    try {
+      await fetch(KV_API + "/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "username=" + encodeURIComponent(em) + "&scenario=login",
+      });
+    } catch (e) {}
+    return { bucket: bucket, key: key };
+  }
+  /* Activation : une écriture de test ne passe qu'après validation de
+     l'e-mail (403 « email address not verified » avant). */
+  async function kvPing() {
+    if (!cfg.kvBucket || !cfg.kvKey) return false;
+    try {
+      const r = await fetch(kvUrl("ping"), { method: "POST", body: "1" });
+      return r.ok;
+    } catch (e) { return false; }
+  }
+  async function kvRead() {
+    const r = await fetch(kvUrl("scenes"));
+    if (r.status === 404) return { v: 1, scenes: {} };
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const txt = await r.text();
+    try {
+      const d = JSON.parse(txt);
+      if (d && typeof d === "object" && d.scenes && typeof d.scenes === "object") return d;
+    } catch (e) {}
+    return { v: 1, scenes: {} };
+  }
+  async function kvWrite(doc) {
+    const content = JSON.stringify(doc);
+    if (content.length > 15500)
+      throw new Error("scènes trop volumineuses pour la clé kvdb (16 Ko max) — allégez ou passez au Gist");
+    const r = await fetch(kvUrl("scenes"), { method: "POST", body: content });
+    if (!r.ok) {
+      let msg = "HTTP " + r.status;
+      try { const t = await r.text(); if (t) msg += " — " + t.slice(0, 120); } catch (e) {}
+      throw new Error(msg);
+    }
+  }
+  async function kvPush() {
+    if (!ready() || !isKv()) return "off";
+    pushing = true; lastErr = "";
+    try {
+      let doc = { v: 1, scenes: {} };
+      if (cfg.kvBucket) {
+        try { doc = await kvRead(); } catch (e) {
+          doc = { v: 1, scenes: {} };
+          lastErr = "lecture kv : " + String((e && e.message) || e);
+        }
+      }
+      const all = hooks && hooks.scenes ? hooks.scenes() : null;
+      await kvWrite(mergeScenes(doc, all || {}));
+      lastPush = Date.now();
+    } catch (e) { lastErr = String((e && e.message) || e); }
+    pushing = false;
+    return "ok";
+  }
+  async function kvPull() {
+    if (!ready() || !isKv() || !cfg.kvBucket) return "off";
+    pulling = true; lastErr = "";
+    try {
+      const doc = await kvRead();
+      lastPull = Date.now();
+      for (const id in doc.scenes) {
+        const rec = doc.scenes[id];
+        if (!rec) continue;
+        const local = hooks ? hooks.sceneById(id) : null;
+        if ((rec.updatedAt || 0) <= ((local && local.updatedAt) || 0)) continue; /* LWW */
+        if (rec.deleted && !local) continue;
+        hooks.applyRemote(id, rec.deleted ? null : (rec.scene || null));
+      }
+    } catch (e) { lastErr = String((e && e.message) || e); }
+    pulling = false;
+    return "ok";
+  }
+  async function kvTombstone(id) {
+    if (!id || !cfg.kvBucket) return;
+    try {
+      let doc = { v: 1, scenes: {} };
+      try { doc = await kvRead(); } catch (e) {}
+      doc.scenes[id] = { deleted: 1, updatedAt: Date.now() };
+      doc.v = 1; doc.at = Date.now();
+      await kvWrite(doc);
+    } catch (e) { lastErr = String((e && e.message) || e); }
+  }
+
   /* ── Poussée (dispatch provider) ── */
   async function pushScene(scene) {
     if (isGist()) return gistPush();
+    if (isKv()) return kvPush();
     if (!scene || !ready()) return "off";
     pushing = true; lastErr = "";
     try {
@@ -225,7 +389,7 @@ const Sync = (() => {
     pushing = false;
     return "ok";
   }
-  function pushNow() { return isGist() ? gistPush() : pushScene(hooks ? hooks.currentScene() : null); }
+  function pushNow() { return isGist() ? gistPush() : isKv() ? kvPush() : pushScene(hooks ? hooks.currentScene() : null); }
   /* Appelée par Scene.persist (patché plus bas) — debounce 2 s */
   function markDirty(scene) {
     if (!ready()) return;
@@ -235,6 +399,7 @@ const Sync = (() => {
   function tombstone(id) {
     if (!id) return;
     if (isGist()) { if (cfg.gistId) gistTombstone(id); return; }
+    if (isKv()) { if (cfg.kvBucket) kvTombstone(id); return; }
     if (!ready()) return;
     api("PUT", id, { deleted: 1, updatedAt: Date.now() }).catch(function (e) {
       lastErr = String((e && e.message) || e);
@@ -244,6 +409,7 @@ const Sync = (() => {
   /* ── Tirée (dispatch provider) ── */
   async function pullScene(id) {
     if (isGist()) return gistPull();
+    if (isKv()) return kvPull();   /* le document kv porte TOUTES les scènes */
     if (!id || !ready()) return "off";
     pulling = true; lastErr = "";
     try {
@@ -258,7 +424,7 @@ const Sync = (() => {
     pulling = false;
     return "ok";
   }
-  function pullNow() { return isGist() ? gistPull() : pullScene(hooks ? hooks.currentId() : null); }
+  function pullNow() { return isGist() ? gistPull() : isKv() ? kvPull() : pullScene(hooks ? hooks.currentId() : null); }
   function refreshPoll() {
     clearInterval(pollTimer); pollTimer = null;
     if (ready()) {
@@ -294,13 +460,18 @@ const Sync = (() => {
   }
   function config() {
     return { provider: cfg.provider, db: cfg.db, secret: cfg.secret,
-             token: cfg.token, gistId: cfg.gistId, on: cfg.on };
+             token: cfg.token, gistId: cfg.gistId,
+             kvBucket: cfg.kvBucket, kvKey: cfg.kvKey, kvEmail: cfg.kvEmail, on: cfg.on };
   }
   /* Lien de configuration « 📱 Envoyer au téléphone » : ouvert sur le
      téléphone, il pose la config (paramètres lus au boot par ui.js) et
      active la synchro — rien à ressaisir. Le lien gist contient le
      token : à s'envoyer à soi-même uniquement. */
   function phoneLink() {
+    if (isKv()) {
+      return PUBLIC_APP + "?syncprovider=kv&synckv=" + encodeURIComponent(cfg.kvBucket)
+        + "&synckey=" + encodeURIComponent(cfg.kvKey);
+    }
     if (isGist()) {
       return PUBLIC_APP + "?syncprovider=gist&synctoken=" + encodeURIComponent(cfg.token)
         + (cfg.gistId ? "&syncgist=" + encodeURIComponent(cfg.gistId) : "");
@@ -310,7 +481,9 @@ const Sync = (() => {
   function cdb() { return cfg.db || DEFAULT_DB; }
   function state() {
     return { provider: cfg.provider, db: cfg.db, secret: cfg.secret,
-             token: cfg.token, gistId: cfg.gistId, on: cfg.on, ready: ready(),
+             token: cfg.token, gistId: cfg.gistId,
+             kvBucket: cfg.kvBucket, kvKey: cfg.kvKey, kvEmail: cfg.kvEmail,
+             on: cfg.on, ready: ready(),
              lastPush: lastPush, lastPull: lastPull, lastErr: lastErr,
              pushing: pushing, pulling: pulling };
   }
@@ -319,6 +492,6 @@ const Sync = (() => {
 
   return { bind: bind, start: start, stop: stop, pushNow: pushNow, pullNow: pullNow,
            pushScene: pushScene, pullScene: pullScene, tombstone: tombstone,
-           gistConnect: gistConnect,
+           gistConnect: gistConnect, kvCreate: kvCreate, kvPing: kvPing,
            config: config, setConfig: setConfig, state: state, phoneLink: phoneLink };
 })();

@@ -2534,6 +2534,131 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       la liste) : 35/35.
     sw **v74**.
 
+65. **R19 — Câbles tracés à la main (redo Blushtools), visage « peau »
+    par défaut, reflets dans les lunettes, ajout de sujets et sync
+    « clé simple » kvdb.io** —
+    Demande utilisateur (verbatim) : « Ok fais la liste de tes
+    propositions, enleve la prmeière je ne comprends pas l'intéret de
+    pouvoir exporter une vidéo d'un plan de light. Explique moi
+    l'interet quand tu auras fini tout ca.\n\nAjoute :\n- Améliore le
+    cablage electrique, dès qu'on met une prise elctrique, retire
+    l'automatisation des cables. D'ailleurs tu relies le sujet a la
+    prise, ca n'a aucun sens. Je veux que l'on puisse faire courir les
+    cables la ou l'on veut, jusqu'a l'objet que l'on veut. Chaque cable
+    mis, en fonction de comment il parcourt la pièce, je veux que tu
+    calcules sa distance et que tu mettes dans la liste matériel la
+    distance de la rallonge nécessaire a tous les branchements.
+    Inspire toi de brush tools pour ca.\n- L'intégration du visage n'a
+    pas vraiment changé, fais mieux et propose moi d'autres solutions,
+    je choisirai la meilleure.\n- Si je t'ai demandé d'avoir la
+    possibilité de mettre des lunettes au sujet c'est pour simuler les
+    reflets des lunettes des lumières que l'on va poser autour du
+    sujet. Il est très désagréable dans une interview d'attraper les
+    relfets des lumières dans les lumières du sujet. Simule cela pour
+    que l'on puisse éviter les erreurs lors d'un tournage.\n- Ajoute la
+    possibilité d'ajouter autant de sujets que l'on veut. Juste crée un
+    bouton "ajouter un sujet" aussi simple que ca.\n- Ne fais pas
+    apparaitre les traits du visage par dessus la forme de base,
+    c'est moche et on ne comprend pas.\n- Trouve un autre moyen de
+    synchroniser, ca reste incompréhensible et long. O Peut on ajouter
+    la possibilité de se connecter avec un compte Google par exemple ?
+    Ou que chacun ait une clé spécifique quand il obtient l'applciation
+    et qu'il a juste à la mettre sur son deuxième appareil ? Trouve un
+    moyen SIMPLE\n- Refais un tour de comparaison et de calculs avec
+    Brush tools pour etre sur de rien oublier. » Cinq chantiers + le
+    tour de comparaison Blushtools (l'export vidéo retiré de la liste
+    des propositions, son intérêt expliqué).
+    - **Câbles tracés à la main** — Fin de l'automatisation (le câble
+      reliait la prise au sujet — plus de sens) : bouton **🔌 Câble**
+      (accent) dans la barre — glisser sur le plan trace un câble, un
+      point tous les 0,12 m de tracé (`finishCabDraw`). Le câble
+      devient un objet de scène : `scene.cables`, polylignes { pts,
+      from, to, kind, hide } (sanitize : anciennes scènes → []).
+      Hit-test câble (`cableHit`) sous les éléments — hitTest garde
+      la priorité. Inspecteur Câble dédié : titre « 🔌 Câble · tracé à
+      la main · N points · from → to », longueur le long du tracé +
+      1,5 m de mou → coupes de rallonge standard (25 m empilées,
+      dernière 10 ou 25 m — logique Blushtools), rows **Source** (« —
+      détectée sur le tracé — » + prises/lunchboxes/multiprises/
+      groupes), **Cible** (« jusqu'à l'objet que l'on veut » —
+      n'importe quel élément), **Type** (rallonge or / feeder jade),
+      **Masquer** (checkbox — compté au bilan quand même, et encore
+      dessiné tant qu'il est sélectionné), **Supprimer**. Poignées
+      sur le plan : glisser un point courbe le tracé (Edit Cable
+      Path), glisser un segment le translate ; Suppr efface le câble
+      sélectionné. `DATA.circuits`/`cordPlan` réancrés sur le câble
+      seule : affectation par claim (un câble = un objet), source =
+      l'extrémité accrochée (from, ou ≤ 0,7 m d'une extrémité), via
+      cord/stinger/feeder, course = tracé + 1,5 m, chute de tension
+      par course (2,5 mm² rallonge/stinger, 16 mm² feeder), capacité
+      80 % (cap × 230 V × 0,8) ; lumières batterie dispensées ;
+      audits « N lumière(s) secteur sans câble » et « N câble(s) non
+      branché(s) » dans la modale Matériel. Rendu : or #d9b36a
+      (rallonge) / jade #45c4b0 (feeder), sous les éléments, gate
+      power. Scène démo cablée : Prise plateau → feeder → Lunchbox 6
+      → cord → Key.
+    - **Visage « peau » (défaut)** — « Ne fais pas apparaitre les
+      traits par-dessus la forme de base » : les traits (sourcils,
+      yeux amande/sclère/iris/paupière, nez dégradé + narines,
+      bouche, barbe) sont peints dans une texture 1024² à base
+      transparente (`paintFace`, coords locales) et **mixés à l'albédo
+      du maillage** (uniforms uFace/uFaceBox/uFaceOn, varyings
+      vL/vNZ — la normale z efface les traits côté nuque) : la peau
+      est éclairée par la scène comme le reste du buste. « Peau »
+      devient le mode par défaut (row Intégration : pose, **peau**,
+      fondu, estompe — trois bascules cohérents) ; repli traits
+      vectoriels si la maille est absente ou pose allongée. Démos
+      `tools/_r19-face-A/P/B/C.png` (pose/peau/fondu/estompe) +
+      `_r19-facezoom` : ancres des yeux 455/505 tenues dans les deux
+      modes, bande d'ombre du nez plus profonde en peau (traits
+      éclairés par la scène). P2 « ombré » écarté (la modulation a
+      posteriori reproduit ce que le mix albédo fait avant éclairage) ;
+      P3 « tete25d » — tête 2.5D repeinte au complet dans le repli
+      sans maille — proposé à l'écrit.
+    - **Reflets dans les lunettes** — Les verres deviennent un miroir
+      plan vertical passant par les yeux (normale = avant du sujet) :
+      l'image réfléchie de chaque lumière allumée (L' = L − 2(L·n)n),
+      vue de la caméra, retombe sur un verre si l'intersection
+      p = L' + t(C − L') tombe dans la lentille (offsets ul/vl en
+      mètres, yeux à ±0,041 m) ; intensité = même éclairage que le
+      shader du maillage (cône gaussien, lobe de déborder, soleil
+      sans distance², division par d²) ; `GLARE_STYLE` par verre
+      (classiques/solaires/aviateur/cadres). Les dessineurs (aperçu
+      visage + buste 3D) reportent les glints en pixels sur les
+      verres ; ligne d'alerte « 👓 Reflets verres · N lum. » dans les
+      stats lumières — éviter de poser une lumière qui retombe dans
+      les lunettes avant le tournage.
+    - **« ➕ Ajouter un sujet »** — En tête de l'onglet Sujets, un tap :
+      le prochain preset non encore utilisé (sinon rotation dans les
+      6), ajouté au centre de la vue ; les noms se dédupliquent
+      (addElement R18). Autant de sujets que l'on veut.
+    - **Sync « clé simple » kvdb.io** — « Trouve un moyen SIMPLE » :
+      4ᵉ provider dans la modale ☁ — on saisit son e-mail, « ☁ Créer
+      ma clé » crée le bucket kvdb.io avec une clé de write aléatoire
+      (22 car.) et déclenche le lien magique kvdb (POST /login,
+      formulaire urlencoded — seul type parsé par kvdb et safelisted
+      CORS) ; sondage d'activation POST ping toutes les 5 s (60
+      essais) — l'utilisateur clique le lien de son mail, l'appli
+      détecte l'activation. Une scène = une valeur JSON ≤ 16 Ko (clé
+      « scenes », fusion LWW comme le gist). Sur l'autre appareil :
+      bucket + clé saisis à la main, ou « 📱 Envoyer au téléphone » →
+      ?syncprovider=kv&synckv=&synckey= (posés au boot, URL
+      nettoyée). Gist (R18) et Firebase conservés.
+    - **Sondes** — **probe-r19 neuve** (9425) : **22/22** — seed câblé
+      (circuits chiffrés via/run/vd/eff, cordPlan cordes 10/25 +
+      feeder, audits noSource/unused), drag synthétique du bouton
+      Câble (tracé 4 points), pixels or/jade au milieu des segments,
+      sélection + inspecteur, poignée cabpt, Delete, Escape ;
+      `_r19-glare` (9428) 15/15, `_r19-kvprov` (9429) 12/12,
+      `_r19-facedemo` (9422) 4/4, `_r19-facezoom` (9427) ; sondes
+      réancrées câbles R19 : probe-p4b 15/15, probe-outlets,
+      probe-materiel, probe-r1 18/18, probe-r12 8/8 (inspecteur
+      Câble + checkbox Masquer), probe-3d (peau par défaut : peau
+      chaude étendue r−b ≥ 18 ≈ 1 R au col), probe-r18 16/16 (+ B4
+      bouton ➕) ; régression **36 sondes** (probe-r19 ajoutée à la
+      liste) : 36/36.
+    sw **v75**.
+
 ---
 
 ## Structure du projet

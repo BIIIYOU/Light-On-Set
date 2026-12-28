@@ -1,12 +1,16 @@
-/* probe-outlets.js — Prises + rallonges (redo Blushtools P2, 2026-12-24)
-   DATA.cordPlan(S) : chaque lumière SUR SECTEUR (pwrEffOf « S ») tire sa course
-   de la prise murale la plus proche + 1,5 m de mou, découpée en cordes standard
-   (25 m empilées, dernière 10 ou 25 m — logique Blushtools Yd). Les cordes
-   rejoignent la checklist « 🎒 Matériel » (section « Rallonges »).
+/* probe-outlets.js — Prises + rallonges (redo Blushtools P2, 2026-12-24,
+   réancré R19 : la course vient du CÂBLE TRACÉ de la prise à la lumière —
+   plus de raccordement automatique « prise la plus proche »).
+   DATA.cordPlan(S) : chaque lumière SUR SECTEUR (pwrEffOf « S ») reliée par
+   un câble tracé tire sa course (longueur du tracé + 1,5 m de mou), découpée
+   en cordes standard (25 m empilées, dernière 10 ou 25 m — logique
+   Blushtools Yd). Les cordes rejoignent la checklist « 🎒 Matériel »
+   (section « Rallonges »).
    Phase 0 (node/vm) : cordPlan — découpes 4,5→10 / 20,5→25 / 31,5→25+10,
-   lumière batterie dispensée, lumière sans prise comptée.
-   Phase A  (CDP)    : prise + LS 600d secteur posés → rendu sans erreur,
-   modale Matériel contient la section « Rallonges » + « Rallonge 10 m ».
+   lumière batterie dispensée, lumière sans câble comptée.
+   Phase A  (CDP)    : prise + LS 600d secteur reliés par un câble tracé →
+   rendu sans erreur, modale Matériel contient la section « Rallonges » +
+   « Rallonge 10 m ».
    Port 9376, profil .chrome-probeoutlets. */
 "use strict";
 const { spawn } = require("child_process");
@@ -34,25 +38,29 @@ function phase0() {
     const s = Scene.newScene("t");
     const outlet = (x, y) => { const o = DATA.makeElement("gear", "outlet-16", x, y); s.elements.push(o); return o; };
     const light = (id, x, y, pwr) => { const L = DATA.makeElement("light", id, x, y); L.on = true; L.pwrMode = pwr || "secteur"; s.elements.push(L); return L; };
+    /* R19 : le câble tracé prise → lumière porte la course */
+    const cab = (o, L) => s.cables.push({ id: DATA.uid(), pts: [[o.x, o.y], [L.x, L.y]], from: o.id, to: L.id, hide: false, kind: "cord" });
     const mapOf = cp => { const o = {}; for (const [k, v] of cp.cords) o[k] = v; return o; };
 
-    /* A : une prise (1,1), deux lumières secteur à 3 m et 19 m */
-    outlet(1, 1);
-    light("aputure-ls-600d", 4, 1);     /* 3 m + 1,5 = 4,5 → 10 */
-    light("aputure-ls-600d", 20, 1);    /* 19 + 1,5 = 20,5 → 25 */
+    /* A : une prise (1,1), deux lumières secteur à 3 m et 19 m, câblées */
+    const oA = outlet(1, 1);
+    const lA = light("aputure-ls-600d", 4, 1);     /* 3 m + 1,5 = 4,5 → 10 */
+    const lB = light("aputure-ls-600d", 20, 1);    /* 19 + 1,5 = 20,5 → 25 */
+    cab(oA, lA); cab(oA, lB);
     const cpA = DATA.cordPlan(s);
     const A = { cords: mapOf(cpA), runs: cpA.runs.length, noOutlet: cpA.noOutlet };
 
-    /* B : + une lumière à 30 m → 25 + 10 */
-    light("aputure-ls-600d", 31, 1);
+    /* B : + une lumière à 30 m câblée → 25 + 10 */
+    cab(oA, light("aputure-ls-600d", 31, 1));
     const B = mapOf(DATA.cordPlan(s));
 
-    /* C : la lumière de 3 m passe sur batterie → dispensée */
-    s.elements.find(e => e.kind === "light" && Math.abs(e.x - 4) < 0.01).pwrMode = "batterie";
+    /* C : la lumière de 3 m passe sur batterie → dispensée (son câble
+       tracé reste au bilan « Not in use », ses cordes disparaissent) */
+    lA.pwrMode = "batterie";
     const C = { cords: mapOf(DATA.cordPlan(s)), runs: DATA.cordPlan(s).runs.length };
 
-    /* D : aucune prise → les deux lumières secteur restantes (20 m, 31 m)
-       sont comptées « sans prise » (runs 0). */
+    /* D : aucune prise, aucun câble → les deux lumières secteur restantes
+       (20 m, 31 m) sont comptées « sans prise » (runs 0). */
     const s2 = Scene.newScene("t2");
     s2.elements.push(s.elements.find(e => e.kind === "light" && Math.abs(e.x - 20) < 0.01));
     s2.elements.push(s.elements.find(e => e.kind === "light" && Math.abs(e.x - 31) < 0.01));
@@ -129,11 +137,12 @@ async function main() {
     const g = cv.getContext("2d", { willReadFrequently: true });
     const snap = () => g.getImageData(0, 0, cv.width, cv.height).data;
 
-    /* Prise (2,2) + LS 600d secteur à 3 m → rallonge 10 m */
+    /* Prise (2,2) + LS 600d secteur à 3 m, câble tracé → rallonge 10 m */
     const o = DATA.makeElement("gear", "outlet-16", 2, 2);
     const L = DATA.makeElement("light", "aputure-ls-600d", 5, 2);
     L.on = true; L.pwrMode = "secteur";
     S.elements = [o, L];
+    S.cables = [{ id: DATA.uid(), pts: [[2, 2], [5, 2]], from: o.id, to: L.id, hide: false, kind: "cord" }];
     UI.requestRender(); await sleep(450);
     const sOn = snap();
     /* la prise seule (lumière ôtée) → diff de rendu (le symbol s'affiche) */
