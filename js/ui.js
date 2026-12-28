@@ -2643,7 +2643,7 @@ const UI = (() => {
   /* ══════════ Matériel à prendre / à ramener (2026-12-20) ══════════
      Checklist consolidée de la scène : lumières, modification et
      gélatines, supports et lest, matériel plateau, batteries, caméras
-     et optiques, mobilier, objets portés. Cases cochées mémorisées
+     et optiques, mobilier. Cases cochées mémorisées
      dans la scène (S.packed, clés « section§nom »). Impression papier
      via #matPrint. */
   function matLines() {
@@ -2756,17 +2756,6 @@ const UI = (() => {
     /* Mobilier */
     for (const [nm, n] of cntOf(furn, e => (DATA.furnById[e.defId] || {}).name || e.defId))
       add("Mobilier", "furn§" + nm, line(n, nm));
-    /* Objets portés par les sujets */
-    const carM = new Map();
-    for (const el of S.elements) {
-      if (el.kind !== "subject" || !Array.isArray(el.carried)) continue;
-      for (const cid of el.carried) {
-        const nm = (DATA.carriedById[cid] || {}).name || cid;
-        carM.set(nm, (carM.get(nm) || 0) + 1);
-      }
-    }
-    for (const [nm, n] of [...carM.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])))
-      add("Portés", "car§" + nm, line(n, nm));
     return out;
   }
 
@@ -3297,7 +3286,7 @@ const UI = (() => {
          R15 : six postures (DATA.POSES) déformant la maille Meshy. */
       row("Posture", sel(DATA.POSES.map(p => [p.id, p.name]), el.pose || "debout", v => { el.pose = v; }));
       /* Nuit 2026-12-20 : assise au choix (la hauteur d'assise alimente
-         la hauteur des yeux du moteur) + objet porté par le sujet. */
+         la hauteur des yeux du moteur). */
       if (el.pose === "assis" || el.pose === "assisBrasBas") {
         const seats = DATA.FURNITURE.filter(x => x.cat === "assise");
         row("Assise", sel([["", "Chaise générique (0,45 m)"]].concat(
@@ -3305,31 +3294,6 @@ const UI = (() => {
             .sort((a, b) => byLabel(a[1], b[1]))),
           el.seat || "", v => { el.seat = v; }));
       }
-      /* Multi-portés (2026-12-20) : plusieurs objets à la fois
-         (micro à main + guitare, perche + cravate…). Cases à cocher. */
-      row("Objets portés", (() => {
-        const grid = document.createElement("div");
-        grid.className = "car-grid";
-        for (const c of [...DATA.CARRIED].sort((a, b) => byLabel(a.name, b.name))) {
-          const lab = document.createElement("label");
-          lab.className = "car-chip";
-          const cb = document.createElement("input");
-          cb.type = "checkbox";
-          cb.checked = (el.carried || []).indexOf(c.id) >= 0;
-          cb.addEventListener("change", () => {
-            History.push(S); /* (#1) AVANT la mutation (contrat History, scene.js) */
-            if (!Array.isArray(el.carried)) el.carried = [];
-            const i = el.carried.indexOf(c.id);
-            if (cb.checked && i < 0) el.carried.push(c.id);
-            if (!cb.checked && i >= 0) el.carried.splice(i, 1);
-            afterChange(true); requestRender();
-          });
-          lab.appendChild(cb);
-          lab.appendChild(document.createTextNode(c.name));
-          grid.appendChild(lab);
-        }
-        return grid;
-      })());
       row("Bras", sel(DATA.ARMS.map(a => [a.id, a.name]).sort((a, b) => byLabel(a[1], b[1])),
         el.arms || "bas", v => { el.arms = v; }));
       /* V6 : repères de cadrage corporel dans l'aperçu corps entier */
@@ -3350,9 +3314,24 @@ const UI = (() => {
       row("Cheveux", colorRow(DATA.HAIR_COLORS, el.hairColor || "#2c2620", v => { el.hairColor = v; }));
       row("Barbe", sel(DATA.BEARDS.map(b => [b.id, b.name]).sort((a, b) => byLabel(a[1], b[1])),
         el.beard || "none", v => { el.beard = v; }));
-      row("Lunettes", check(el.glasses, v => { el.glasses = v; }));
+      /* R17 : lunettes par style (DATA.GLASSES — le bool des scènes
+         antérieures migre en « classiques » au sanitize) */
+      row("Lunettes", sel(DATA.GLASSES.map(g => [g.id, g.name]),
+        el.glasses || "", v => { el.glasses = v; }));
       row("Peau", colorRow(DATA.SKINS, el.skin || DATA.SKINS[0], v => { el.skin = v; }));
-      row("Vêtements", colorRow(DATA.SHIRTS, el.shirt || DATA.SHIRTS[0], v => { el.shirt = v; }));
+
+      /* R17 (2026-12-27) : vestiaire — menus déroulants Haut / Bas.
+         Chaque style a sa couleur libre (colorRow) : l'éclairage de la
+         scène se simule sur ces couleurs. Le style pilote aussi la
+         longueur des manches (maille + silhouettes 2,5D). */
+      sec("Haut");
+      row("Style", sel(DATA.TOPS.map(t => [t.id, t.name]).sort((a, b) => byLabel(a[1], b[1])),
+        el.top || "tee-shirt", v => { el.top = v; }));
+      row("Couleur", colorRow(DATA.SHIRTS, el.shirt || DATA.SHIRTS[0], v => { el.shirt = v; }));
+      sec("Bas");
+      row("Style", sel(DATA.BOTTOMS.map(b => [b.id, b.name]).sort((a, b) => byLabel(a[1], b[1])),
+        el.bottom || "pantalon", v => { el.bottom = v; }));
+      row("Couleur", colorRow(DATA.BOT_COLORS, el.bottomColor || DATA.BOT_COLORS[0], v => { el.bottomColor = v; }));
 
       sec("Caméra liée");
       const cams = S.elements.filter(e => e.kind === "camera");

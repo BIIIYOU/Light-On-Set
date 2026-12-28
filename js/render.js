@@ -51,8 +51,11 @@ const Render = (() => {
      fondait dans le buste. Bras légèrement écartés du corps, mains
      épaissies. Partagés par l'aperçu bodyMode et la vue 3D.
      shY = ligne des épaules (px), armLen = épaule→main (px). */
-  function drawArms(ctx, cx, shY, shW, armLen, pose, skin, shirt, skinL, shirtL) {
+  function drawArms(ctx, cx, shY, shW, armLen, pose, skin, shirt, skinL, shirtL, sleeve) {
     const lv = pose === "leves";
+    /* R17 : sleeve = longueur de manche du haut (DATA.TOPS) — « longue »
+       habille aussi l'avant-bras, « courte » laisse la peau dessous. */
+    const longS = sleeve === "longue";
     ctx.save();
     ctx.lineCap = "round";
     const wSl = Math.max(2.5, shW * 0.40);
@@ -78,16 +81,20 @@ const Render = (() => {
       }
       /* Liserés sombres sous les segments */
       seg(sx, sy, ex, ey, wSl + 2.4, shade(shirt, shirtL * 0.42));
-      seg(ex, ey, wx, wy, wFo + 2.0, shade(skin, skinL * 0.48));
+      seg(ex, ey, wx, wy, wFo + 2.0, shade(longS ? shirt : skin, (longS ? shirtL : skinL) * 0.48));
       /* Casquette d'épaule : masselande détourant le bras du buste */
       ctx.fillStyle = shade(shirt, shirtL * 0.50);
       ctx.beginPath();
       ctx.arc(sx, sy, wSl * 0.72, 0, Math.PI * 2);
       ctx.fill();
-      /* Haut du bras : manche de chemise, plus foncée que le buste */
+      /* Haut du bras : tissu de manche, plus foncé que le buste */
       seg(sx, sy, ex, ey, wSl, shade(shirt, shirtL * 0.62));
-      /* Avant-bras : peau */
-      seg(ex, ey, wx, wy, wFo, shade(skin, skinL * 0.92));
+      /* Manche courte : peau au-dessous du mi-haut-bras (R17) */
+      if (!longS) {
+        seg(sx + (ex - sx) * 0.45, sy + (ey - sy) * 0.45, ex, ey, wSl, shade(skin, skinL * 0.88));
+      }
+      /* Avant-bras : peau — ou manche longue (R17) */
+      seg(ex, ey, wx, wy, wFo, longS ? shade(shirt, shirtL * 0.78) : shade(skin, skinL * 0.92));
       /* Main : disque peau cerclé */
       const rH = Math.max(1.8, shW * 0.20);
       ctx.fillStyle = shade(skin, skinL * 0.50);
@@ -100,49 +107,6 @@ const Render = (() => {
       ctx.fill();
     }
     ctx.restore();
-  }
-
-  /* Objets portés d'un sujet (multi-portés, 2026-12-20) : définitions
-     valides de subj.carried. Le modèle est un TABLEAU d'ids (sanitize
-     migre les anciennes scènes : string → [string]) ; une string posée
-     en direct (sondes, localStorage à la main) reste acceptée. */
-  function carriedOf(el) {
-    const out = [];
-    if (!el) return out;
-    const list = Array.isArray(el.carried) ? el.carried
-               : (typeof el.carried === "string" && el.carried) ? [el.carried] : [];
-    for (const cid of list) {
-      const c = DATA.carriedById[cid];
-      if (c) out.push(c);
-    }
-    return out;
-  }
-
-  /* R16 : ancrage d'un objet porté vers une main — si le point « vers »
-     (poignet projeté) est hors du cadre caméra, le segment depuis→vers
-     est coupé à bord de cadre (le glyphe pointe vers la main, qui déboue
-     du cadre en gros plan). « vers » dedans → retourné tel quel. */
-  function frameClip(from, to, fr) {
-    if (!fr) return to;
-    const x0 = fr.x, x1 = fr.x + fr.w, y0 = fr.y, y1 = fr.y + fr.h;
-    if (to.x >= x0 && to.x <= x1 && to.y >= y0 && to.y <= y1) return to;
-    const dx = to.x - from.x, dy = to.y - from.y;
-    let t = 1;
-    if (dx !== 0) for (const bx of [x0, x1]) {
-      const ti = (bx - from.x) / dx;
-      if (ti > 0 && ti < t) {
-        const yy = from.y + dy * ti;
-        if (yy >= y0 && yy <= y1) t = ti;
-      }
-    }
-    if (dy !== 0) for (const by of [y0, y1]) {
-      const ti = (by - from.y) / dy;
-      if (ti > 0 && ti < t) {
-        const xx = from.x + dx * ti;
-        if (xx >= x0 && xx <= x1) t = ti;
-      }
-    }
-    return { x: from.x + dx * t, y: from.y + dy * t };
   }
 
   function poly(ctx, pts) {
@@ -1193,47 +1157,6 @@ const Render = (() => {
         mannequin: el.model === "mannequin",
         shirt: el.shirt, skin: el.skin,
       });
-    }
-    /* Objet porté (nuit 2026-12-20) — glyphe lisible à l'échelle plan.
-       +x local = avant (nez) ; hr = rayon tête px. */
-    for (const car of carriedOf(el)) {
-      const k = car.kind;
-      if (k === "mic") {
-        ctx.fillStyle = "#2b2e35";
-        ctx.beginPath(); ctx.arc(hr * 0.78, hr * 0.32, Math.max(2, hr * 0.17), 0, Math.PI * 2); ctx.fill();
-      } else if (k === "pole") {
-        ctx.strokeStyle = "#3a3f49"; ctx.lineWidth = 1.6;
-        ctx.beginPath(); ctx.moveTo(-0.55 * S, -0.75 * S); ctx.lineTo(0.75 * S, 0.55 * S); ctx.stroke();
-        ctx.fillStyle = "#9aa0ab";
-        ctx.beginPath(); ctx.arc(-0.55 * S, -0.75 * S, 2.2, 0, Math.PI * 2); ctx.fill();
-      } else if (k === "lav") {
-        ctx.fillStyle = "#22242a";
-        ctx.beginPath(); ctx.arc(hr * 0.30, hr * 0.44, 1.7, 0, Math.PI * 2); ctx.fill();
-      } else if (k === "guitar" || k === "guitarE") {
-        ctx.fillStyle = k === "guitar" ? "#8a5a2b" : "#8c3b2f";
-        ctx.beginPath(); ctx.ellipse(-hr * 0.15, hr * 0.88, hr * 0.42, hr * 0.55, 0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#54371a"; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(hr * 0.05, hr * 0.62); ctx.lineTo(hr * 0.95, -hr * 0.15); ctx.stroke();
-      } else if (k === "violin") {
-        ctx.fillStyle = "#8a5a2b";
-        ctx.beginPath(); ctx.ellipse(-hr * 0.10, hr * 0.74, hr * 0.22, hr * 0.38, -0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#54371a"; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(-hr * 0.25, hr * 0.52); ctx.lineTo(-hr * 0.85, hr * 0.20); ctx.stroke();
-      } else if (k === "cello") {
-        ctx.fillStyle = "#8a5a2b";
-        ctx.beginPath(); ctx.ellipse(-hr * 0.55, hr * 1.08, hr * 0.34, hr * 0.52, 0.15, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#54371a"; ctx.lineWidth = 1.3;
-        ctx.beginPath(); ctx.moveTo(-hr * 0.50, hr * 0.62); ctx.lineTo(-hr * 0.62, hr * 0.06); ctx.stroke();
-      } else if (k === "sax") {
-        ctx.strokeStyle = "#b08d3f"; ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(hr * 0.55, hr * 0.35);
-        ctx.quadraticCurveTo(hr * 1.08, hr * 0.75, hr * 0.72, hr * 1.18);
-        ctx.stroke();
-      } else if (k === "small") {
-        ctx.fillStyle = "#b9bec7";
-        rr(ctx, hr * 0.55, hr * 0.18, hr * 0.42, hr * 0.16, 1); ctx.fill();
-      }
     }
     ctx.restore();
   }
@@ -2570,8 +2493,13 @@ const Render = (() => {
       rr(ctx, cx - shW2, cyB + headR2 * 0.9, shW2 * 2, hipY - (cyB + headR2 * 0.9) + 3, 5);
       ctx.fill();
       /* Jambes (V3) : debout → deux jambes du bassin au sol ; assis →
-         cuisses sur l'assise puis tibias verticaux, chaussures aux pieds. */
-      ctx.fillStyle = shade("#3a3f4a", 0.45 + 0.55 * amb);
+         cuisses sur l'assise puis tibias verticaux, chaussures aux pieds.
+         R17 : couleur du bas (subj.bottomColor) ; short → tibias/jambes
+         basses en peau sous le genou. */
+      const botB = subj.bottomColor || "#3a3f4a";
+      const shortB = ((DATA.BOTTOMS.find(b => b.id === (subj.bottom || "pantalon")) || {}).sleeve) === "courte";
+      const kneeY = hipY + (feetY - hipY) * 0.52;
+      ctx.fillStyle = shade(botB, 0.45 + 0.55 * amb);
       if (seatFB) {
         for (const lx of [-1, 1]) {
           rr(ctx, cx + lx * shW2 * 0.52 - shW2 * 0.34, hipY - 0.04 * sB,
@@ -2580,6 +2508,14 @@ const Render = (() => {
           rr(ctx, cx + lx * shW2 * 0.52 - shW2 * 0.17, hipY + 0.04 * sB,
             shW2 * 0.34, feetY - hipY - 0.09 * sB, shW2 * 0.15);
           ctx.fill();                                     /* tibia */
+        }
+        if (shortB) {
+          ctx.fillStyle = shade(subj.skin, skinB);
+          for (const lx of [-1, 1]) {
+            rr(ctx, cx + lx * shW2 * 0.52 - shW2 * 0.15, hipY + (feetY - hipY) * 0.45,
+              shW2 * 0.30, feetY - hipY - 0.09 * sB - (feetY - hipY) * 0.45, shW2 * 0.13);
+            ctx.fill();                                   /* tibia nu */
+          }
         }
         ctx.fillStyle = shade("#22252c", 0.5 + 0.5 * amb);
         for (const lx of [-1, 1]) {
@@ -2592,11 +2528,19 @@ const Render = (() => {
         ctx.fill();
         rr(ctx, cx + shW2 * 0.10, hipY, shW2 * 0.70, feetY - hipY, 3);
         ctx.fill();
+        if (shortB) {
+          ctx.fillStyle = shade(subj.skin, skinB);
+          rr(ctx, cx - shW2 * 0.78, kneeY, shW2 * 0.66, feetY - kneeY, 3);
+          ctx.fill();
+          rr(ctx, cx + shW2 * 0.12, kneeY, shW2 * 0.66, feetY - kneeY, 3);
+          ctx.fill();
+        }
       }
-      /* Bras (2026-12-20) : articulés, pose subj.arms */
+      /* Bras (2026-12-20) : articulés, pose subj.arms ; R17 : manche du haut */
       drawArms(ctx, cx, cyB + headR2 * 0.9, shW2,
         (hipY - cyB - headR2 * 0.9) + (feetY - hipY) * 0.30,
-        subj.arms || "bas", subj.skin, subj.shirt, skinB, shirtB);
+        subj.arms || "bas", subj.skin, subj.shirt, skinB, shirtB,
+        (DATA.TOPS.find(t => t.id === (subj.top || "tee-shirt")) || {}).sleeve);
       } /* fin R14 : corps 2.5D (torse/jambes/bras) si maille absente */
       /* Tête + cheveux (couleur et longueur du sujet) */
       const hcB = subj.hairColor || "#2c2620";
@@ -2627,109 +2571,6 @@ const Render = (() => {
       ctx.beginPath();
       ctx.ellipse(cx, cyB - headR2 * 0.3, headR2 * 0.94, headR2 * 0.78, 0, Math.PI, Math.PI * 2);
       ctx.fill();
-      /* Objet porté (nuit 2026-12-20) — plan large : ancrages cyB (tête),
-         shW2 (demi-épaules), hipY, feetY, bodyH. */
-      /* R16 : poignets du maillage (preview) — handL = main DROITE du
-         sujet (écran gauche en preview), handR = main gauche (écran
-         droite). Cadres bornés par fr : le segment coupe au bord si la
-         main déboite du cadre. */
-      const hdRB = meshB ? meshB.handL : null;
-      const hdGB = meshB ? meshB.handR : null;
-      for (const carB of carriedOf(subj)) {
-        const kB = carB.kind;
-        const woodB = shade("#8a5a2b", 0.45 + 0.55 * amb);
-        if (kB === "mic") {
-          /* R16 : la tige monte vers la main droite du sujet (hdRB) ;
-             base sous la main même côté, tête vers la main (coupe au
-             cadre si la main déboite) */
-          const sdB = hdRB ? (hdRB.x <= cx ? -1 : 1) : 1;
-          const baseB = { x: cx + shW2 * 0.85 * sdB, y: hipY };
-          const tipB = hdRB ? frameClip(baseB, hdRB, fr)
-                            : { x: baseB.x + shW2 * 0.10, y: cyB + headR2 * 1.55 };
-          ctx.strokeStyle = "#2b2e35"; ctx.lineWidth = Math.max(1.6, headR2 * 0.22);
-          ctx.beginPath();
-          ctx.moveTo(baseB.x, baseB.y);
-          ctx.lineTo(tipB.x, tipB.y);
-          ctx.stroke();
-          ctx.fillStyle = "#9aa0ab";
-          ctx.beginPath(); ctx.arc(tipB.x, tipB.y - headR2 * 0.10, headR2 * 0.30, 0, Math.PI * 2); ctx.fill();
-        } else if (kB === "pole") {
-          /* R16 : poignée dans la main droite (hdRB), tête de perche
-             prolongée au-delà (côté opposé à la main), butée sous la
-             poignée — repli 2.5D : position d'origine */
-          const gxB = hdRB ? hdRB.x : cx + shW2 * 1.7;
-          const gyB = hdRB ? hdRB.y : feetY - bodyH * 0.20;
-          const sdP = hdRB ? (hdRB.x <= cx ? -1 : 1) : 1;
-          const txB = gxB - sdP * shW2 * 2.7, tyB = gyB - bodyH * 1.02;
-          ctx.strokeStyle = "#3a3f49"; ctx.lineWidth = Math.max(1.2, headR2 * 0.14);
-          ctx.beginPath();
-          ctx.moveTo(gxB + sdP * shW2 * 0.3, gyB + bodyH * 0.10);
-          ctx.lineTo(txB, tyB);
-          ctx.stroke();
-          ctx.fillStyle = "#9aa0ab";
-          ctx.beginPath(); ctx.arc(txB, tyB, headR2 * 0.28, 0, Math.PI * 2); ctx.fill();
-        } else if (kB === "lav") {
-          ctx.fillStyle = "#22242a";
-          ctx.beginPath(); ctx.arc(cx + headR2 * 0.15, cyB + headR2 * 2.1, Math.max(1.4, headR2 * 0.13), 0, Math.PI * 2); ctx.fill();
-        } else if (kB === "guitar" || kB === "guitarE") {
-          const gyB = hipY - bodyH * 0.05;
-          ctx.fillStyle = kB === "guitar" ? woodB : shade("#8c3b2f", 0.45 + 0.55 * amb);
-          ctx.beginPath();
-          ctx.ellipse(cx + shW2 * 0.35, gyB, shW2 * 0.42, shW2 * 0.55, 0.3, 0, Math.PI * 2);
-          ctx.fill();
-          /* R16 : manche vers la main gauche du sujet (hdGB) */
-          const gstB = { x: cx + shW2 * 0.15, y: gyB - shW2 * 0.45 };
-          const ngB = hdGB ? frameClip(gstB, hdGB, fr) : { x: cx - shW2 * 0.85, y: cyB + headR2 * 1.7 };
-          ctx.strokeStyle = "#54371a"; ctx.lineWidth = Math.max(1.4, shW2 * 0.12);
-          ctx.beginPath();
-          ctx.moveTo(gstB.x, gstB.y);
-          ctx.lineTo(ngB.x, ngB.y);
-          ctx.stroke();
-        } else if (kB === "violin") {
-          ctx.fillStyle = woodB;
-          ctx.beginPath();
-          ctx.ellipse(cx - shW2 * 0.85, cyB + headR2 * 1.8, shW2 * 0.22, shW2 * 0.34, -0.4, 0, Math.PI * 2);
-          ctx.fill();
-          /* R16 : cou vers la main gauche du sujet (hdGB) */
-          const vstB = { x: cx - shW2 * 0.95, y: cyB + headR2 * 1.55 };
-          const nvB = hdGB ? frameClip(vstB, hdGB, fr) : { x: cx - shW2 * 1.55, y: cyB + headR2 * 1.25 };
-          ctx.strokeStyle = "#54371a"; ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(vstB.x, vstB.y);
-          ctx.lineTo(nvB.x, nvB.y);
-          ctx.stroke();
-        } else if (kB === "cello") {
-          ctx.fillStyle = woodB;
-          ctx.beginPath();
-          ctx.ellipse(cx - shW2 * 1.45, hipY + bodyH * 0.02, shW2 * 0.34, shW2 * 0.55, 0.1, 0, Math.PI * 2);
-          ctx.fill();
-          /* R16 : cou vers la main gauche du sujet (hdGB) */
-          const cstB = { x: cx - shW2 * 1.40, y: hipY - shW2 * 0.50 };
-          const ncB = hdGB ? frameClip(cstB, hdGB, fr) : { x: cx - shW2 * 1.50, y: feetY - bodyH * 0.95 };
-          ctx.strokeStyle = "#54371a"; ctx.lineWidth = 1.3;
-          ctx.beginPath();
-          ctx.moveTo(cstB.x, cstB.y);
-          ctx.lineTo(ncB.x, ncB.y);
-          ctx.stroke();
-        } else if (kB === "sax") {
-          /* R16 : pavillon vers la main droite du sujet (hdRB) */
-          const sx0B = cx + headR2 * 0.25, sy0B = cyB + headR2 * 1.15;
-          const sdS = hdRB ? (hdRB.x <= cx ? -1 : 1) : 1;
-          const tgtS = hdRB ? { x: hdRB.x, y: hdRB.y + headR2 * 0.30 }
-                            : { x: cx + shW2 * 0.95, y: hipY + bodyH * 0.04 };
-          const sx1B = tgtS.x, sy1B = tgtS.y;
-          ctx.strokeStyle = shade("#b08d3f", 0.5 + 0.5 * amb);
-          ctx.lineWidth = Math.max(1.8, headR2 * 0.24);
-          ctx.beginPath();
-          ctx.moveTo(sx0B, sy0B);
-          ctx.quadraticCurveTo(sx1B + headR2 * 0.30 * sdS, sy0B + headR2 * 0.55, sx1B, sy1B);
-          ctx.stroke();
-        } else if (kB === "small") {
-          ctx.fillStyle = "#b9bec7";
-          rr(ctx, cx - headR2 * 0.3, cyB + headR2 * 0.85, headR2 * 0.6, headR2 * 0.22, 1);
-          ctx.fill();
-        }
-      }
       /* Lavage lumineux global (direction de la key) — « screen » :
          même écrêtage que le visage avant le 2026-12-20, la tête claire
          blanchissait dans le lavage. */
@@ -2873,6 +2714,59 @@ const Render = (() => {
     ctx.beginPath();
     ctx.ellipse(cx, cy + R * 0.88, R * 0.30, R * 0.16, 0, 0, Math.PI * 2);
     ctx.fill();
+    /* R17 : col / revers selon le style du haut (vestiaire 2.5D buste) */
+    const topP = (DATA.TOPS.find(t => t.id === (subj.top || "tee-shirt")) || {}).id || "tee-shirt";
+    if (topP === "veste" || topP === "costume") {
+      /* Revers : triangle clair (chemise dessous) + deux pans sombres en V */
+      ctx.fillStyle = shade(subj.shirt, shirtLum * 1.18);
+      ctx.beginPath();
+      ctx.moveTo(cx - R * 0.20, cy + R * 1.00);
+      ctx.lineTo(cx + R * 0.20, cy + R * 1.00);
+      ctx.lineTo(cx, cy + R * 1.62);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = shade(subj.shirt, shirtLum * 0.66);
+      for (const sx3 of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx3 * R * 0.34, cy + R * 0.94);
+        ctx.lineTo(cx + sx3 * R * 0.74, cy + R * 1.06);
+        ctx.lineTo(cx + sx3 * R * 0.14, cy + R * 1.92);
+        ctx.lineTo(cx + sx3 * R * 0.05, cy + R * 1.34);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (topP === "pull") {
+      /* Col rond côtelé : arc épais à la base du cou */
+      ctx.strokeStyle = shade(subj.shirt, shirtLum * 0.62);
+      ctx.lineWidth = R * 0.09;
+      ctx.beginPath();
+      ctx.moveTo(cx - R * 0.42, cy + R * 0.98);
+      ctx.quadraticCurveTo(cx, cy + R * 1.36, cx + R * 0.42, cy + R * 0.98);
+      ctx.stroke();
+    } else if (topP !== "tee-shirt") {
+      /* Chemise / polo : pointes de col + patte de boutonnage */
+      ctx.fillStyle = shade(subj.shirt, shirtLum * 0.68);
+      for (const sx3 of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(cx + sx3 * R * 0.05, cy + R * 1.02);
+        ctx.lineTo(cx + sx3 * R * 0.42, cy + R * 0.90);
+        ctx.lineTo(cx + sx3 * R * 0.30, cy + R * 1.36);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = shade(subj.shirt, shirtLum * 0.74);
+      ctx.lineWidth = Math.max(1, R * 0.02);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + R * 1.24);
+      ctx.lineTo(cx, h);
+      ctx.stroke();
+      if (topP === "chemise") {
+        ctx.fillStyle = shade(subj.shirt, shirtLum * 0.55);
+        for (let by = cy + R * 1.55; by < h; by += R * 0.42) {
+          ctx.beginPath(); ctx.arc(cx, by, Math.max(1, R * 0.022), 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
     } /* fin R14 : buste + cou 2.5D si maille absente */
 
     /* Oreilles (derrière la tête — l'oreille lointaine sera couverte par le crâne ;
@@ -3237,7 +3131,9 @@ const Render = (() => {
        profondeur), pont sur le nez, branches vers les oreilles (la branche
        part de l'oreille visible même quand le verre est passé derrière). */
     if (subj.glasses) {
-      const frCol = "rgba(38,30,24,0.92)";
+      /* R17 : monture dorée si aviateur (verres plus bas) */
+      const glP = subj.glasses;
+      const frCol = glP === "aviateur" ? "rgba(140,116,64,0.92)" : "rgba(38,30,24,0.92)";
       const dBr = dep(0, 0.72);
       if (dBr > -0.15) {                                   /* pont */
         ctx.strokeStyle = frCol;
@@ -3255,14 +3151,28 @@ const Render = (() => {
           const gxs = hx(sx * 0.30, 0.68);
           const sqG = clamp(dG / 0.66, 0.35, 1);
           const rw = R * 0.175 * sqG, rh = R * 0.150;
+          /* R17 : forme + teinte du verre par style (DATA.GLASSES) */
+          const darkG = glP === "solaires" || glP === "aviateur";
           ctx.beginPath();
-          ctx.ellipse(gxs, fy - R * 0.10, rw, rh, 0, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(190,214,230," + (0.07 + 0.05 * amb) + ")";
+          if (glP === "cadres") {
+            rr(ctx, gxs - rw, fy - R * 0.10 - rh, rw * 2, rh * 2, R * 0.035);
+          } else if (glP === "aviateur") {
+            ctx.moveTo(gxs - rw, fy - R * 0.17);
+            ctx.bezierCurveTo(gxs - rw * 1.06, fy - R * 0.01, gxs - rw * 0.42, fy - R * 0.10 + rh * 1.30, gxs, fy - R * 0.10 + rh * 1.18);
+            ctx.bezierCurveTo(gxs + rw * 0.42, fy - R * 0.10 + rh * 1.30, gxs + rw * 1.06, fy - R * 0.01, gxs + rw, fy - R * 0.17);
+            ctx.bezierCurveTo(gxs + rw * 0.55, fy - R * 0.10 - rh * 1.15, gxs - rw * 0.55, fy - R * 0.10 - rh * 1.15, gxs - rw, fy - R * 0.17);
+            ctx.closePath();
+          } else {
+            ctx.ellipse(gxs, fy - R * 0.10, rw, rh, 0, 0, Math.PI * 2);
+          }
+          ctx.fillStyle = darkG
+            ? "rgba(30,26,36," + (0.60 + 0.22 * amb) + ")"
+            : "rgba(190,214,230," + (0.07 + 0.05 * amb) + ")";
           ctx.fill();
           ctx.strokeStyle = frCol;
           ctx.lineWidth = R * 0.024;
           ctx.stroke();
-          ctx.strokeStyle = "rgba(220,235,245," + (0.16 * sqG + 0.06) + ")";   /* reflet */
+          ctx.strokeStyle = "rgba(220,235,245," + ((darkG ? 0.09 : 0.16) * sqG + (darkG ? 0.03 : 0.06)) + ")";   /* reflet */
           ctx.lineWidth = R * 0.014;
           ctx.beginPath();
           ctx.moveTo(gxs - rw * 0.45, fy - R * 0.10 + rh * 0.40);
@@ -3558,83 +3468,6 @@ const Render = (() => {
     ctx.stroke();
 
     ctx.restore();               /* referme le save du clip « tête » (L~1063) */
-    /* Objet porté (nuit 2026-12-20) — gros plan : seuls les objets proches
-       du visage sont dessinés (guitare, violoncelle, perche : visibles en
-       plan large ou en 3D). Dessiné sous le filter : le flou DoF du sujet
-       touche aussi l'objet. Ancrages cx/cy/R. */
-    {
-      /* R16 : poignets du maillage (preview) — handL = main DROITE du
-         sujet (écran gauche en preview), handR = main gauche. Gros plan :
-         les mains déboitent souvent du cadre → frameClip coupe le segment
-         au bord (le glyphe pointe vers la main). */
-      const hdRP = meshP ? meshP.handL : null;
-      const hdGP = meshP ? meshP.handR : null;
-      for (const carP of carriedOf(subj)) {
-        const kP = carP.kind;
-        if (kP === "mic") {
-          /* R16 : tige de la grille vers la main droite (hdRP) — grille
-             inchangée, la tige suit la main (coupe au cadre si hors) */
-          const grP = { x: cx + R * 0.50, y: cy + R * 0.92 };
-          const tipP = hdRP ? frameClip(grP, hdRP, fr) : { x: cx + R * 0.56, y: cy + R * 2.1 };
-          ctx.strokeStyle = "#2b2e35";
-          ctx.lineWidth = Math.max(2.2, R * 0.17);
-          ctx.beginPath();
-          ctx.moveTo(tipP.x, tipP.y);
-          ctx.lineTo(grP.x, grP.y);
-          ctx.stroke();
-          ctx.fillStyle = "#9aa0ab";
-          ctx.beginPath(); ctx.arc(grP.x, cy + R * 0.74, R * 0.21, 0, Math.PI * 2); ctx.fill();
-          ctx.strokeStyle = "rgba(20,22,26,0.6)"; ctx.lineWidth = 1; ctx.stroke();
-        } else if (kP === "lav") {
-          ctx.fillStyle = "#22242a";
-          ctx.beginPath(); ctx.arc(cx + R * 0.20, cy + R * 1.32, Math.max(1.6, R * 0.075), 0, Math.PI * 2); ctx.fill();
-        } else if (kP === "small") {
-          ctx.fillStyle = "#b9bec7";
-          rr(ctx, cx - R * 0.24, cy + R * 0.56, R * 0.48, R * 0.15, 1.5);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(24,26,30,0.7)"; ctx.lineWidth = 1; ctx.stroke();
-        } else if (kP === "sax") {
-          /* R16 : pavillon vers la main droite du sujet (hdRP) — le col
-             part de la bouche, le pavillon suit la main (coupe au cadre) */
-          const mthP = { x: cx + R * 0.28, y: cy + R * 0.62 };
-          const sdS2 = hdRP ? (hdRP.x <= cx ? -1 : 1) : 1;
-          const bellP = hdRP
-            ? frameClip(mthP, { x: hdRP.x, y: hdRP.y + R * 0.25 }, fr)
-            : { x: cx + R * 0.70, y: cy + R * 1.85 };
-          ctx.strokeStyle = shade("#b08d3f", 0.5 + 0.5 * amb);
-          ctx.lineWidth = Math.max(2.6, R * 0.20);
-          ctx.beginPath();
-          ctx.moveTo(mthP.x, mthP.y);
-          ctx.quadraticCurveTo(bellP.x + R * 0.25 * sdS2, mthP.y + R * 0.43, bellP.x, bellP.y);
-          ctx.stroke();
-          ctx.fillStyle = shade("#c4a052", 0.5 + 0.5 * amb);
-          ctx.beginPath(); ctx.ellipse(bellP.x, bellP.y + R * 0.03, R * 0.24, R * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-        } else if (kP === "violin") {
-          /* R16 : corps sous le menton côté GAUCHE du sujet (écran droite
-             en preview), cou vers la main gauche (hdGP), archet vers la
-             main droite (hdRP) — repli 2.5D : cou/archet schématiques */
-          const vxp = cx + R * 0.30, vyp = cy + R * 1.05;
-          ctx.fillStyle = shade("#8a5a2b", 0.45 + 0.55 * amb);
-          ctx.beginPath(); ctx.ellipse(vxp, vyp, R * 0.24, R * 0.38, 0.42, 0, Math.PI * 2); ctx.fill();
-          const nstP = { x: vxp + R * 0.14, y: vyp - R * 0.25 };
-          const nvp = hdGP ? frameClip(nstP, hdGP, fr) : { x: vxp + R * 0.83, y: vyp - R * 0.63 };
-          ctx.strokeStyle = "#54371a"; ctx.lineWidth = Math.max(1.4, R * 0.07);
-          ctx.beginPath();
-          ctx.moveTo(nstP.x, nstP.y);
-          ctx.lineTo(nvp.x, nvp.y);
-          ctx.stroke();
-          /* Archet (R16) — main droite du sujet, croise sous le menton */
-          const bstP = { x: vxp - R * 0.16, y: vyp + R * 0.18 };
-          const bvp = hdRP ? frameClip(bstP, hdRP, fr) : { x: vxp - R * 0.75, y: vyp - R * 0.25 };
-          ctx.strokeStyle = "rgba(70,48,28," + (0.55 + 0.35 * amb) + ")";
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.moveTo(bstP.x, bstP.y);
-          ctx.lineTo(bvp.x, bvp.y);
-          ctx.stroke();
-        }
-      }
-    }
     } /* fin du visage */
     ctx.filter = "none";
 
@@ -4906,6 +4739,7 @@ const Render = (() => {
           anch2 = Mannequin.draw3d(ctx, {
             cx: bx, floorY: p.py, scaleX, scaleY, g: mg2, amb, shadeFn: shade,
             man3: man2, skin: s2.skin, shirt: s2.shirt,
+            pants: s2.bottomColor || "#3a3f4a",   /* R17 : couleur du bas */
           });
         }
         if (!hideHair2 && (st2 === "long" || st2 === "mi-long")) {
@@ -5231,6 +5065,7 @@ const Render = (() => {
           anch3 = Mannequin.draw3d(ctx, {
             cx, floorY, scaleX, scaleY, g: mg3, amb, shadeFn: shade,
             man3, skin: subj.skin, shirt: subj.shirt,
+            pants: subj.bottomColor || "#3a3f4a",   /* R17 : couleur du bas */
           });
         }
         /* Ancrages overlays sur la tête RÉELLE de la maille */
@@ -5317,195 +5152,32 @@ const Render = (() => {
            Mannequin.draw3d pour TOUS les modèles — mannequin compris
            (consigne R13d : « rajoute nez, oreilles, bouche, yeux »).
            Avant R12 : traits rgba par-dessus la tête, effacés si mannequin. */
-        /* Lunettes du buste */
+        /* Lunettes du buste — R17 : par style (DATA.GLASSES) : montage,
+           teinte des verres (solaires/aviateur), forme (cadrés/aviateur). */
         if (subj.glasses && !hideHair3) {
-          ctx.strokeStyle = "rgba(38,30,24,0.9)";
+          const gls3 = subj.glasses;
+          const dark3 = gls3 === "solaires" || gls3 === "aviateur";
+          ctx.strokeStyle = gls3 === "aviateur" ? "rgba(140,116,64,0.92)" : "rgba(38,30,24,0.9)";
           ctx.lineWidth = Math.max(1, headR * 0.09);
-          ctx.beginPath();
-          ctx.ellipse(cx - headR * 0.34, headY + headR * 0.02, headR * 0.24, headR * 0.18, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.ellipse(cx + headR * 0.34, headY + headR * 0.02, headR * 0.24, headR * 0.18, 0, 0, Math.PI * 2);
-          ctx.stroke();
+          for (const sx3 of [-1, 1]) {
+            const ex3 = cx + sx3 * headR * 0.34, ey3 = headY + headR * 0.02;
+            const rw3 = headR * 0.24 * (gls3 === "aviateur" ? 1.08 : 1), rh3 = headR * 0.18;
+            if (gls3 === "cadres") rr(ctx, ex3 - rw3, ey3 - rh3, rw3 * 2, rh3 * 2, headR * 0.05);
+            else {
+              ctx.beginPath();
+              ctx.ellipse(ex3, ey3, rw3, rh3, 0, 0, Math.PI * 2);
+            }
+            if (dark3) {
+              ctx.fillStyle = "rgba(32,27,38," + (0.55 + 0.25 * amb) + ")";
+              ctx.fill();
+            }
+            ctx.stroke();
+          }
+          /* Pont */
           ctx.beginPath();
           ctx.moveTo(cx - headR * 0.11, headY - headR * 0.02);
           ctx.lineTo(cx + headR * 0.11, headY - headR * 0.02);
           ctx.stroke();
-        }
-        /* Objet porté (nuit 2026-12-20) — par-dessus le buste.
-           Ancrages : cx (axe), headY (tête), shY (épaules), seatY
-           (assise ou sol), shW (demi-épaules), headR (rayon tête px).
-           R16 : en mode maille, les prises viennent des poignets du
-           maillage (anch3.handL/handR = handOf ∓1, validé ±0,010 m aux
-           6 poses, tools/_r16-hand.js). Main DROITE du sujet = handL
-           (side −1, maille face +Z) ; le buste est en miroir (vp[0] < 0 :
-           +X → écran gauche) donc la main droite tombe à DROITE de
-           l'écran. Fallback 2.5D (pas de maille) : null → ancrages corps
-           d'origine conservés. */
-        const hdR3 = mesh3 ? anch3.handL : null;   /* main droite du sujet */
-        const hdG3 = mesh3 ? anch3.handR : null;   /* main gauche du sujet */
-        for (const car3 of carriedOf(subj)) {
-          const k3 = car3.kind;
-          const woodG = shade("#8a5a2b", 0.45 + 0.55 * amb);
-          const woodGD = shade("#54371a", 0.45 + 0.55 * amb);
-          if (k3 === "mic") {
-            /* Micro à main : grille argentée près de la bouche, tige
-               sombre descendant vers la main — R16 : la tige va au
-               poignet maille de la main DROITE du sujet (hdR3), sinon
-               seatY (ancrage 2.5D d'origine). */
-            const mx = cx + shW * 0.62, mTop = headY + headR * 0.62;
-            const gX3 = hdR3 ? hdR3.x : mx - headR * 0.16;
-            const gY3 = hdR3 ? hdR3.y : seatY;
-            ctx.strokeStyle = "#2b2e35";
-            ctx.lineWidth = Math.max(2.5, headR * 0.22);
-            ctx.beginPath();
-            ctx.moveTo(mx + headR * 0.06, mTop + headR * 0.28);
-            ctx.lineTo(gX3, gY3);
-            ctx.stroke();
-            ctx.fillStyle = "#9aa0ab";
-            ctx.beginPath(); ctx.arc(mx, mTop, headR * 0.26, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = "rgba(20,22,26,0.6)"; ctx.lineWidth = 1; ctx.stroke();
-          } else if (k3 === "pole") {
-            /* Perche : longue tige, micro à l'extrémité haute — R16 :
-               tenue dans la main DROITE du sujet (hdR3), butée sous la
-               main, bout haut au-dessus ; sinon diagonale 2.5D d'origine. */
-            const gx3 = hdR3 ? hdR3.x : cx + shW * 1.2;
-            const gy3 = hdR3 ? hdR3.y : floorY - 0.35 * scaleY;
-            const tx = gx3 - shW * 1.2, ty = gy3 - 1.55 * scaleY;
-            ctx.strokeStyle = "#3a3f49";
-            ctx.lineWidth = Math.max(2, headR * 0.13);
-            ctx.beginPath();
-            ctx.moveTo(gx3 + shW * 0.2, gy3 + 0.25 * scaleY);
-            ctx.lineTo(tx, ty);
-            ctx.stroke();
-            ctx.fillStyle = "#9aa0ab";
-            ctx.beginPath(); ctx.arc(tx, ty, headR * 0.24, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = "rgba(20,22,26,0.55)"; ctx.lineWidth = 1; ctx.stroke();
-          } else if (k3 === "lav") {
-            /* Micro-cravate : point sombre sur le col, sous le V */
-            ctx.fillStyle = "#22242a";
-            ctx.beginPath();
-            ctx.arc(cx + headR * 0.12, shY + headR * 0.52, Math.max(1.8, headR * 0.10), 0, Math.PI * 2);
-            ctx.fill();
-          } else if (k3 === "guitar" || k3 === "guitarE") {
-            /* Guitare : corps en huit (acoustique) ou ellipse fine
-               (électrique) sur le ventre, manche vers l'épaule gauche */
-            const xb = cx + shW * 0.28;
-            const yb = floorY - (assis3 ? seatH3 + 0.20 : 0.60) * scaleY;
-            const r1 = shW * 0.55, r2 = shW * 0.42;
-            ctx.fillStyle = k3 === "guitar" ? woodG : shade("#8c3b2f", 0.45 + 0.55 * amb);
-            if (k3 === "guitar") {
-              ctx.beginPath(); ctx.arc(xb, yb, r1, 0, Math.PI * 2); ctx.fill();
-              ctx.beginPath(); ctx.arc(xb + shW * 0.06, yb - r1 * 1.02, r2, 0, Math.PI * 2); ctx.fill();
-            } else {
-              ctx.beginPath(); ctx.ellipse(xb, yb, r1 * 0.82, r1 * 1.06, 0.32, 0, Math.PI * 2); ctx.fill();
-            }
-            ctx.strokeStyle = woodGD; ctx.lineWidth = 1.2;
-            if (k3 === "guitar") {
-              ctx.beginPath(); ctx.arc(xb, yb, r1, 0, Math.PI * 2); ctx.stroke();
-              ctx.beginPath(); ctx.arc(xb + shW * 0.06, yb - r1 * 1.02, r2, 0, Math.PI * 2); ctx.stroke();
-            } else {
-              ctx.beginPath(); ctx.ellipse(xb, yb, r1 * 0.82, r1 * 1.06, 0.32, 0, Math.PI * 2); ctx.stroke();
-            }
-            /*Trou de son (acoustique) ou micros (électrique) */
-            if (k3 === "guitar") {
-              ctx.fillStyle = "rgba(24,16,10,0.85)";
-              ctx.beginPath(); ctx.arc(xb, yb - r1 * 0.30, shW * 0.17, 0, Math.PI * 2); ctx.fill();
-            } else {
-              ctx.fillStyle = "#d8d2c4";
-              rr(ctx, xb - shW * 0.16, yb - r1 * 0.30, shW * 0.32, shW * 0.10, 1); ctx.fill();
-              rr(ctx, xb - shW * 0.16, yb - r1 * 0.05, shW * 0.32, shW * 0.10, 1); ctx.fill();
-            }
-            /* Manche + tête — R16 : la tête de manche dépasse la main
-               GAUCHE du sujet (hdG3, poignet maille), sinon ancrage 2.5D. */
-            const nx3 = hdG3 ? hdG3.x : cx - shW * 0.98;
-            const ny3 = hdG3 ? hdG3.y : shY + headR * 0.22;
-            ctx.strokeStyle = woodGD;
-            ctx.lineWidth = Math.max(2.5, shW * 0.14);
-            ctx.beginPath();
-            ctx.moveTo(xb - r2 * 0.4, yb - r1 * 1.35);
-            ctx.lineTo(nx3, ny3);
-            ctx.stroke();
-            const dnx3 = nx3 - (xb - r2 * 0.4), dny3 = ny3 - (yb - r1 * 1.35);
-            const dnl3 = Math.max(1, Math.hypot(dnx3, dny3));
-            ctx.fillStyle = woodGD;
-            rr(ctx, nx3 + dnx3 / dnl3 * shW * 0.18 - shW * 0.13,
-               ny3 + dny3 / dnl3 * shW * 0.18 - shW * 0.08,
-               shW * 0.26, shW * 0.16, 1.5);
-            ctx.fill();
-          } else if (k3 === "violin") {
-            /* Violon : corps sous le menton côté gauche, cou vers la main
-               GAUCHE du sujet (hdG3), archet dans la main droite (hdR3) —
-               R16 : ancrage poignets maille, sinon valeurs 2.5D d'origine */
-            const vx = cx - shW * 0.72, vy = shY + headR * 0.62;
-            ctx.fillStyle = woodG;
-            ctx.beginPath(); ctx.ellipse(vx, vy, shW * 0.30, shW * 0.46, -0.42, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = woodGD; ctx.lineWidth = 1.1; ctx.stroke();
-            const nvx = hdG3 ? hdG3.x : vx - shW * 1.05;
-            const nvy = hdG3 ? hdG3.y : vy - shW * 0.86;
-            ctx.strokeStyle = woodGD;
-            ctx.lineWidth = Math.max(2, shW * 0.10);
-            ctx.beginPath();
-            ctx.moveTo(vx - shW * 0.16, vy - shW * 0.34);
-            ctx.lineTo(nvx, nvy);
-            ctx.stroke();
-            /* Archet */
-            const bvx = hdR3 ? hdR3.x : vx + shW * 0.52;
-            const bvy = hdR3 ? hdR3.y : vy - shW * 0.30;
-            ctx.strokeStyle = "rgba(70,48,28," + (0.55 + 0.35 * amb) + ")";
-            ctx.lineWidth = 1.2;
-            ctx.beginPath();
-            ctx.moveTo(vx - shW * 0.55, vy + shW * 0.42);
-            ctx.lineTo(bvx, bvy);
-            ctx.stroke();
-          } else if (k3 === "cello") {
-            /* Violoncelle : grand corps à gauche du buste, pied au sol,
-               cou vers la main GAUCHE du sujet (hdG3) — R16, sinon 2.5D */
-            const gx = cx - shW * 1.25, gy = floorY - 0.58 * scaleY;
-            ctx.fillStyle = woodG;
-            ctx.beginPath(); ctx.ellipse(gx, gy, shW * 0.46, shW * 0.72, 0.10, 0, Math.PI * 2); ctx.fill();
-            ctx.strokeStyle = woodGD; ctx.lineWidth = 1.2; ctx.stroke();
-            const ncx = hdG3 ? hdG3.x : gx - shW * 0.10;
-            const ncy = hdG3 ? hdG3.y : floorY - 1.62 * scaleY;
-            ctx.strokeStyle = woodGD;
-            ctx.lineWidth = Math.max(2.2, shW * 0.11);
-            ctx.beginPath();
-            ctx.moveTo(gx + shW * 0.05, gy - shW * 0.66);
-            ctx.lineTo(ncx, ncy);
-            ctx.stroke();
-            /* Pied (cheville) */
-            ctx.strokeStyle = "#3a3f49"; ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(gx, gy + shW * 0.68);
-            ctx.lineTo(gx + shW * 0.04, floorY);
-            ctx.stroke();
-          } else if (k3 === "sax") {
-            /* Saxophone : col courbé depuis la bouche, tube qui descend,
-               pavillon évasé en bas — R16 : pavillon vers la main droite
-               du sujet (hdR3), sinon position 2.5D d'origine */
-            const sx0 = cx + headR * 0.18, sy0 = headY + headR * 0.55;
-            const sx1 = hdR3 ? hdR3.x + headR * 0.1 : cx + shW * 0.78;
-            const sy1 = hdR3 ? hdR3.y + headR * 0.55 : seatY - 0.10 * scaleY;
-            ctx.strokeStyle = shade("#b08d3f", 0.5 + 0.5 * amb);
-            ctx.lineWidth = Math.max(3, headR * 0.26);
-            ctx.beginPath();
-            ctx.moveTo(sx0, sy0);
-            ctx.quadraticCurveTo(sx1 + headR * 0.3, sy0 + headR * 0.7, sx1, sy0 + headR * 1.5);
-            ctx.lineTo(sx1, sy1);
-            ctx.stroke();
-            /* Pavillon */
-            ctx.fillStyle = shade("#c4a052", 0.5 + 0.5 * amb);
-            ctx.beginPath();
-            ctx.ellipse(sx1, sy1, headR * 0.34, headR * 0.16, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = "rgba(60,44,16,0.6)"; ctx.lineWidth = 1; ctx.stroke();
-          } else if (k3 === "small") {
-            /* Harmonica : petite barre argentée à la bouche */
-            ctx.fillStyle = "#b9bec7";
-            rr(ctx, cx - headR * 0.30, headY + headR * 0.40, headR * 0.60, headR * 0.20, 1.5);
-            ctx.fill();
-            ctx.strokeStyle = "rgba(24,26,30,0.7)"; ctx.lineWidth = 1; ctx.stroke();
-          }
         }
         /* Flèche d'orientation : le sujet regarde vers la caméra (bas) */
         ctx.strokeStyle = "rgba(88,183,214,0.55)";

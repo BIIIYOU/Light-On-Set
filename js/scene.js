@@ -306,18 +306,21 @@ const Scene = (() => {
         if (!e.hair || !DATA.HAIRS.some(h => h.id === e.hair)) e.hair = "court";
         if (typeof e.hairColor !== "string" || !e.hairColor) e.hairColor = "#2c2620";
         if (!e.beard || !DATA.BEARDS.some(b => b.id === e.beard)) e.beard = "none";
-        /* it7 : sexe + lunettes */
+        /* it7/R17 : sexe + lunettes (bool → style, whitelist DATA.GLASSES) */
         if (!e.sex || !DATA.SEXES.some(x => x.id === e.sex)) e.sex = "homme";
-        if (typeof e.glasses !== "boolean") e.glasses = false;
+        if (e.glasses === true) e.glasses = "classiques";
+        else if (e.glasses === false) e.glasses = "";
+        if (typeof e.glasses !== "string" || !DATA.GLASSES.some(g => g.id === e.glasses)) e.glasses = "";
         /* it8/R15 : posture (hauteur des yeux + maille — whitelist DATA.POSES) */
         if (!DATA.POSES.some(p => p.id === e.pose)) e.pose = "debout";
-        /* nuit 2026-12-20 : assise choisie + objet porté */
+        /* nuit 2026-12-20 : assise choisie */
         if (typeof e.seat !== "string" || (e.seat && !(DATA.furnById[e.seat] && DATA.furnById[e.seat].cat === "assise"))) e.seat = "";
-        /* Multi-portés (2026-12-20) : string → tableau ; ids valides, uniques */
-        if (typeof e.carried === "string") e.carried = e.carried ? [e.carried] : [];
-        if (!Array.isArray(e.carried)) e.carried = [];
-        e.carried = e.carried.filter((c, i) =>
-          typeof c === "string" && !!DATA.carriedById[c] && e.carried.indexOf(c) === i);
+        /* R17 (2026-12-27) : vestiaire — styles haut/bas (whitelists) +
+           couleur du bas ; objets portés (champ R16) retirés complètement */
+        if (!DATA.TOPS.some(t => t.id === e.top)) e.top = "tee-shirt";
+        if (!DATA.BOTTOMS.some(b => b.id === e.bottom)) e.bottom = "pantalon";
+        if (typeof e.bottomColor !== "string" || !/^#[0-9a-fA-F]{6}$/.test(e.bottomColor)) e.bottomColor = DATA.BOT_COLORS[0];
+        delete e.carried;
         /* 2026-12-20 : pose des bras */
         if (e.arms !== "leves") e.arms = "bas";
         /* V6 : repères de cadrage corporel (défaut : affichés) */

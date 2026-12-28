@@ -77,6 +77,10 @@ const MeshMannequin = (() => {
   let bounds = {};                    // pose → {x0,x1,y0,y1,z0,z1} mètres
   let texCol = null;
   let loaded = false, loading = null, loadErr = null;
+  let restPos = null;               /* R17 : positions au repos (debout) — masque vestiaire */
+  let garB = null, garArr = null;   /* R17 : buffer + tableau du masque aGar (2 floats/sommet) */
+  let lastTC = null, lastBC = null; /* R17 : dernières couleurs vestiaire posées (diagnostic) */
+  let garKey = "";                  /* R17 : clé du dernier masque uploadé */
 
   /* ═══════════════ DÉCODAGE GLB ═══════════════ */
 
@@ -312,17 +316,20 @@ const MeshMannequin = (() => {
 attribute vec3 aPos;
 attribute vec3 aNrm;
 attribute vec2 aUv;
+attribute vec2 aGar;
 uniform mat4 uModel;
 uniform mat4 uVP;
 uniform mat3 uNRM;
 varying vec3 vW;
 varying vec3 vN;
 varying vec2 vT;
+varying vec2 vG;
 void main() {
   vec4 w = uModel * vec4(aPos, 1.0);
   vW = w.xyz;
   vN = uNRM * aNrm;
   vT = aUv;
+  vG = aGar;
   gl_Position = uVP * w;
 }`;
 
@@ -331,6 +338,9 @@ precision mediump float;
 varying vec3 vW;
 varying vec3 vN;
 varying vec2 vT;
+varying vec2 vG;
+uniform vec3 uTopC;
+uniform vec3 uBotC;
 uniform sampler2D uTex;
 uniform vec2 uUvS;
 uniform vec2 uUvO;
@@ -345,6 +355,11 @@ uniform float uL3[${MAXL}];  // déborder (degrés, 0 = aucun)
 void main() {
   vec3 N = normalize(vN);
   vec3 alb = texture2D(uTex, vT * uUvS + uUvO).rgb;
+  /* R17 : vestiaire — le masque aGar remplace l'albédo texture par les
+     couleurs du haut / du bas ; les lumières de la scène éclaireront ces
+     couleurs — c'est ainsi que l'éclairage se simule dessus */
+  alb = mix(alb, uTopC, clamp(vG.x, 0.0, 1.0));
+  alb = mix(alb, uBotC, clamp(vG.y, 0.0, 1.0));
   vec3 col = alb * uAmbC * uAmb;
   for (int i = 0; i < ${MAXL}; i++) {
     if (i >= uN) break;
@@ -404,12 +419,15 @@ void main() {
       aPos: gl.getAttribLocation(prog, "aPos"),
       aNrm: gl.getAttribLocation(prog, "aNrm"),
       aUv: gl.getAttribLocation(prog, "aUv"),
+      aGar: gl.getAttribLocation(prog, "aGar"),
       uModel: gl.getUniformLocation(prog, "uModel"),
       uVP: gl.getUniformLocation(prog, "uVP"),
       uNRM: gl.getUniformLocation(prog, "uNRM"),
       uTex: gl.getUniformLocation(prog, "uTex"),
       uUvS: gl.getUniformLocation(prog, "uUvS"),
       uUvO: gl.getUniformLocation(prog, "uUvO"),
+      uTopC: gl.getUniformLocation(prog, "uTopC"),
+      uBotC: gl.getUniformLocation(prog, "uBotC"),
       uAmb: gl.getUniformLocation(prog, "uAmb"),
       uAmbC: gl.getUniformLocation(prog, "uAmbC"),
       uGain: gl.getUniformLocation(prog, "uGain"),
@@ -422,6 +440,12 @@ void main() {
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LESS);
     gl.clearColor(0, 0, 0, 0);
+    /* R17 : programme courant AVANT les uniform* ci-dessous — sans
+       programme courant, uniform* est silencieusement ignoré : uUvS/uUvO
+       restaient à 0 (un seul texel pour toute la maille depuis R14) et le
+       premier setGarment — appelé avant son renderAt — perdait uTopC/uBotC
+       (torse noir au premier rendu vestiaire). */
+    gl.useProgram(prog);
     gl.uniform2f(loc.uUvS, UV_S[0], UV_S[1]);
     gl.uniform2f(loc.uUvO, UV_O[0], UV_O[1]);
     gl.uniform1i(loc.uTex, 0);
@@ -487,6 +511,9 @@ void main() {
         return b;
       };
       bounds.debout = calcBounds(pos);
+      /* R17 : positions au repos gardées pour le masque vestiaire (les
+         chaînes de pose ne mutent pas ce copie — slice défensif) */
+      restPos = pos.slice();
 
       // texture baseColor (WEBP embarqué) — byteOffset/byteLength sont sur
       // le bufferView référencé par l'image, pas sur l'image elle-même
@@ -504,6 +531,9 @@ void main() {
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxB);
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
       idxN = indices.length;
+      garB = gl.createBuffer();
+      garArr = new Float32Array((pos.length / 3) * 2);
+      garKey = "";
 
       uploadPose("debout", pos, nrm);
       // R15 : les autres poses — chaîne de déformations (POSE_CHAINS)
@@ -689,6 +719,58 @@ void main() {
     return new Float32Array([c, 0, -sn, 0, 1, 0, sn, 0, c]);
   }
 
+  /* ═══════════════ VESTIAIRE (R17, 2026-12-27) ═══════════════
+     Masque par sommet (aGar, vec2 : x = couverture haut, y = bas)
+     calculé dans l'espace REPOS (restPos — debout, pieds à Y=0) : le
+     même sommet garde sa couverture à travers les déformations de pose
+     (ordre de sommets identique), les vêtements « collent » donc aux 6
+     postures. uTopC/uBotC remplacent l'albédo texture sous les mêmes
+     lumières. Règles ancrées sur M (T-pose : bras horizontaux à
+     y 1,471 ; poignet x 0,72 ; pointes x 0,950 ; hanche 0,88 ;
+     genou 0,52 ; épaule 1,47 ; cou 1,59).                          */
+  function setGarment(el) {
+    if (!loaded || !garB) return;
+    const e = el || {};
+    const topId = e.top || "tee-shirt", botId = e.bottom || "pantalon";
+    const key = topId + "|" + botId + "|" + (e.shirt || "") + "|" + (e.bottomColor || "");
+    if (key === garKey) return;
+    const T = (typeof DATA !== "undefined" && DATA.TOPS) || [];
+    const B = (typeof DATA !== "undefined" && DATA.BOTTOMS) || [];
+    const tS = (T.find(x => x.id === topId) || T[0] || {}).sleeve || "courte";
+    const bS = (B.find(x => x.id === botId) || B[0] || {}).sleeve || "longue";
+    garKey = key;
+    /* Manche : couverture 1 → 0 en fade entre f0 et f1 (|x| mètres maillage) */
+    const f0 = tS === "courte" ? 0.27 : 0.66, f1 = tS === "courte" ? 0.34 : 0.74;
+    const knee = bS === "courte";   /* short : s'arrête au genou */
+    const P = restPos, G = garArr;
+    for (let i = 0, v = 0; i < P.length; i += 3, v += 2) {
+      const x = P[i], y = P[i + 1];
+      const ax = x < 0 ? -x : x;
+      /* Haut : bande torse (hanches 0,84 → cou 1,58) ; sur le bras
+         (|x| au-delà de 0,135) la bande cède la place à la manche */
+      const yBand = sm((y - 0.84) / 0.12) * (1 - sm((y - 1.50) / 0.08));
+      const gArm = sm((ax - 0.135) / 0.07);
+      const slv = 1 - sm((ax - f0) / (f1 - f0));
+      G[v] = yBand * (1 - gArm * (1 - slv));
+      /* Bas : pieds dénudés sous 0,09 → taille 0,82-0,96 ;
+         short : nu sous l'ourlet (fade genou 0,46 → 0,58, croissant :
+         0 à 0,46, 1 au-delà de 0,58 — les cuisses restent couvertes) */
+      let bot = (1 - sm((y - 0.82) / 0.14)) * sm((y - 0.09) / 0.07);
+      if (knee) bot *= sm((y - 0.46) / 0.12);
+      G[v + 1] = bot;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, garB);
+    gl.bufferData(gl.ARRAY_BUFFER, G, gl.STATIC_DRAW);
+    const hex = h => {
+      const n = parseInt(String(h || "#888888").slice(1), 16) || 0x888888;
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    };
+    const tc = hex(e.shirt || "#4a6d8c"), bc = hex(e.bottomColor || "#3a3f4a");
+    lastTC = tc; lastBC = bc;
+    gl.uniform3f(loc.uTopC, tc[0] / 255, tc[1] / 255, tc[2] / 255);
+    gl.uniform3f(loc.uBotC, bc[0] / 255, bc[1] / 255, bc[2] / 255);
+  }
+
   /* Rendu commun : viewport w×h, clear, uniforms, drawElements */
   function renderAt(w, h, vp, model, nrm3, lights, amb, ambC, gain, pose) {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -698,6 +780,11 @@ void main() {
     gl.bindBuffer(gl.ARRAY_BUFFER, uvB);
     gl.enableVertexAttribArray(loc.aUv);
     gl.vertexAttribPointer(loc.aUv, 2, gl.FLOAT, false, 0, 0);
+    if (garB) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, garB);
+      gl.enableVertexAttribArray(loc.aGar);
+      gl.vertexAttribPointer(loc.aGar, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxB);
     bindPose(pose);
     gl.uniformMatrix4fv(loc.uModel, false, model);
@@ -745,6 +832,7 @@ void main() {
     vp[15] = 1;
     const model = modelMat(s, 0, yOff, 0, 0);
     const lights = opt._lights || lightsFrom(opt.scene, el, opt.info);
+    setGarment(el);
     renderAt(wPx, hPx, vp, model, nrmMat(0), lights, opt.amb, opt.ambC, opt.gain, pose);
     // composite sous le transform du caller (dest en unités CSS locales)
     ctx.drawImage(cv, zc - wPx / (2 * dpr), yc - hPx / (2 * dpr), wPx / dpr, hPx / dpr);
@@ -795,6 +883,7 @@ void main() {
     vp[15] = 1;
     const model = modelMat(s, 0, yOff, 0, 0);
     const lights = opt._lights || lightsFrom(opt.scene, el, opt.info);
+    setGarment(el);
     renderAt(W, H, vp, model, nrmMat(0), lights, opt.amb, opt.ambC, opt.gain, pose);
     // dest : canvas entier en unités de base (sous translate(ox,oy)+scale(k))
     ctx.drawImage(cv, -ox / k, -oy / k, W / (dpr * k), H / (dpr * k));
@@ -879,6 +968,7 @@ void main() {
     const model = modelMat(s, 0, yOff, 0, rotY);
     const nrm3 = nrmMat(rotY);
     const lights = opt._lights || lightsFrom(opt.scene, el, opt.info);
+    setGarment(el);
     renderAt(fw, fh, vp, model, nrm3, lights, opt.amb, opt.ambC, opt.gain, pose);
     // dest : cadre en px CSS (le caller n'a PAS de transform preview) ;
     // opt.blur = flou de profondeur (DOF) appliqué au composite
@@ -919,6 +1009,31 @@ void main() {
     M, load, ready: () => loaded, error: () => loadErr,
     lightsFrom, scalePose, boundsOf: p => bounds[p], anchorsOf, handOf,
     drawTop, draw3d, drawPreview,
+    /* R17 : diagnostic probe-r17 — état interne du vestiaire : clé en cache,
+       contenu du masque (sum > 0 = rempli), erreur GL, localisations. */
+    _dbg: () => ({
+      key: garKey, loaded: !!loaded, rest: !!restPos,
+      n: garArr ? garArr.length : 0,
+      sum: garArr ? Math.round(garArr.reduce((a, b) => a + b, 0)) : -1,
+      err: gl ? gl.getError() : -9,
+      uTop: !!(loc && loc.uTopC), uBot: !!(loc && loc.uBotC),
+      aGar: !!(loc && loc.aGar >= 0), cvW: cv ? cv.width : -1,
+    }),
+    /* R17 : diagnostic probe-r17 — réécriture ciblée : "u" = uniformes
+       seuls (dernières couleurs), "b" = bufferData seul, "ub" = les deux.
+       Retourne getError() après écriture. */
+    _dbgRepose: m => {
+      if (!gl || !garB || !lastTC) return -1;
+      if (m === "u" || m === "ub") {
+        gl.uniform3f(loc.uTopC, lastTC[0] / 255, lastTC[1] / 255, lastTC[2] / 255);
+        gl.uniform3f(loc.uBotC, lastBC[0] / 255, lastBC[1] / 255, lastBC[2] / 255);
+      }
+      if (m === "b" || m === "ub") {
+        gl.bindBuffer(gl.ARRAY_BUFFER, garB);
+        gl.bufferData(gl.ARRAY_BUFFER, garArr, gl.STATIC_DRAW);
+      }
+      return gl.getError();
+    },
     // R15 : déformations exposées pour les sondes node (tools/_r15-*.js
     // évaluent ce fichier hors navigateur et appliquent POSE_CHAINS)
     sm, rotZP, rotAxisP, bendSeated, bendArms, bendArmsCrossed, bendLying,

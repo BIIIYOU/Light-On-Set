@@ -1123,22 +1123,34 @@ const DATA = (() => {
     { id:"bank-v230",   brand:"Élec",      name:"Power bank V-mount 230 Wh", sub:"alim. lumière · plateau",  shape:"bank",      w:0.28, d:0.18 },
   ];
 
-  /* ─────────── Objets portés (nuit 2026-12-20) ───────────
-     Accrochés au SUJET par l'inspecteur (el.carried) — pas posés dans
-     la pièce. kind = branche de dessin (plan, 3D, aperçu).
-     « lav » se pince au revers, « perche » tient au-dessus de la tête,
-     « violoncelle » se joue assis.                              */
-  const CARRIED = [
-    { id:"mic-main",     name:"Micro à main",        kind:"mic" },
-    { id:"mic-perche",   name:"Perche (micro haut)", kind:"pole" },
-    { id:"mic-blouson",  name:"Micro-cravate",       kind:"lav" },
-    { id:"guitare-acou", name:"Guitare acoustique",  kind:"guitar" },
-    { id:"guitare-lect", name:"Guitare électrique",  kind:"guitarE" },
-    { id:"violon",       name:"Violon",              kind:"violin" },
-    { id:"violoncelle",  name:"Violoncelle",         kind:"cello" },
-    { id:"saxophone",    name:"Saxophone",           kind:"sax" },
-    { id:"harmonica",    name:"Harmonica",           kind:"small" },
+  /* ─────────── Vestiaire (R17, 2026-12-27) ───────────
+     Menus déroulants pour habiller le sujet : haut (style + couleur),
+     bas (style + couleur), lunettes (par style). Les couleurs passent
+     par le colorRow existant (nuancier + couleur libre) — l'éclairage
+     se simule sur ces couleurs. sleeve = longueur de couverture,
+     partagée par le masque de la maille et les silhouettes 2,5D.  */
+  const TOPS = [
+    { id:"tee-shirt", name:"Tee-shirt",        sleeve:"courte" },
+    { id:"polo",      name:"Polo",             sleeve:"courte" },
+    { id:"chemise",   name:"Chemise",          sleeve:"longue" },
+    { id:"pull",      name:"Pull",             sleeve:"longue" },
+    { id:"veste",     name:"Veste",            sleeve:"longue" },
+    { id:"costume",   name:"Veste de costume", sleeve:"longue" },
   ];
+  const BOTTOMS = [
+    { id:"pantalon",  name:"Pantalon",         sleeve:"longue" },
+    { id:"jean",      name:"Jean",             sleeve:"longue" },
+    { id:"chino",     name:"Chino",            sleeve:"longue" },
+    { id:"short",     name:"Short",            sleeve:"courte" },
+  ];
+  const GLASSES = [
+    { id:"",          name:"Aucune" },
+    { id:"classiques",name:"Classiques" },
+    { id:"solaires",  name:"Solaires" },
+    { id:"aviateur",  name:"Aviateur" },
+    { id:"cadres",    name:"Cadrés" },
+  ];
+  const BOT_COLORS = ["#3a3f4a","#2c3e50","#5d4a36","#4a4e54","#1f2933","#6b4f4f","#3d4a3a","#7d7f86"];
   /* Pose des bras du sujet (2026-12-20) */
   const ARMS = [
     { id:"bas",   name:"Le long du corps" },
@@ -1160,7 +1172,6 @@ const DATA = (() => {
      pas-à-pas) — sous-ensemble de STAND_IDS : perche micro et trépied
      photo ne se lestent pas */
   const STAND_BAG_IDS = ["c-stand", "combo-stand", "magic-leg", "boom"];
-  const carriedById = Object.fromEntries(CARRIED.map(c => [c.id, c]));
   const lensById  = Object.fromEntries(LENSES.map(l => [l.id, l]));
 
   /* Fabrique d'éléments */
@@ -1175,11 +1186,14 @@ const DATA = (() => {
         Object.assign(el, {
           name: d.name, height: d.height, shoulders: d.shoulders, headR: d.headR,
           skin: SKINS[0], shirt: SHIRTS[0], rot: Math.PI,
-          sex: d.sex || "homme", glasses: !!d.glasses,
+          top: "tee-shirt",      /* R17 : style du haut (DATA.TOPS) */
+          bottom: "pantalon",    /* R17 : style du bas (DATA.BOTTOMS) */
+          bottomColor: BOT_COLORS[0], /* R17 : couleur du bas */
+          sex: d.sex || "homme",
+          glasses: d.glasses ? "classiques" : "", /* R17 : lunettes par style (DATA.GLASSES) */
           hair: d.hair || "court", hairColor: d.hairColor || "#2c2620", beard: d.beard || "none",
           pose: "debout",   /* it8/R15 : posture (DATA.POSES — hauteur des yeux + maille) */
           seat: "",         /* nuit 2026-12-20 : assise choisie (furniture) */
-          carried: [],      /* nuit 2026-12-20 : objets portés ; multi-portés 2026-12-20 */
           arms: "bas",      /* 2026-12-20 : pose des bras */
           guides: true,     /* V6 2026-12-20 : repères de cadrage (aperçu) */
         });
@@ -1619,11 +1633,11 @@ const DATA = (() => {
 
   return {
     LIGHTS, MODIFIERS, GELS, CAMERAS, LENSES, ASPECTS, SHUTTERS, APERTURES, ISOS, ND,
-    SUBJECTS, FURNITURE, GEAR, CARRIED, ARMS, PALETTE,
-    SKINS, SHIRTS, HAIRS, HAIR_COLORS, BEARDS, SEXES, POSES, KIND_FR, KIND_LABEL, SURFACE_FR,
+    SUBJECTS, FURNITURE, GEAR, ARMS, PALETTE,
+    SKINS, SHIRTS, TOPS, BOTTOMS, GLASSES, BOT_COLORS, HAIRS, HAIR_COLORS, BEARDS, SEXES, POSES, KIND_FR, KIND_LABEL, SURFACE_FR,
     GEAR_SHAPE, STAND_IDS, STAND_BAG_IDS, FURN_SHAPE, ASPECT_V, lensGroups, camGroups, lightBrandGroups,
     PICT_PROFILES, BRAND_PROFILE, profileGroups, pictProfileById,
-    lightById, modById, gelById, camById, subById, furnById, gearById, lensById, carriedById,
+    lightById, modById, gelById, camById, subById, furnById, gearById, lensById,
     pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf, sunPos,
     ACCESSORIES, accById,
     makeElement, uid, cordPlan, circuits,

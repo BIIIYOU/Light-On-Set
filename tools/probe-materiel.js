@@ -3,8 +3,8 @@
    valeurs non numériques retirées, 1 conservé), newScene().packed {}.
    Phase 2 (CDP)     : scène contrôlée (4 lumières dont 1 sur batterie gm-288,
    6 matériels dont 3 supports + 1 sac, table, 2 caméras dont 1 avec ND et
-   accessoires, sujet avec guitare) → modale : 10 sections, 21 lignes
-   cochables, 1 ⚠ lest, progression « 0 / 21 », Imprimer / Tout décocher.
+   accessoires, sujet) → modale : 10 sections, 20 lignes
+   cochables, 1 ⚠ lest, progression « 0 / 20 », Imprimer / Tout décocher.
    Phase 3 (CDP)     : cases — cocher 2 lignes (classe mat-on, S.packed,
    progression), décocher 1, persistance localStorage, fermeture/réouverture
    de la modale (état conservé).
@@ -124,7 +124,6 @@ async function main() {
       return el;
     };
     const subj = DATA.makeElement("subject", "sub-solo", 4.1, 3.35);
-    subj.carried = ["guitare-acou"];
     const cam1 = DATA.makeElement("camera", "alexa-35", 6.55, 3.05);
     cam1.label = "Cam 1"; cam1.lensName = "50 mm f/1.4";
     cam1.acc = ["cfx-b-160", "tripod-video", "batt-fz100"];
@@ -169,14 +168,14 @@ async function main() {
   })()`));
 
   const EXP_SECS = ["Lumières", "Modification", "Supports", "Matériel plateau", "Rallonges", "Batteries",
-    "Caméras", "Objectifs", "Accessoires caméra", "Mobilier", "Portés"];
+    "Caméras", "Objectifs", "Accessoires caméra", "Mobilier"];
   const EXP_KEYS = [
     "lum§Aputure LS 600d", "lum§Aputure Amaran 100x", "lum§Nanlite PavoTube II 30c",
     "mod§Octa Dome 60", "sup§C-stand", "sup§Micro-panicaut", "sup§Sac de lest",
     "mat§Nappe de câbles", "mat§Réflecteur Ø1,1", "batt§gm-288",
     "obj§50 mm f/1.4", "obj§85 mm f/1.3",
     "acc§cfx-b-160", "acc§tripod-video", "acc§batt-fz100", "acc§sd-v90-256", "acc§batt-npf",
-    "furn§Table", "car§Guitare acoustique",
+    "furn§Table",
   ];
   console.log("-- Phase 2 : modale matériel --");
   console.log("   __mat   :", JSON.stringify(out2.mat));
@@ -188,7 +187,7 @@ async function main() {
   console.log("   batt    :", out2.battRow, "|", out2.battNote);
   const camKeysOk = out2.keys.filter(k => k.indexOf("cam§") === 0).length === 2;
   const keysOk = EXP_KEYS.every(k => out2.keys.indexOf(k) >= 0) && camKeysOk
-    && out2.keys.length === 21 && out2.keys.filter(k => k.indexOf("cam§") === 0).length === 2;
+    && out2.keys.length === 20 && out2.keys.filter(k => k.indexOf("cam§") === 0).length === 2;
 
   /* fermeture */
   await evalJs(`document.querySelector("#modalMateriel .modal-close").click()`);
@@ -266,9 +265,8 @@ async function main() {
       hasTitle: txt.indexOf("Matériel —") >= 0,
       hasWarn: txt.indexOf("2 pieds sans sac de lest") >= 0,
       hasSecs: ["Lumières", "Modification", "Supports", "Matériel plateau", "Batteries", "Caméras",
-        "Objectifs", "Accessoires caméra", "Mobilier", "Portés"].every(s => txt.indexOf(s) >= 0),
+        "Objectifs", "Accessoires caméra", "Mobilier"].every(s => txt.indexOf(s) >= 0),
       nChecked, nUnchecked,
-      hasGuitare: txt.indexOf("Guitare acoustique") >= 0,
       hasNote: txt.indexOf("≈ 5,2 h · 2 pour 8 h · 4,4 kg") >= 0,
     });
   })()`));
@@ -312,10 +310,10 @@ async function main() {
   console.log("-- Erreurs page pendant le run --");
   console.log("  ", pageErrors.length ? pageErrors.join(" | ") : "aucune");
 
-  const p2Ok = out2.visible === true && out2.nLines === 21
+  const p2Ok = out2.visible === true && out2.nLines === 20
     && JSON.stringify(out2.secs) === JSON.stringify(EXP_SECS)
-    && out2.mat && out2.mat.nLines === 21 && out2.mat.nChecked === 0 && out2.mat.nWarn === 2
-    && keysOk && out2.prog === "0 / 21 lignes cochées"
+    && out2.mat && out2.mat.nLines === 20 && out2.mat.nChecked === 0 && out2.mat.nWarn === 2
+    && keysOk && out2.prog === "0 / 20 lignes cochées"
     && out2.hasPrint && out2.hasReset
     && out2.firstTxt === "2× Aputure LS 600d"
     && /2 pieds sans sac de lest/.test(out2.warns[0] || "")
@@ -323,16 +321,16 @@ async function main() {
     && JSON.stringify(out2.camRows) === JSON.stringify(["Cam 1 · ARRI Alexa 35 | ", "Cam 2 · Sony FX3 | ND 2,31 IL"])
     && out2.battRow === "Gold-mount 288 Wh" && out2.battNote === "≈ 5,2 h · 2 pour 8 h · 4,4 kg";
   const p3Ok = out3.snapA.packed["lum§Aputure LS 600d"] === 1 && out3.snapA.packed["batt§gm-288"] === 1
-    && out3.snapA.on === true && out3.snapA.prog === "2 / 21 lignes cochées"
-    && out3.snapB.packed["lum§Aputure LS 600d"] === undefined && out3.snapB.prog === "1 / 21 lignes cochées"
+    && out3.snapA.on === true && out3.snapA.prog === "2 / 20 lignes cochées"
+    && out3.snapB.packed["lum§Aputure LS 600d"] === undefined && out3.snapB.prog === "1 / 20 lignes cochées"
     && out3.stored && out3.stored["batt§gm-288"] === 1
     && out3.snapC.on === false && out3.snapC.checked === false && out3.snapC.battOn === true
-    && out3.snapC.prog === "1 / 21 lignes cochées";
-  const p4Ok = out4.progReset === "0 / 21 lignes cochées" && out4.anyOn === false
+    && out3.snapC.prog === "1 / 20 lignes cochées";
+  const p4Ok = out4.progReset === "0 / 20 lignes cochées" && out4.anyOn === false
     && out4.printCalled === 1 && out4.hasDiv && out4.hasTitle && out4.hasWarn && out4.hasSecs
-    && out4.hasGuitare && out4.hasNote
-    && out4.nChecked === 1 && out4.nUnchecked === 20;
-  const p6Ok = out6.visible === true && out6.nLines === 21 && out6.mat && out6.mat.nLines === 21;
+    && out4.hasNote
+    && out4.nChecked === 1 && out4.nUnchecked === 19;
+  const p6Ok = out6.visible === true && out6.nLines === 20 && out6.mat && out6.mat.nLines === 20;
 
   const ok = p1.ok && p2Ok && p3Ok && p4Ok && bilanOk && p6Ok && pageErrors.length === 0;
   console.log(ok ? "== OK : checklist matériel conforme" : "== ÉCHEC"

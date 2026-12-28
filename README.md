@@ -2388,6 +2388,73 @@ fix vérifié : pic F5D8C1 chaud, yeux devenus visibles. sw v18 (même lot).
       régression **33 sondes** (probe-r16 ajoutée à la liste) : 33/33.
     sw **v72**.
 
+63. **R17 — Le vestiaire (visage, haut, bas) et le retrait des objets portés** —
+    Demande utilisateur (verbatim) : « Ce que tu as fais sur les instruments
+    en fonctionne pas. Retire ce menu avec guitare etc ... \n\nCrée des menus
+    déroulants pour habiller le sujet. Un menu "visage" "haut" "bas"... ou on
+    a le choix de tee shirts, veste de costumes, de lunettes, etc ... Il faut
+    que l'on puisse avoir toutes les couleurs pour simuler les éclairages sur
+    ces couleurs. Les vêtements doivent coller et s'adapter au corps du
+    sujet. » Deux chantiers : retrait COMPLET des objets portés de R16, puis
+    vestiaire (visage, haut, bas) en toutes couleurs — les vêtements collent
+    au corps et se voient dans les trois vues.
+    - **Retrait des objets portés** — menu inspecteur « Objets portés »
+      (9 cases à cocher), catalogue DATA.CARRIED + carriedById, helper
+      carriedOf et frameClip (coupe au bord du cadre), les 4 sites de
+      dessin (glyphe plan, carB bodyMode, carP portrait, car3 buste 3D),
+      la sanitize, la ligne « Portés » de la checklist et le CSS
+      .car-grid / .car-chip. Migration : la sanitize supprime e.carried.
+      Les sondes handOf / handL / handR et probe-r16 survivent : elles
+      testent draw3d et les ancrages, pas les glyphes portés.
+    - **Catalogue vestiaire** — `js/data.js` : TOPS 6 (tee-shirt, polo,
+      chemise, pull, veste, costume — manches courtes ou longues),
+      BOTTOMS 4 (pantalon, jean, chino + short), GLASSES 5 (aucune,
+      classiques, solaires, aviateur, cadres), BOT_COLORS 8 ; makeElement
+      ajoute top, bottom, bottomColor et glasses ("", la lunette
+      booléenne devient une chaîne) ; inspecteur : sections Visage
+      (Lunettes), Haut (Style + Couleur sur el.shirt, nuancier SHIRTS)
+      et Bas (Style + Couleur sur el.bottomColor) ; sanitize :
+      whitelist des styles et test hexadécimal sur bottomColor.
+    - **Masque vestiaire aGar (vec2 par sommet)** — `js/meshmannequin.js` :
+      couverture calculée en espace REPOS (restPos — décodage « debout »,
+      pieds à Y = 0) ; l'ordre des sommets étant identique le long de
+      POSE_CHAINS, chaque sommet garde sa couverture aux 6 poses → les
+      vêtements collent au corps, quelles que soient les postures.
+      Règles : bande torse 0,84→1,50, fade de manche 0,27→0,34 (courte)
+      ou 0,66→0,74 (longue), bas 0,09→0,96, ourlet du short 0,46→0,58
+      croissant (tibias nus sous l'ourlet). Shader de fragment :
+      alb = mix(alb, uTopC, vG.x) puis uBotC — le bas domine au niveau
+      de la ceinture. setGarment(el) appelé juste avant renderAt dans
+      drawTop, draw3d et drawPreview : clé topId|botId|shirt|bottomColor,
+      early-return si inchangée → les trois vues se teintent ensemble.
+    - **2.5D** — `js/render.js` : drawArms avec paramètre sleeve (manche
+      longue : avant-bras en tissu, courte : peau), jambes bodyMode
+      teintées bottomColor (+ short : tibias nus), portrait et buste col
+      et revers (veste et costume : triangle clair + revers sombres,
+      pull : col rond, chemise et polo : pointes + patte de
+      boutonnage), Mannequin.draw3d avec pantalon en bottomColor ;
+      lunettes portrait et buste dans les 5 styles (solaires et aviateur
+      à verres sombres, aviateur à retombée).
+    - **Torse noir (cause racine)** — sonde C1 de probe-r17 : le premier
+      setGarment de l'app s'exécute avant tout useProgram → les uniform3f
+      de uTopC / uBotC sont silencieusement ignorés (WebGL : un uniform
+      appartient au programme courant) → torse noir au premier rendu
+      vestiaire, et la clé partagée empêche toute repose. Bisection avec
+      le hook _dbgRepose ("u" = uniformes seuls → bleu 69,89,103). Fix :
+      gl.useProgram(prog) en fin d'initGL — double correctif : uUvS /
+      uUvO (KHR_texture_transform ≈ 16) restaient à 0 depuis R14,
+      invisible car la texture 2048² est unie (chair — décodée en carte
+      16×16 avec tools/_r17-tex.js). Erreur GL 1282 pendue → 0.
+    - **Sondes** — **probe-r17 neuve** (9418) : **19/19** — catalogues et
+      makeElement, sanitize (glasses bool→chaîne, styles, hex), inspecteur
+      DOM (sections Visage / Haut / Bas, sélecteurs 5 / 6 / 4 options,
+      « Objets portés » absent), teintes de la maille (torse bleu→rouge,
+      manche longue tissu, manche courte peau, short cuisse et tibia nu),
+      pantalon 2.5D #c03030 ; capture pv3d _r17-shot.png (tête, chemise
+      bleue, pantalon sombre) ; régression **34 sondes** (probe-r17
+      ajoutée à la liste) : 34/34.
+    sw **v73**.
+
 ---
 
 ## Structure du projet

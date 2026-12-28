@@ -20,6 +20,11 @@
    la peau (classe 1, torse bas chaud) descend au-delà chinExp sans passer
    hipY3 ; la hanche se mesure en classe 1 ≈ (waistRX/(spanX·0,245))×bw3.
    Le 2.5D Mannequin.dims ne subsiste qu'en fallback sans GLB (m.mesh3).
+   RÉANCRAGE R17 (2026-12-28) : la maille est VÊTUE (vestiaire aGar) — la
+   peau s'arrête au col, la chemise teinte (classe 2) est visible dès ~2,4 R
+   sous la ligne des yeux, la hanche se borde en classe 2 (ourlet chemise),
+   le pantalon teint étant sombre (classes 0/4) ; preview : buste vêtu à
+   0,8 R (classe 4), peau au col ≈ 0,67 R.
    Phase 0 : marqueur — offR/bw3/cw3 recalculés depuis dims.
    Phase 1 : pixels 3D (scène réduite) — crâne à headY−headR, peau du
    menton au cou ∈ [headY+0,95 R ; shY+8], chemise ∈ [1,4 ; 2,2] R,
@@ -205,9 +210,10 @@ async function main() {
     out.chin = seg.filter(s => s.c === 1 && s.y1 < m2.hipY3 - 2).reduce((a, s) => Math.max(a, s.y1), -1);
     const sh = seg.find(s => s.c === 2 && s.y0 > m2.headY);
     out.shirtTop = sh ? sh.y0 : -1;
-    /* R14 : maillage — la hanche se mesure en classe 1 (torse bas chaud de
-       la texture, r−b > 30) ; en 2.5D c'est la chemise (classe 2). */
-    out.hwHip = window.__px.halfW(cv, m2.hipY3 - 4, m2.cx, m2.mesh3 ? 1 : 2);
+    /* R17 : maillage vêtu — la hanche se borde en classe 2 (ourlet chemise
+       0,84→0,96) ; le pantalon teint est sombre (classes 0/4). En 2.5D
+       c'est déjà la chemise (classe 2). R14 : classe 1 (torse chaud). */
+    out.hwHip = window.__px.halfW(cv, m2.hipY3 - 4, m2.cx, 2);
     out.hipY3 = +m2.hipY3.toFixed(1);
     out.headY = +m2.headY.toFixed(1);
     out.headR = +m2.headR.toFixed(1);
@@ -233,8 +239,9 @@ async function main() {
     out.skinBottom = seg.filter(s => s.c === 1).reduce((a, s) => Math.max(a, s.y1), -1);
     const sh = seg.find(s => s.c === 2);
     out.shirtTop = sh ? sh.y0 : -1;
-    /* R14 : portrait MAILLE (pseudo-caméra sans camId) — le buste est présent
-       à 0,8 R sous les yeux (pas fond ni chemise bleue). */
+    /* R17 : portrait MAILLE vêtu (pseudo-caméra sans camId) — buste présent
+       à 0,8 R sous les yeux (classe 4 : chemise teinte à l'ambiance du
+       preview), peau au col ≈ 0,67 R. R14 : maille nue → classe 1. */
     const pctx = cv.getContext("2d", { willReadFrequently: true });
     out.chestPx = window.__px.px(pctx, Math.round(mk.cx), Math.round(mk.cy + 0.8 * mk.R));
     return JSON.stringify(out);
@@ -336,14 +343,16 @@ async function main() {
        hanche : hipRX×scaleX ≈ bw3 (épaules deltoides) ± 3.5 */
     Math.abs(p1.hairTop - (p0.headY - p0.headR)) <= 3 &&
     (p0.meshOn
-      /* R14 maillage : corps beige uniforme sans chemise — la peau (classe 1,
-         torse bas chaud r−b > 30) descend au-delà de la ligne menton mesh
-         chinExp sans passer hipY3 ; shirtTop non asserted ; hanche en classe
-         1 ∈ [0,8 ; 1,6]× mmRatio×bw3 : le bassin mesh (≈ 0,165 m) est
-         anatomiquement plus large que waistRX (0,1225 m) — mesuré 14 px =
-         1,35× la ratio ceinture. (Avant le fix s², la ligne hipY3−4 tombait
-         sur la CEINTURE du corps rapetissé → 10 px par coïncidence.) */
-      ? (p1.chin >= p0.chinExp - 3 && p1.chin <= p1.hipY3 &&
+      /* R17 maillage vêtu : la peau (classe 1) s'arrête au col — le fade
+         vestiaire 1,50→1,58 remplace le torse chaud de la texture ; chin
+         ≈ chinExp (mesuré 435 vs 437,8 → marge élargie à −8 px). Chemise
+         teinte (classe 2) visible dès le col ≈ 2,4 R sous la ligne des yeux
+         (plage [1,9 ; 3,0], mesuré 2,39). Hanche bordée en classe 2
+         (ourlet chemise 0,84→0,96) ∈ [0,8 ; 1,6]× mmRatio×bw3 — mesuré
+         12 px vs 10,4 ; le pantalon teint est sombre (classes 0/4, mesuré
+         28-47). R14 : maille nue — peau au-delà chinExp, hanche classe 1. */
+      ? (p1.chin >= p0.chinExp - 8 && p1.chin <= p1.hipY3 &&
+         (p1.shirtTop - p0.headY) / p0.headR >= 1.9 && (p1.shirtTop - p0.headY) / p0.headR <= 3.0 &&
          p1.hwHip > 0 &&
          p1.hwHip >= p0.bw3 * p0.mmRatio * 0.8 &&
          p1.hwHip <= p0.bw3 * p0.mmRatio * 1.6)
@@ -352,7 +361,12 @@ async function main() {
          Math.abs(p1.hwHip - p0.bw3) <= 3.5)) &&
     /* p2 : visualisateur (renderPreview non rewiré R13d — sémantique R conservée) */
     (p2.mesh
-      ? (p2.chestPx !== 0 && p2.chestPx !== 2)
+      /* R17 : buste vêtu — 0,8 R sous les yeux = torse en chemise teinte,
+         classe 4 à l'ambiance du preview (mesuré (109,99,85)) ; la peau
+         s'arrête au col : skinBottom ≈ 0,67 R (plage [0,45 ; 1,05]).
+         R14 : maille nue → classe 1 (pas fond ni chemise bleue). */
+      ? (p2.chestPx !== 0 &&
+         (p2.skinBottom - p2.cy) / p2.R >= 0.45 && (p2.skinBottom - p2.cy) / p2.R <= 1.05)
       : (Math.abs(p2.hwBottom - 0.78 * p2.kW * p2.R) <= 3 &&
          (p2.skinBottom - p2.cy) / p2.R >= 0.9 && (p2.skinBottom - p2.cy) / p2.R <= 1.3 &&
          p2.shirtTop >= p2.skinBottom)) &&
@@ -368,7 +382,7 @@ async function main() {
     pageErrors.length === 0;
   console.log(ok
     ? (p0.meshOn
-      ? "== OK : cohérence maille ↔ vue 3D — offR 2,989 pose-indépendant, bw3 = spanX·0,245·s·scaleX, cw3 = waistRX·s·scaleY, peau au-delà de la ligne menton mesh, hanche classe 1"
+      ? "== OK : cohérence maille ↔ vue 3D — offR 2,989 pose-indépendant, bw3 = spanX·0,245·s·scaleX, cw3 = waistRX·s·scaleY, peau au col, chemise classe 2 dès ~2,4 R, hanche ourlet classe 2"
       : "== OK : cohérence mannequin ↔ vue 3D — offR CAL (épaules = eyeCal−shoulderY−deltR×0.2, pose-indépendant), bw3 = shoulderX×scaleX, cw3 = waistRX×scaleY, menton/encolure mannequin confirmés")
     : "== ÉCHEC");
   ch.kill();
