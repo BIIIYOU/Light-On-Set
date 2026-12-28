@@ -1,4 +1,9 @@
 /* _reg28.js — régression complète avant commit (nom d'historique conservé).
+   R20 : 37 sondes — + probe-r20 (correctifs R20 + faisceaux Blushtools :
+   palette Sujets 1, prise sans ligne sujet, chaîne élec feed/assign,
+   inspecteur ⚡ Alimentation, câble tracé à la main, bouche peinte,
+   nappe de mur ×2, drapeau coupe, soie transmet ×1,8, renvois réflecteur,
+   checks C1-C11 avec exit 0/1).
    R19 : 36 sondes — + probe-r19 (câbles tracés à la main : circuits/
    cordPlan, mode câble + drag synthétique, pixels or/jade, sélection,
    poignée Edit Cable Path, Delete, Escape).
@@ -24,7 +29,7 @@ const LIST = [
   "faisceau", "faisceau2", "outlets", "catalogue", "p4a", "p4b", "p4c", "p4d",
   "alim", "materiel", "gear", "beam", "ombres", "soleil2", "exposition",
   "pratiques", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10",
-  "r11", "r12", "3d", "r13", "r14", "r15", "r16", "r17", "r18", "r19",
+  "r11", "r12", "3d", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20",
 ];
 let pass = 0, fail = 0;
 const ko = [];

@@ -163,10 +163,14 @@ const Render = (() => {
     if (scene.settings.beams) {
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
+      /* R20 : occulteurs une fois par frame — les faisceaux sont projetés
+         tranche par tranche (Light.beamCast) contre murs, drapeaux, scrims,
+         réflecteurs, sujets, à la Blushtools (Gd/Gh). */
+      const occB = Light.occluders(scene);
       for (const el of scene.elements) {
         if (el.kind !== "light" || !el.on || !visOf(el)) continue;
-        drawPool(ctx, el, view);
-        drawCone(ctx, el, view);
+        drawPool(ctx, el, view, occB);
+        drawCone(ctx, el, view, occB);
       }
       ctx.restore();
     }
@@ -773,6 +777,10 @@ const Render = (() => {
     for (const el of scene.elements) {
       if (el.id === subj.id) continue;
       if (el.kind === "furniture" && el.defId === "rug") continue;
+      /* R20 : le matériel Élec ne se relie plus au sujet — sa distance ne
+         sert à rien, son lien se voit dans les câbles tracés (Blushtools :
+         la mesure est un outil explicite, pas une ligne automatique). */
+      if (el.kind === "gear" && DATA.isElecDef(el.defId)) continue;
       const d = Math.hypot(el.x - subj.x, el.y - subj.y);
       if (d < 0.35) continue;
       const ex = X(view, el.x), ey = Y(view, el.y);
@@ -795,6 +803,7 @@ const Render = (() => {
     for (const el of scene.elements) {
       if (el.id === subj.id) continue;
       if (el.kind === "furniture" && el.defId === "rug") continue;
+      if (el.kind === "gear" && DATA.isElecDef(el.defId)) continue;   /* R20 : idem lignes de distance */
       const d = Math.hypot(el.x - subj.x, el.y - subj.y);
       if (d < 0.35) continue;
       const ex = X(view, el.x), ey = Y(view, el.y);
@@ -826,14 +835,30 @@ const Render = (() => {
      coupe ce que la pièce coupe), la nappe au-delà d'un mur passe en
      « lavage rasant » atténué, et l'éventail s'arrête peu après le
      point d'impact au sol. */
-  function drawPool(ctx, el, view) {
+  function drawPool(ctx, el, view, occ) {
     const R = Light.resolve(el, view.scene.weather);
     if (R.sun) return;   /* soleil (§5.2) : pas de nappe — il éclaire tout */
     const P = Light.pool(R);
     const S = view.scale;
     const rw = view.scene.room.w, rh = view.scene.room.h;
     const cx = P.cx * S + view.ox, cy = P.cy * S + view.oy;
-    const floorLux = Light.intensityAt(R, P.cx, P.cy, 0);
+    let floorLux = Light.intensityAt(R, P.cx, P.cy, 0);   /* R20 : let — atténué par les occulteurs */
+    /* R20 (Yo blush) : la nappe est le receptacle des impacts au sol —
+       un drapeau qui coupe le faisceau doit éteindre la nappe derrière.
+       Transmission du centre de nappe (hauteur source → sol), puis des
+       deux normales ±90° à 0,6 rad (le drapeau ne coupe jamais que le
+       centre) — moyenne des deux : 0 en face d'un obstacle plein,
+       ½ si la voûte est seulement partiellement couverte. */
+    if (occ && occ.length) {
+      const h0p = Math.max(0.3, R.h || 2);
+      const tC = Light.transmission(view.scene, R.x, R.y, P.cx, P.cy, occ, h0p, 0);
+      const nx2 = -Math.sin(P.rot), ny2 = Math.cos(P.rot);
+      const tA = Light.transmission(view.scene, R.x, R.y,
+        P.cx + nx2 * P.rad * 0.6, P.cy + ny2 * P.rad * 0.6, occ, h0p, 0);
+      const tB = Light.transmission(view.scene, R.x, R.y,
+        P.cx - nx2 * P.rad * 0.6, P.cy - ny2 * P.rad * 0.6, occ, h0p, 0);
+      floorLux *= (tC + (tA + tB) / 2) / 2;
+    }
     /* Sortie de pièce : atténuation CONTINUE avec la distance du centre au
        rectangle — le ×0,55 binaire faisait sauter la nappe au franchissement
        du mur (audit faisceau, nuit 2026-12-20). */
@@ -874,19 +899,29 @@ const Render = (() => {
     ctx.restore();
   }
 
-  /* ── Faisceau progressif (redo Blushtools, 2026-12-24) ──
-     Le wedge 2 arrêts uniforme (plein au bord, linéaire) laisse un cône
-     « découpé » : bord dur, longueur constante quel que soit le type.
-     Nouveau rendu à la Blushtools : N tranches angulaires sur le spread,
-     chaque tranche = un quad lampe→arc peint avec un dégradé radial de
-     PROFONDEUR (cœur lumineux près de la source, extinction au bout) dont
-     le pic d'alpha porte le profil ANGULAIRE cos(L·π/2)^f — bright sur
-     l'axe, bords mous. f dépend de la diffusion et du type (soie → très
-     mou, fresnel nu → net, lanterne ≥ 170° → enveloppe plate). La longueur
-     visible est bornée par la portée optique reachOf (un spot serré porte
-     loin, une lanterne large courtes), elle-même plafonnée par la
-     géométrie (impact au sol + nappe, 30 m). Composite « lighter » hérité. */
-  function drawCone(ctx, el, view) {
+  /* ── Faisceau progressif (R20, redo Blushtools 2026-12-28) ──
+     Tour de comparaison Blushtools, bundle déminé (Gd/Gh/fn/un/Jo/Yo) :
+     · SUB-VENTILATEURS par géométrie (Gd) : panel 2 le long de la
+       largeur, tube 3 le long de la longueur, dôme/octa 3 décalés —
+       la source n'est plus un point ;
+     · PROFIL ANGULAIRE par type (un : aS$) : fresnel nu ÉTROIT
+       (≤ 45° — le « spot nu » blush, ae$:false, bord net) → PLAT,
+       fresnel large / dôme / grille → cos^0,65 (« autre spot »
+       blush, ae$:true), softbox → 0,5, soie/diffusion → 0,45,
+       panel/tube → 0,65, ≥ 170° → 0,35 ;
+     · PORTE RÉELLE (Gh) : chaque tranche est projetée (Light.beamCast) —
+       murs (rect ou room.pts) et occultateurs avec leur hauteur : un
+       drapeau coupe le faisceau, une soie le divise, un sujet l'arrête ;
+       la tranche s'éteint avant l'obstacle au lieu du clip rect vif ;
+     · NAPPES D'IMPACT (Jo/Yo) : hits murs groupés par mur (max 3) →
+       éventail 165° redessiné depuis le mur, α × rendement du ENDUIT
+       de pièce (WALL_FIN) — la lumière lave le mur ;
+     · RENVOI RÉFLECTEUR : hit sur un gear bounce → éventail dans la
+       direction de réflexion (formule invariant par le signe de la
+       normale), α × rendement de la FACE (argent/blanc/or/noir).
+     Conservés de R12 : chute en mètres absolus (d0), a0 ∝ log cd,
+     clip pièce, composite « lighter », lueur source ∝ taille. */
+  function drawCone(ctx, el, view, occ) {
     const R = Light.resolve(el, view.scene.weather);
     /* Soleil (§5.2, 2026-12-20) : flèche de direction + petit disque —
        les rays sont parallèles, pas de cône. */
@@ -917,6 +952,7 @@ const Render = (() => {
       return;
     }
     const S = view.scale;
+    const sc = view.scene;
     const P = Light.pool(R);
     /* Étendue GÉOMÉTRIQUE : impact au sol + rayon de nappe, plafonné 30 m. */
     const geoLen = Math.min(R.poolDist * 1.05 + P.rad, 30);
@@ -924,21 +960,12 @@ const Render = (() => {
        (reachOf = √(Φ·gain/(Ω·lx))). Bornée par la géométrie mais jamais
        sous 4 m — c'est elle qui donne la longueur « réaliste » par type. */
     const throwM = Light.reachOf(R, 50);
-    let lenM = Math.min(geoLen, Math.max(throwM, Math.min(geoLen, 4)));
-    const len = lenM * S;
+    const lenM = Math.min(geoLen, Math.max(throwM, Math.min(geoLen, 4)));
     /* Demi-angle VU DE DESSUS : un cône incliné s'élargit au sol —
        tan(β) = tan(half)/cos(tilt) (audit faisceau, nuit 2026-12-20).
        ≥ 90° (lanterne, dôme 330°) : le cône enveloppe, pas de correction. */
     let half = Math.max(R.spreadR / 2, 6 * D2R);
     if (R.spreadR < Math.PI) half = Math.atan(Math.tan(half) / Math.max(0.2, Math.cos(el.tilt * D2R)));
-    const cx = R.x * S + view.ox, cy = R.y * S + view.oy;
-    ctx.save();
-    const rw = view.scene.room.w, rh = view.scene.room.h;
-    ctx.beginPath();
-    ctx.rect(view.ox, view.oy, rw * S, rh * S);
-    ctx.clip();
-    ctx.translate(cx, cy);
-    ctx.rotate(el.rot);
 
     /* Alpha de base ∝ puissance. R1 (2026-12-25) : 0,09 → 0,16 par watt —
        le cœur du faisceau près de la source doit l'emporter sur la nappe.
@@ -948,55 +975,190 @@ const Render = (() => {
        rhéostat — une lanterne 100 W et un fresnel 1 kW à 100 % avaient le
        même faisceau, et rien ne baissait en approchant du bout du throw.
        Chantier B : haze/fog → faisceaux plus virés (× beam). */
-    const wfB = (view.scene.weather && Light.WXF[view.scene.weather]) ? Light.WXF[view.scene.weather].beam : 1;
+    const wfB = (sc.weather && Light.WXF[sc.weather]) ? Light.WXF[sc.weather].beam : 1;
     const cd = (R.lumens || 0) * (R.gain || 1) / Math.max(0.2, R.omega || 2.4);
     const a0 = clamp(0.08 + 0.22 * clamp(Math.log10(Math.max(1, cd / 2000)) / Math.log10(6), 0, 1), 0.05, 0.30) * wfB;
-    /* Dureté du bord — exposant du cosinus centre→bord (Blush : ^0,65).
-       Soie/diffusion → bords très mous ; panneau/tube → souples ;
-       fresnel/spot nu → net ; lanterne ≥ 170° → enveloppe douce. */
-    let f = 1.15;
-    if (R.mod.diffusion || el.silk) f = 0.55;
-    if (R.model.kind === "panel" || R.model.kind === "tube") f = Math.min(f, 0.72);
+    /* Profil angulaire — mapping Blushtools (un : cos(L·π/2)^aS$) :
+       Gd distingue le « spot nu » étroit (ae$:false — PLAT, bord net du
+       fresnel) de l'« autre spot » large (ae$:true — cos^0,65) : un LS 600d
+       à 105° garde donc son cœur dominant (probe-faisceau2, axe/bord).
+       softbox → 0,5 ; soie/diffusion → 0,45 ; dôme/grille/PAR/panel/tube →
+       0,65 ; ≥ 170° → 0,35 (enveloppe). Avant R20 : 1,15 partout atténué. */
+    const mod = el.modifier || "bare";
+    const soft = !!(R.mod && R.mod.diffusion) || !!el.silk;
+    const isDome = /^(dome|octa)/.test(mod);
+    let f;
+    if (mod === "bare" && R.model.kind === "fresnel" && !soft) f = R.spread <= 45 ? 0 : 0.65;
+    else if (soft) f = 0.45;
+    else if (/^box(60|90|120|150)$/.test(mod)) f = 0.5;
+    else f = 0.65;
     if (R.spread >= 170) f = 0.35;
 
-    /* Lueur à la source : le corps de lumière brille (blobe radial doux). */
-    const gr = Math.max(0.5 * S, 12);
+    /* Clip pièce (hérité R12) : le mur coupe ce que la pièce coupe —
+       les éventails se TRANSLATENT d'eux-mêmes (fan), plus de CTM
+       partagée lampe→tranches. */
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(view.ox, view.oy, sc.room.w * S, sc.room.h * S);
+    ctx.clip();
+
+    /* Lueur à la source : le corps de lumière brille (blobe radial doux).
+       R20 : rayon ∝ taille du luminaire (Blush : glow α ∝ intensité,
+       rayon ∝ taille) + translate propre (plus de CTM partagée). */
+    const fxSz = R.model.size || [0.3, 0.3];
+    const gr = Math.max(0.5 * S, 12) * clamp(0.7 + Math.hypot(fxSz[0], fxSz[1]) * 0.8, 0.7, 2.2);
+    ctx.save();
+    ctx.translate(R.x * S + view.ox, R.y * S + view.oy);
     const gg = ctx.createRadialGradient(0, 0, 0, 0, 0, gr);
     gg.addColorStop(0, ca(R.color, a0 * 0.55));
     gg.addColorStop(1, ca(R.color, 0));
     ctx.fillStyle = gg;
     ctx.beginPath(); ctx.arc(0, 0, gr, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
 
-    /* Tranches angulaires — ~1 tranche tous les 4° de spread. */
-    const N = clamp(Math.round(R.spread / 4), 16, 40);
-    for (let i = 0; i < N; i++) {
-      const aA = -half + (i / N) * 2 * half;
-      const aB = -half + ((i + 1) / N) * 2 * half;
-      const L = Math.abs((aA + aB) / 2) / half;          // 0 axe → 1 bord
-      const angF = Math.pow(Math.cos(Math.min(1, L) * Math.PI / 2), f);
-      const A = a0 * angF;
-      if (A < 0.004) continue;
-      /* Dégradé de profondeur : cœur près de la source, extinction au bout.
-         R1 (2026-12-25) : arrêts resserrés — 1,45 → 1,0 → 0,55 → 0,22 → 0.
-         R12 (2026-12-26, signalement 3) : chute EN MÈTRES ABSOLUS — avant,
-         les arrêts étaient relatifs à lenM : un throw de 20 m restait
-         demi-bright à 10 m quelle que soit la lampe. d0 = demi-portée
-         optique (clamp 2-8 m) ; α ∝ (1+(d/d0)²)^-0,75 (diffusion haze ∝
-         illuminance, adoucie) × taper (1−t^2,2) → 0 au bout. Un faisceau
-         court (lanterne) s'éteint plus vite au mètre qu'un fresnel long. */
-      const d0 = clamp(throwM / 2, 2, 8);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, len);
-      for (const tt of [0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1]) {
-        const dd = tt * lenM;
-        const fall = Math.pow(1 + (dd / d0) * (dd / d0), -0.75) * (1 - Math.pow(tt, 2.2));
-        g.addColorStop(tt, ca(R.color, A * 1.45 * Math.max(0, fall)));
+    /* ── Éventail projeté (R20, Gh blush) ──
+       nRays tranches sur spreadR (rad), origine monde (oX, oY) m, axe
+       wRot rad, portée optique throwFan m. α = aBase·angF·chute·trans.
+       taper : extinction douce au bout (rien de heurté) ; une tranche
+       qui s'arrête à un obstacle reste BRIGHT — c'est la nappe de mur
+       qui adoucit. collect : ramasse {w, r} (murs / réflecteurs).
+       occUse : occulteurs projetés (vide = plan seul). */
+    const h0 = Math.max(0.3, R.h || 2);
+    const poolD = Math.max(0.5, R.poolDist || 8);
+    function fan(oX, oY, wRot, spreadR, nRays, aBase, fExp, throwFan, taper, col, d0Fan, collect, occUse) {
+      const halfF = Math.max(spreadR / 2, 4 * D2R);
+      const d0F = clamp(d0Fan, 1, 8);
+      ctx.save();
+      ctx.translate(oX * S + view.ox, oY * S + view.oy);
+      ctx.rotate(wRot);
+      for (let i = 0; i < nRays; i++) {
+        const aA = -halfF + (i / nRays) * 2 * halfF;
+        const aB = -halfF + ((i + 1) / nRays) * 2 * halfF;
+        const L = Math.abs((aA + aB) / 2) / halfF;      // 0 axe → 1 bord
+        const angF = fExp > 0.001 ? Math.pow(Math.cos(Math.min(1, L) * Math.PI / 2), fExp) : 1;
+        const A = aBase * angF;
+        if (A < 0.004) continue;
+        const wAng = wRot + (aA + aB) / 2;
+        const dx = Math.cos(wAng), dy = Math.sin(wAng);
+        const cast = Light.beamCast(sc, occUse, oX, oY, dx, dy, throwFan, h0, poolD);
+        const zm = cast.z$;
+        if (zm * S < 2) continue;
+        if (collect && cast.wall) collect.w.push({ x: oX + dx * zm, y: oY + dy * zm, nx: cast.wall.nx, ny: cast.wall.ny, w: A * cast.trans });
+        else if (collect && cast.hitEl) collect.r.push({ x: oX + dx * zm, y: oY + dy * zm, el: cast.hitEl.el, dx: dx, dy: dy, w: A * cast.trans,
+          ang: Math.abs(L), kind: cast.hitEl.el.kind });
+        /* Dégradé de profondeur — chute EN MÈTRES ABSOLUS (R12) ×
+           traversée des occulteurs (Rs blush). */
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, zm * S);
+        for (const tt of [0, 0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1]) {
+          const dd = tt * zm;
+          let fall = Math.pow(1 + (dd / d0F) * (dd / d0F), -0.75);
+          if (taper) fall *= 1 - Math.pow(tt, 2.2);
+          g.addColorStop(tt, ca(col, A * 1.45 * Math.max(0, fall) * cast.trans));
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, zm * S, aA, aB);
+        ctx.closePath();
+        ctx.fill();
       }
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.arc(0, 0, len, aA, aB);
-      ctx.closePath();
-      ctx.fill();
+      ctx.restore();
+    }
+
+    /* Sous-ventilateurs (Gd) : panel le long de la largeur (2), tube le
+       long de la longueur (3), dôme/octa décalés (3) — α répartis ×1,35
+       (1,2 tube), le recouvrement recompose en « lighter ». Décalage en
+       y local (⊥ faisceau). */
+    const kind = R.model.kind;
+    let subsN = 1, subsAmp = 0, subsBoost = 1;
+    const bodyLen = Math.max(el.w || fxSz[0] || 0.3, 0.2);
+    if (kind === "panel") { subsN = clamp(Math.round(bodyLen * 3.28 / 7), 2, 4); subsAmp = 0.8; subsBoost = 1.35; }
+    else if (kind === "tube") { subsN = 3; subsAmp = 0.8; subsBoost = 1.2; }
+    else if (isDome) { subsN = 3; subsAmp = 0.5; subsBoost = 1.35; }
+    const perpX = -Math.sin(el.rot), perpY = Math.cos(el.rot);
+    const N = clamp(Math.round(R.spread / 4), 16, 40);
+    const collect = { w: [], r: [] };
+    const d0 = clamp(throwM / 2, 2, 8);
+    for (let k = 0; k < subsN; k++) {
+      const off = subsN > 1 ? (k / (subsN - 1) - 0.5) * subsAmp * bodyLen : 0;
+      fan(R.x + perpX * off, R.y + perpY * off, el.rot, half * 2, N,
+        a0 * (subsN > 1 ? subsBoost / subsN : 1), f, lenM, true, R.color, d0, collect, occ || []);
+    }
+
+    /* ── Nappes d'impact (Jo/Yo) ──
+       Hits murs groupés par mur (secteur de normale, max 3) → éventail
+       165° redessiné depuis le mur (0,45 m selon la normale intérieure),
+       portée ∝ emprise, α = a0 × 0,95 × rendement du ENDUIT de pièce
+       (WALL_FIN : blanc 0,55 → noir 0,10) × sa teinte (bois réchauffe) —
+       même forme que Yo blush (α·0,95·g.r·B) : la nappe reste un
+       renvoi, jamais plus forte que le faisceau qui la nourrit
+       (probe-r1 P4 / probe-r12 P5 : sans ce cap, le bout d'axe près du
+       mur s'embrasait — 216 vs 130 au lieu de décroître). */
+    const fin = Light.WALL_FIN[sc.room.fin] || Light.WALL_FIN.blanc;
+    const groups = new Map();
+    for (const h of collect.w) {
+      const key = Math.round(Math.atan2(h.ny, h.nx) / (Math.PI / 4));
+      let g = groups.get(key);
+      if (!g) { g = []; groups.set(key, g); }
+      g.push(h);
+    }
+    const washCol = [clamp(R.color[0] * fin.tint[0], 0, 1), clamp(R.color[1] * fin.tint[1], 0, 1), clamp(R.color[2] * fin.tint[2], 0, 1)];
+    let nWall = 0;
+    for (const g of groups.values()) {
+      if (nWall >= 3) break;
+      const M = g.reduce((s, h) => s + h.w, 0);
+      if (M < a0 * 0.5) continue;
+      let nx = 0, ny = 0, cxw = 0, cyw = 0;
+      for (const h of g) { nx += h.nx * h.w; ny += h.ny * h.w; cxw += h.x * h.w; cyw += h.y * h.w; }
+      const nl = Math.hypot(nx, ny) || 1;
+      nx /= nl; ny /= nl;
+      cxw /= M; cyw /= M;
+      const tx = -ny, ty = nx;
+      let s0 = Infinity, s1 = -Infinity;
+      for (const h of g) { const s = h.x * tx + h.y * ty; if (s < s0) s0 = s; if (s > s1) s1 = s; }
+      const span = clamp(s1 - s0, 0.8, 8);
+      const throwW = clamp(span * 0.9 + 0.8, 1.2, 4.5);
+      const B = clamp(M / (a0 * 10), 0.25, 1) * clamp(g.length / 5, 0.45, 1);
+      fan(cxw + nx * 0.45, cyw + ny * 0.45, Math.atan2(ny, nx), 165 * D2R,
+        clamp(Math.round(6 + span), 6, 12), a0 * 0.95 * fin.r * B, 0.65, throwW, true, washCol, throwW / 2, null, []);
+      nWall++;
+    }
+
+    /* ── Renvoi réflecteur (Yo, hits bounce) ──
+       Un éventail par réflecteur heurté, direction = réflexion du rayon
+       incident (d − 2(d·n)n — invariant par le signe de n), α ×
+       rendement de la FACE (même table que bounceContribs). */
+    const byRefl = new Map();
+    for (const h of collect.r) {
+      const gdR = DATA.gearById[h.el.defId];
+      if (!gdR || !gdR.bounce) continue;
+      /* R20 : seuls les rayons centraux (face pleine du disque) — un
+         sujet ou un meuble posé devant le réflecteur ne doit pas
+         déclencher de renvoi. */
+      if (h.kind !== "gear" || h.ang > 0.6) continue;
+      let g = byRefl.get(h.el.id);
+      if (!g) { g = []; byRefl.set(h.el.id, g); }
+      g.push(h);
+    }
+    const SURF_GAIN = { argent: 0.45, blanc: 0.42, or: 0.33, noir: 0.024, diffusion: 0.22 };
+    for (const g of byRefl.values()) {
+      const elR = g[0].el, gdR = DATA.gearById[elR.defId];
+      const gain = SURF_GAIN[elR.surface] !== undefined ? SURF_GAIN[elR.surface] : 0.45;
+      if (gain < 0.05) continue;
+      const M = g.reduce((s, h) => s + h.w, 0);
+      const B = clamp(M / (a0 * 4), 0.3, 1);
+      const rnx = Math.cos(elR.rot || 0), rny = Math.sin(elR.rot || 0);
+      let ix = 0, iy = 0;
+      for (const h of g) { ix += h.dx; iy += h.dy; }
+      const il = Math.hypot(ix, iy) || 1;
+      ix /= il; iy /= il;
+      const dot = ix * rnx + iy * rny;
+      const rdx = ix - 2 * dot * rnx, rdy = iy - 2 * dot * rny;
+      let cxr = 0, cyr = 0;
+      for (const h of g) { cxr += h.x; cyr += h.y; }
+      cxr /= g.length; cyr /= g.length;
+      fan(cxr, cyr, Math.atan2(rdy, rdx), 120 * D2R, 10,
+        a0 * 0.55 * (gain / 0.45) * B, 0.65, 2.5, true, R.color, 1.2, null, []);
     }
     ctx.restore();
   }
@@ -3699,11 +3861,16 @@ const Render = (() => {
       ctx.restore();
     }
 
-    /* Contour tête */
-    headPath();
-    ctx.strokeStyle = "rgba(0,0,0,0.4)";
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    /* Contour tête — R20 : retiré quand la tête vient de la maille (le
+       liseré noir de 1,5 px se lisait comme « le contour noir autour du
+       visage ») ; conservé en repli 2,5D sans maille, où il dessine la
+       silhouette. */
+    if (!meshP) {
+      headPath();
+      ctx.strokeStyle = "rgba(0,0,0,0.4)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
 
     ctx.restore();               /* referme le save du clip « tête » (L~1063) */
     } /* fin du visage */

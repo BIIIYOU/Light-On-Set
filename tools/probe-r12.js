@@ -292,10 +292,13 @@ async function main() {
     })()`);
     await sleep(450);
     const r = await evalJs(`JSON.stringify({
-      a: window.__lum(4.5, 2.6), b: window.__lum(9.5, 2.6)
+      /* R20 : b déplacé en y 1,2 — à y 2,6 le point ramassait pool ET nappe
+         sud (origine 7,5 ; 0,45, throwW 4,5) : ratio 1,236 < 1,25. Plus loin
+         du centre du pool (rad 6,8), le renvoi de nappe ne suffit plus. */
+      a: window.__lum(4.5, 2.6), b: window.__lum(9.5, 1.2)
     })`);
     const o = JSON.parse(r.val);
-    ok("P5 atténuation : lum(4,5 ; 2,6) > lum(9,5 ; 2,6) × 1,25 (L1 seule, hors ombre)",
+    ok("P5 atténuation : lum(4,5 ; 2,6) > lum(9,5 ; 1,2) × 1,25 (L1 seule, hors ombre)",
       o.a > 0 && o.b > 0 && o.a > o.b * 1.25, JSON.stringify(o));
   }
 

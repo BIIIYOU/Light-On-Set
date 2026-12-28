@@ -2994,3 +2994,99 @@ hauteur × inclinaison, 90 lumières / 33 caméras / 150 objectifs vérifiés no
 — et capture un screenshot. La sonde `probe3d.js` rend l'aperçu à sept angles et écrit quatre
 screenshots (`tools/shot-3d-*.png`). `--migrate` sème une scène ancien format, recharge la page et
 vérifie la migration (capteur, monture LPL, visage, champs RVB) sans exception.
+
+66. **R20 — La prise se dégage du sujet, rallonges et multiprises
+    s'alliment, bouche et contour noir du visage, faisceaux redo
+    Blushtools** —
+    Demande utilisateur (verbatim) : « Bon tout n'a pas été fait
+    correctement, tu peux faire mieux. \n- quand on met une prise
+    elctrique sur le plan, pourquoi est elel reliée au sujet ? \n- On
+    devrait pouvoir mettre des rallonges et multiprises sur les prises
+    elctriques pour alimenter ce que l'on veut et faire passer le cable
+    ou l'on veut, ce n'est pas fait. \n- L'intégration bouches levre,
+    visage n'a pas été amélioré. Tu n'as toujours pas enlevé le contour
+    noir autour du visage non plus alors que je l'ai demandé\n- Pas la
+    peine dans le menu des sujets de mettre déjà 6 sujets puisqu'on peut
+    en rajouter quand on en a besoin\n- Oui je comprends maintenant
+    l'intéret de la vidéo mais ce sera surtout nécessaire quand on aura
+    une version plus finalisée de l'application. Quand on intégrera la
+    vidéo, il faudra déjà avoir élaboré le moyen de faire des
+    déplacements de sujets dans une meme scène et pareil pour les
+    caméras. Ca demandera de la simulation 3D, des marques au sol
+    etc.... Tu peux commencer a me faire des propositions pour cela
+    après avoir réglé toutes les errezurs énoncés\n- Je le redis mais
+    tu ne m'écoutes pas, chaque erreur va voir comment
+    https://blushtools.com/ fait, surtout pour sa egstion des cables
+    elctriques, prises et branchements mais aussi pour le reste
+    notamment la diffusion de la lumière qui aprait plus "travaillée".
+    \n- Inspire toi de https://blushtools.com/ et d'autres si tu en
+    trouves pour prendre le meilleur de chaque application\n- Prend le
+    temps et respcte a la lettre toutes mes consignes » Quatre
+    correctifs + redo des faisceaux à la source Blushtools + propositions
+    vidéo.
+    - **Correctif 1 — la prise ne relie plus le sujet** — L'automate
+      résiduel : `drawDistanceLines`/`drawDistanceLabels` traçaient
+      depuis chaque élément électrique une ligne de distance et un label
+      vers le sujet le plus proche. Les matériels élec (`isElecDef` :
+      outlet-, strip-, bank-, reel-) sont désormais passés par les deux
+      boucles. Sonde P1 : pixels changés le long du segment prise↔sujet
+      **0/36** (avant 12/36), emprise du diff 0,37 (avant 0,81 — icône
+      seule centrée sur la prise), delta de sélection 327 px (avant
+      1720).
+    - **Correctif 2 — rallonges et multiprises branchées sur les
+      prises** — Catalogue : **Rallonge 25 m** et **Rallonge 50 m**
+      (capacités 16/32 A) ; `isSrcEl` étendu aux `reel-`/`bank-` (une
+      rallonge alimente une multiprise, une bank alimente une rallonge)
+      ; section **⚡ Alimentation** dans l'inspecteur de tout matériel
+      élec : **Reçoit** (source, distance, câble), **Charge** (W et %),
+      **Alimente** (aval listé), **Câble** + bouton **🔌 Tracer un
+      câble depuis ici** (mode câble armé). Sondes P2/P2b/P3 : strip-4
+      nourrie depuis outlet-16, lumière assignée via la multiprise,
+      câble tracé à la main strip→lumière reconnu (from/to + circuits).
+    - **Correctif 3 — bouche et contour noir** — Le contour 2,5D du
+      visage (stroke `headPath`) était dessiné PAR-DESSUS la maille :
+      gardé par `if (!meshP)` — il ne reste que quand il n'y a pas de
+      maille. Bouche peinte dans `paintFace` : bézier en arc de
+      Cupidon, `lipMix` mêlé à `el.skin`, coins, reflet, ombre sous la
+      lèvre inférieure. Profil sondé (vertical, 0,30→1,05 R sous la
+      ligne des yeux) : bande rosée sombre à **0,71-0,76 R** (0,73 R :
+      111/93/86, r−g 18) contre peau à 0,53 R (128/116/101) — ancrée à
+      ~0,72 R, `faceOn` vrai sans exception.
+    - **Correctif 4 — menu Sujets : un sujet** — `PALETTE[0]` =
+      `SUBJECTS.slice(0,1)` : une entrée, le bouton ➕ (R19) ajoute les
+      autres — rotation des 6 sujets préservée à l'ajout. Sonde P0 :
+      `palSujets` = 1.
+    - **Faisceaux redo Blushtools** — Le bundle de blushtools.com
+      (696 Ko, minifié) a été démonté : `Gd` (instrument → éventail de
+      rayons), `Gh` (propagation par rayon : atténuateurs et gels,
+      bloqueurs, premier hit), `un` (bandes, chute de profondeur, teinte
+      gel), `Jo`/`Yo` (nappes d'impact au mur et rebonds). Porté dans
+      `js/lighting.js` — **`beamCast`/`wallCast`/`rayPolyT`** : murs
+      `room.pts` ou rectangle avec normale intérieure, occulteurs testés
+      en hauteur (passer au-dessus du sommet = libre), transmissions
+      combinées au passage — et `drawCone` réécrit : éventail projeté
+      (cast par tranche, dégradé mètres absolus × transmission),
+      **sous-éventilateurs** (panels 2-4 le long du corps, tubes 3,
+      dômes 3, décalage latéral ⊥), **profil angulaire mappé** (fresnel
+      nu plat f=0, diffusion 0,45, softbox 0,5, sinon 0,65, wrap ≥170°
+      0,35), lueur de source ∝ taille, **nappes de mur** (hits groupés
+      par secteur de normale π/4, max 3, centroïde pondéré, re-éventail
+      165°, teinte `WALL_FIN`), **renvois réflecteur** (gain par
+      surface — argent 0,45, blanc 0,42, or 0,33, noir 0,024, diffusion
+      0,22 — éventail réfléchi 120°). `drawPool` atténué lui aussi par
+      les occulteurs (centre + deux normales ±90°). Sonde P6 : bande de
+      nappe au mur **×2,57** vs référence hors éventail ; flag-44 coupe
+      le faisceau (aval 0,144 contre 0,55-0,71 sans obstacle) ; soie
+      transmet (aval 0,443, ×3,08 vs drapeau) ; réflecteur : aval
+      sombre + éventail de renvoi 0,180 ; 13 lumières **106,6
+      ms/frame**, 0 exception.
+    - **Sonde pérennisée** — `tools/probe-r20.js` (port 9432, profil
+      `.chrome-r20p`) : P0-P4 (correctifs) + P6a-e (faisceaux) +
+      **checks C1-C11** avec exit 0/1 et dernière ligne « R20-CHECKS
+      n/11 » ; `_reg28.js` passe à **37 sondes**.
+    - **Vidéo — propositions** (implémentation différée à la demande
+      de l'utilisateur) : déplacements de sujets et de caméras dans une
+      même scène — marques au sol (à la Blushtools, jusqu'à 3 repères
+      par sujet), trajectoires courbes par waypoints, simulation 3D des
+      mouvements (jib, dolly, travelling), avec au sol les mêmes
+      repères que pour les lumières.

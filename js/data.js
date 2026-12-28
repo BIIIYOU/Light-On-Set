@@ -1125,8 +1125,8 @@ const DATA = (() => {
        chaîne prise → multiprise → lumière comme un lunchbox), réels et
        power banks (références de transport). */
     { id:"strip-4",     brand:"Élec",      name:"Multiprise 4 postes", sub:"230 V · 4 × 16 A",               shape:"distro",    w:0.45, d:0.22, cap:16, outs:4 },
-    { id:"reel-25",     brand:"Élec",      name:"Réal 25 m",           sub:"enrouleur 16 A · 2,5 mm²",       shape:"reel",      w:0.55, d:0.45 },
-    { id:"reel-50",     brand:"Élec",      name:"Réal 50 m",           sub:"enrouleur 32 A · 6 mm²",         shape:"reel",      w:0.70, d:0.55 },
+    { id:"reel-25",     brand:"Élec",      name:"Rallonge 25 m",       sub:"enrouleur 16 A · 2,5 mm²",       shape:"reel",      w:0.55, d:0.45, cap:16 },
+    { id:"reel-50",     brand:"Élec",      name:"Rallonge 50 m",       sub:"enrouleur 32 A · 6 mm²",         shape:"reel",      w:0.70, d:0.55, cap:32 },
     { id:"bank-99",     brand:"Élec",      name:"Power bank 99 Wh",    sub:"batterie nomade · cabine",       shape:"bank",      w:0.35, d:0.25 },
     { id:"bank-v230",   brand:"Élec",      name:"Power bank V-mount 230 Wh", sub:"alim. lumière · plateau",  shape:"bank",      w:0.28, d:0.18 },
   ];
@@ -1310,7 +1310,9 @@ const DATA = (() => {
   };
 
   const PALETTE = [
-    { tab:"Sujets", items: SUBJECTS.map(s => ({ kind:"subject", defId:s.id, name:s.name, sub:s.sub })) },
+    /* R20 : un seul preset dans l'onglet — « ➕ Ajouter un sujet » ajoute
+       les 6 en rotation (addSubjectQuick) ; les 6 n'avaient rien de distinct. */
+    { tab:"Sujets", items: SUBJECTS.slice(0, 1).map(s => ({ kind:"subject", defId:s.id, name:s.name, sub:s.sub })) },
     { tab:"Caméras", items: byBrand(CAMERAS, c => ({ kind:"camera", defId:c.id, name:c.name, sub:c.sub + " · " + (c.lensMount || "—") })) },
     { tab:"Lumières", items: [] }, // rempli ci-dessous
     { tab:"⚡ Élec", items: [] },   // rempli ci-dessous (R1, 2026-12-25)
@@ -1492,9 +1494,12 @@ const DATA = (() => {
   const CAP80 = 230 * 0.8;
   const srcKindOf = e => (e.defId.indexOf("distro") === 0 || e.defId.indexOf("strip") === 0) ? "distro"
     : e.defId.indexOf("gen-") === 0 ? "gen" : "outlet";
+  /* R20 : les réaux (rallonges enrouleur) et les power banks rejoignent les
+     sources — posables dans l'onglet Élec mais morts pour les câbles. */
   const isSrcEl = e => !!(e && e.kind === "gear" && e.defId &&
     (e.defId.indexOf("outlet") === 0 || e.defId.indexOf("distro") === 0 ||
-     e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0));
+     e.defId.indexOf("strip") === 0 || e.defId.indexOf("gen-") === 0 ||
+     e.defId.indexOf("reel-") === 0 || e.defId.indexOf("bank-") === 0));
   /* Longueur le long du tracé (mètres) — la distance « comme le câble
      parcourt la pièce », pas la droite. */
   function cableLen(c) {
@@ -1696,6 +1701,8 @@ const DATA = (() => {
     pwrOf, PWR_V, PWR_P, BATTERIES, battById, BATT_DEF, battOf, pwrEffOf, sunPos,
     ACCESSORIES, accById,
     makeElement, uid, cordPlan, circuits, cableLen,
+    /* R20 : un gear est-il du matériel Élec (brand « Élec » ou nappe) ? */
+    isElecDef: defId => { const g = gearById[defId]; return !!(g && isElec(g)); },
     PHOTO, photoOf,
   };
 })();

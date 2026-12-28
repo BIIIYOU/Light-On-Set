@@ -1339,9 +1339,86 @@ const Light = (() => {
     };
   }
 
+  /* ─────────── R20 : raycast de faisceau (redo Blushtools Gd/Gh) ──
+     Où un rayon de faisceau s'arrête-t-il, et que traverse-t-il ?
+     · murs : rectangle de la pièce ou room.pts (tracé libre) — opaque,
+       normale intérieure rendue pour la nappe d'impact (Yo) ;
+     · occultateurs (occluders) : test de HAUTEUR comme transmission() —
+       le rayon passe au-dessus du sommet = libre ; trans ≤ 0,02 = arrêt
+       plein, sinon atténuation au passage (deux scrims se multiplient :
+       Rs blush ; min ici, comme transmission()).
+     h0 : hauteur de la source (m) ; poolD : distance à l'impact au sol —
+     le rayon descend linéairement de h0 à 0 entre 0 et poolD.          */
+  function rayPolyT(x, y, dx, dy, maxT, poly) {
+    let best = -1;
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length];
+      const ex = q.x - p.x, ey = q.y - p.y;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const rx = p.x - x, ry = p.y - y;
+      const t = (rx * ey - ry * ex) / den;
+      const u = (rx * dy - ry * dx) / den;
+      if (t >= 0 && t <= maxT && u >= -1e-9 && u <= 1 + 1e-9 && (best < 0 || t < best)) best = t;
+    }
+    return best;
+  }
+
+  /* Premier mur touché, ou null : { t, nx, ny } — normale intérieure. */
+  function wallCast(x, y, dx, dy, maxT, scene) {
+    const rm = (scene && scene.room) || {};
+    const rw = rm.w || 0, rh = rm.h || 0;
+    const pts = (Array.isArray(rm.pts) && rm.pts.length >= 3)
+      ? rm.pts.map(p => ({ x: p[0], y: p[1] }))
+      : [{ x: 0, y: 0 }, { x: rw, y: 0 }, { x: rw, y: rh }, { x: 0, y: rh }];
+    let best = null;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      const ex = q.x - p.x, ey = q.y - p.y;
+      const den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      const rx = p.x - x, ry = p.y - y;
+      const t = (rx * ey - ry * ex) / den;
+      const u = (rx * dy - ry * dx) / den;
+      if (t < 0.01 || t > maxT || u < -1e-9 || u > 1 + 1e-9) continue;
+      if (!best || t < best.t) {
+        let nx = ey, ny = -ex;
+        const nl = Math.hypot(nx, ny) || 1;
+        nx /= nl; ny /= nl;
+        const mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2;
+        if (nx * (rw / 2 - mx) + ny * (rh / 2 - my) < 0) { nx = -nx; ny = -ny; }
+        best = { t: t, nx: nx, ny: ny };
+      }
+    }
+    return best;
+  }
+
+  /* Raycast complet d'un rayon de faisceau →
+     { z$ : m au premier obstacle, trans : traversée retenue,
+       wall : {nx, ny}|null, hitEl : occulteur opaque qui arrête|null,
+       att : [{t, tr}] }. occ vide = raycast plan seul (nappes de mur,
+       renvois réflecteur — courts et décoratifs).                      */
+  function beamCast(scene, occ, x, y, dx, dy, maxT, h0, poolD) {
+    const w = wallCast(x, y, dx, dy, maxT, scene);
+    let z$ = w ? w.t : maxT;
+    let hitEl = null;
+    const att = [];
+    for (const o of (occ || [])) {
+      const t = rayPolyT(x, y, dx, dy, z$ + 1e-6, o.pts);
+      if (t < 0) continue;
+      const h = h0 * Math.max(0.02, 1 - t / Math.max(0.5, poolD));
+      if (h > o.topH + 0.02) continue;            /* passe au-dessus */
+      if (o.trans <= 0.02) { z$ = Math.max(0.05, t); hitEl = o; }
+      else att.push({ t: t, tr: o.trans });
+    }
+    let trans = 1;
+    for (const a of att) if (a.t < z$) trans = Math.min(trans, a.tr);
+    return { z$: z$, trans: trans, wall: w ? { nx: w.nx, ny: w.ny } : null, hitEl: hitEl, att: att };
+  }
+
   return {
     D2R, clamp, cctToRGB, lightColor, cssRGB, cctOfRGB, gelCCT, resolve, intensityAt,
-    occluders, transmission, faceContrib, bounceContribs, faceInfo, pathWarnings,
+    occluders, transmission, beamCast, faceContrib, bounceContribs, faceInfo, pathWarnings,
     floorShadows, pool, heatGrid, headPoint, headHeightOf, toPct, EXPO_REF, WXF,
     fovOf, shotSizeOf, exposureEV, exposureBandOf, dofOf, focusDistOf, blurPxOf, reachOf, k1Of,
     wallBounceAt, WALL_FIN, WALL_H, meterAt,

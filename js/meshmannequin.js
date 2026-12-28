@@ -417,29 +417,66 @@ const MeshMannequin = (() => {
       ctx.stroke();
     }
 
-    /* — Bouche : lèvre supérieure, inférieure, ligne — */
+    /* — Bouche : R20 (2026-12-28) — lèvres anatomiques : arc de Cupidon
+       (deux bosses + creux central), lèvre inférieure pleine avec reflet,
+       coins ombrés, ombre douce sous la lèvre. Teintes mêlées à la peau du
+       sujet (les lèvres tiennent compte de la carnation) et flou léger :
+       le trait ne se « pose » plus sur la maille. mY inchangé (eyeY −
+       0,099 — ancre R15). — */
     const mY = eyeY - 0.099;
-    const mW = 0.0254 * SX, mx = X(0), my = Y(mY);
-    ctx.fillStyle = "rgba(148,84,72,0.78)";
+    const mW = 0.0268 * SX, mx = X(0), my = Y(mY);
+    const skN = parseInt((el.skin && /^#[0-9a-f]{6}$/i.test(el.skin) ? el.skin : "#c9977a").slice(1), 16);
+    const skR = (skN >> 16) & 255, skG = (skN >> 8) & 255, skB = skN & 255;
+    /* lèvre = rose mêlé à la peau (t = part de rose, a = alpha) */
+    const lipMix = (r0, g0, b0, t, a) => "rgba(" + Math.round(r0 * t + skR * (1 - t)) + ","
+      + Math.round(g0 * t + skG * (1 - t)) + "," + Math.round(b0 * t + skB * (1 - t)) + "," + a + ")";
+    ctx.save();
+    ctx.filter = "blur(3px)";
+    /* ombre douce sous la lèvre inférieure */
+    ctx.fillStyle = lipMix(74, 42, 34, 0.5, 0.16);
+    ctx.beginPath();
+    ctx.ellipse(mx, my + 0.0178 * SY, mW * 0.66, 0.0042 * SY, 0, 0, Math.PI * 2);
+    ctx.fill();
+    /* Lèvre supérieure — arc de Cupidon */
+    ctx.fillStyle = lipMix(150, 82, 72, 0.62, 0.82);
     ctx.beginPath();
     ctx.moveTo(mx - mW, my);
-    ctx.quadraticCurveTo(mx - mW * 0.55, my - 0.0075 * SY, mx - mW * 0.30, my - 0.003 * SY);
-    ctx.quadraticCurveTo(mx, my - 0.0065 * SY, mx + mW * 0.30, my - 0.003 * SY);
-    ctx.quadraticCurveTo(mx + mW * 0.55, my - 0.0075 * SY, mx + mW, my);
+    ctx.bezierCurveTo(mx - mW * 0.70, my - 0.0030 * SY, mx - mW * 0.45, my - 0.0062 * SY, mx - mW * 0.28, my - 0.0056 * SY);
+    ctx.bezierCurveTo(mx - mW * 0.16, my - 0.0052 * SY, mx - mW * 0.10, my - 0.0030 * SY, mx, my - 0.0036 * SY);
+    ctx.bezierCurveTo(mx + mW * 0.10, my - 0.0030 * SY, mx + mW * 0.16, my - 0.0052 * SY, mx + mW * 0.28, my - 0.0056 * SY);
+    ctx.bezierCurveTo(mx + mW * 0.45, my - 0.0062 * SY, mx + mW * 0.70, my - 0.0030 * SY, mx + mW, my);
+    ctx.quadraticCurveTo(mx, my + 0.0028 * SY, mx - mW, my);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "rgba(162,94,81,0.78)";
+    /* Lèvre inférieure — plus pleine, légèrement plus claire */
+    ctx.fillStyle = lipMix(170, 102, 88, 0.55, 0.82);
     ctx.beginPath();
     ctx.moveTo(mx - mW, my);
-    ctx.quadraticCurveTo(mx, my + 0.013 * SY, mx + mW, my);
+    ctx.bezierCurveTo(mx - mW * 0.55, my + 0.0095 * SY, mx - mW * 0.30, my + 0.0138 * SY, mx, my + 0.0132 * SY);
+    ctx.bezierCurveTo(mx + mW * 0.30, my + 0.0138 * SY, mx + mW * 0.55, my + 0.0095 * SY, mx + mW, my);
+    ctx.quadraticCurveTo(mx, my + 0.0028 * SY, mx - mW, my);
     ctx.closePath();
     ctx.fill();
-    ctx.strokeStyle = "rgba(40,22,20,0.58)";
-    ctx.lineWidth = 0.0022 * SY;
+    /* Ligne de la bouche */
+    ctx.strokeStyle = lipMix(46, 26, 22, 0.55, 0.55);
+    ctx.lineWidth = 0.0024 * SY;
     ctx.beginPath();
     ctx.moveTo(mx - mW, my);
-    ctx.quadraticCurveTo(mx, my + 0.002 * SY, mx + mW, my);
+    ctx.quadraticCurveTo(mx, my + 0.0028 * SY, mx + mW, my);
     ctx.stroke();
+    /* Reflet de la lèvre inférieure */
+    ctx.fillStyle = "rgba(255,236,226,0.16)";
+    ctx.beginPath();
+    ctx.ellipse(mx + mW * 0.16, my + 0.0068 * SY, mW * 0.34, 0.0022 * SY, -0.12, 0, Math.PI * 2);
+    ctx.fill();
+    /* Coins */
+    ctx.fillStyle = lipMix(52, 28, 24, 0.5, 0.30);
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(mx + sx * mW * 0.96, my + 0.0008 * SY, 0.0026 * SY, 0.0016 * SY, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
     /* — Barbe : mâchoire (duvet / courte / fournie) + moustache — */
     const beard = el.beard || "none";

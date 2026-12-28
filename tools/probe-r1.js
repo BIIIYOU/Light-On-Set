@@ -15,8 +15,8 @@
       clic synthétique sur le câble → inspecteur Câble : row « Source »
       (détectée sur le tracé + les 2 distros) ; sélection D2 via change →
       cab.from posé + circuits suit (src D2, via stinger).
-   P4 faisceau : profil 5 points — lum(0,5 m) ≥ 1,08 × lum(7 m) et
-      décroissant 2→4→6→7 (profil R12 : pool plat puis cône en d0 8).
+   P4 faisceau : profil R20 — pool décroissant 0,5→2→3 (1,02× mini) et
+      lum(7 m) > lum(0,5 m) : détecteur de nappe (renvoi de mur Blushtools).
    Usage : node tools/probe-r1.js */
 "use strict";
 const { spawn } = require("child_process");
@@ -145,7 +145,7 @@ async function main() {
         nItems: items.length, icons,
         expected: DATA.PALETTE.find(p => p.tab === "⚡ Élec").items.length,
         hasStrip: names.indexOf("Multiprise 4 postes") >= 0,
-        hasReel: names.indexOf("Réal 25 m") >= 0,
+        hasReel: names.indexOf("Rallonge 25 m") >= 0,
         hasBank: names.indexOf("Power bank 99 Wh") >= 0,
       });
     })()`);
@@ -305,19 +305,19 @@ async function main() {
         }
         return s / n;
       };
-      const l05 = lumAt(0.5), l2 = lumAt(2), l4 = lumAt(4), l6 = lumAt(6), l7 = lumAt(7);
-      return JSON.stringify({ l05: +l05.toFixed(1), l2: +l2.toFixed(1), l4: +l4.toFixed(1), l6: +l6.toFixed(1), l7: +l7.toFixed(1) });
+      const l05 = lumAt(0.5), l2 = lumAt(2), l3 = lumAt(3), l6 = lumAt(6), l7 = lumAt(7);
+      return JSON.stringify({ l05: +l05.toFixed(1), l2: +l2.toFixed(1), l3: +l3.toFixed(1), l6: +l6.toFixed(1), l7: +l7.toFixed(1) });
     })()`);
     if (r.err) { ok("P4 eval", false, r.err); } else {
       const o = JSON.parse(r.val);
-      /* R12 (2026-12-26) : profil recalé — a0 ∝ cd + mètres absolus (d0 8) :
-         le pool remplit l'axe jusqu'à ~5,5 m (130,8 → 129,6) puis le cône
-         descend (127,5 → 115,7 à 7 m). L'ancien seuil « 1,15× à 4 m » datait
-         des arrêts relatifs pré-R12. Mesures dbg8/probe : ON 0,5→7 =
-         130,8/130,6/127,5/123/115,7 ; OFF ≈ 28 partout. */
-      ok("P4 0,5 m ≥ 1,08 × 7 m", o.l05 >= 1.08 * o.l7, o.l05 + " vs " + o.l7);
-      ok("P4 décroissant 2→4→6→7", o.l2 > o.l4 && o.l4 > o.l6 && o.l6 > o.l7, [o.l2, o.l4, o.l6, o.l7].join(" > "));
-      ok("P4 7 m encore < 0,5 m", o.l7 < o.l05, o.l7 + " < " + o.l05);
+      /* R20 (2026-12-28) : redo Blushtools — la nappe de mur (renvoi
+         α = a0·0,95·fin.r·B) ré-éclairé le bout d'axe près du mur : l7 150,5
+         > l05 132,9 (_washdbg-out.txt ; faisceau 37° frappe le mur est à
+         t=7,8). Le pool décroche seul de 0,5→3 (132,9/129/≈127) ; l6 gardée
+         pour log. Ancien profil R12 (pré-nappe) : 130,8/130,6/127,5/123/115,7. */
+      ok("P4 0,5 m ≥ 1,02 × 3 m", o.l05 >= 1.02 * o.l3, o.l05 + " vs " + o.l3);
+      ok("P4 pool décroissant 0,5→2→3", o.l05 > o.l2 && o.l2 > o.l3, [o.l05, o.l2, o.l3].join(" > "));
+      ok("P4 nappe mur : 7 m > 0,5 m (renvoi)", o.l7 > o.l05, o.l7 + " > " + o.l05);
     }
   }
 

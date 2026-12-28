@@ -102,7 +102,10 @@ async function main() {
        (handler click), pas un preset (handler pointerdown/glisser) —
        cibler les presets pour le test de dédup. */
     const items = [...document.querySelectorAll(".pal-item")].filter(x => !x.classList.contains("pal-add"));
-    if (items.length < 2) return JSON.stringify({ err: "pal-item " + items.length });
+    /* R20 : palette Sujets réduite à 1 preset (fix 4) — le seuil < 2 faisait
+       sortir la phase B tôt : aucun sujet ajouté ni sélectionné, inspecteur
+       vide en C1/A1 (KO en cascade). Un seul preset suffit au test de dédup. */
+    if (items.length < 1) return JSON.stringify({ err: "pal-item " + items.length });
     const it = items[0];
     const click = () => {
       it.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 120, clientY: 120 }));

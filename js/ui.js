@@ -3734,6 +3734,52 @@ const UI = (() => {
     }
 
     /* — Spécialités — */
+    /* R20 (2026-12-28) : section « ⚡ Alimentation » des sources élec —
+       à la Blushtools (Power) : ce que l'objet reçoit, sa charge, ce
+       qu'il alimente, et départ de câble tracé depuis l'objet. */
+    if (el.kind === "gear" && el.defId !== "nappe-cables" && DATA.isElecDef(el.defId)) {
+      const infoE = t2 => {
+        const d = document.createElement("div");
+        d.textContent = t2;
+        d.style.cssText = "font-family:var(--mono);font-size:11.5px;color:var(--txt-dim)";
+        return d;
+      };
+      sec("⚡ Alimentation");
+      const cpE = DATA.circuits(S);
+      const kE = el.defId.indexOf("distro") === 0 || el.defId.indexOf("strip") === 0 ? "distro"
+        : el.defId.indexOf("gen-") === 0 ? "gen" : "outlet";
+      const defE = DATA.gearById[el.defId] || {};
+      if (kE === "distro") {
+        const fE = cpE.feeds.find(f => f.distro.id === el.id);
+        row("Reçoit", fE && fE.feed
+          ? infoE("Câble depuis « " + fE.feed.src.name + " » · " + String(fE.feed.d).replace(".", ",") + " m")
+          : infoE("Rien — tracer un câble depuis une prise, un groupe ou une rallonge (bouton ci-dessous)"));
+      } else {
+        row("Reçoit", infoE(kE === "gen"
+          ? "Source directe — groupe (feeder 16 mm²)"
+          : "Source directe — " + (defE.sub || "230 V")));
+      }
+      const cE = cpE.circs.find(c => c.src.id === el.id);
+      const outsE = defE.outs ? " · " + defE.outs + " postes" : "";
+      row("Charge", infoE(cE
+        ? cE.load + " W / " + cE.capW + " W (" + cE.pct + " %) — " + cE.n + " branché" + (cE.n > 1 ? "s" : "") + outsE
+        : "Libre" + outsE));
+      const lE = cpE.assigns.filter(a => a.src && a.src.id === el.id);
+      row("Alimente", infoE(lE.length
+        ? lE.map(a => a.el.name || "lumière").join(" · ")
+        : "Rien pour l'instant"));
+      row("Câble", (() => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "insp-btn";
+        b.textContent = "🔌 Tracer un câble depuis ici";
+        b.addEventListener("click", () => {
+          toggleCableMode(true);
+          toast("🔌 Câble : partez de « " + el.name + " » et glissez jusqu'à l'objet à alimenter");
+        });
+        return b;
+      })());
+    }
+
     if (el.kind === "subject") {
       sec("Sujet");
       row("Taille", rng(el.height, 1.3, 2.15, 0.01, v => { el.height = v; }, v => v.toFixed(2) + " m"));
